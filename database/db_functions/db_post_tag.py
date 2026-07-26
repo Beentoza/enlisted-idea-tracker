@@ -1,0 +1,29 @@
+from sqlalchemy import select, update
+from helpers.logger import internal_logger as logger
+from database.models.PostTag import PostTag
+
+
+def get_all_topics_by_period(session, author_id, date, next_month):
+
+
+    logger.debug("Called function")
+    stmt = (
+        select(PostTag.forum_post_id, PostTag.text_clean)
+        .where(
+            PostTag.author_id == author_id,
+            PostTag.created_at >= date,
+            PostTag.created_at < next_month,
+        )
+    )
+    result = session.execute(stmt)
+    status = result.all()
+    return status
+
+
+def update_post_tag(session, post_id, tag):
+    result = session.execute(
+        update(PostTag)
+    .values(tag=tag)
+    .where(PostTag.forum_post_id==post_id))
+    status = result.rowcount
+    return status

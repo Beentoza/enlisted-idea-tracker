@@ -1,0 +1,9 @@
+# Импортим модели тут, чтобы Base.metadata видел все таблицы (create_all / autogenerate).
+from database.models.Topics import Topic
+from database.models.Posts import Post
+from database.models.Users import User
+from database.models.PostTag import PostTag
+from database.models.PostHostility import PostHostility
+from database.models.AuthorMonth import AuthorMonth
+
+__all__ = ["Topic", "Post", "User", "PostHostility", "AuthorMonth", "PostTag"]

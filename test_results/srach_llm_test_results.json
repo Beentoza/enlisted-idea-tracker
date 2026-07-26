@@ -1,0 +1,4684 @@
+[
+  {
+    "topic_id": 141994,
+    "title": "Изменить название 332-ого полка",
+    "hotness_score": 4.414653515004598,
+    "n_posts": 146,
+    "n_windows": 4,
+    "srach_window_fraction": 1.0,
+    "any_srach": true,
+    "windows": [
+      {
+        "post_range": [
+          1,
+          73
+        ],
+        "is_srach": true,
+        "confidence": 90,
+        "signals_present": [
+          "scale",
+          "speed",
+          "like_asymmetry",
+          "moderation"
+        ],
+        "conflict_posts": [
+          2,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          18,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          35,
+          37,
+          39,
+          40,
+          41,
+          43,
+          44,
+          45,
+          52,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62,
+          63,
+          64,
+          65,
+          66,
+          67,
+          69,
+          70,
+          71,
+          72,
+          73
+        ],
+        "conflict_authors": [
+          {
+            "author": "_DeD_My3eeBeD",
+            "evidence_posts": [
+              2,
+              21,
+              22,
+              25,
+              26,
+              31,
+              43,
+              61,
+              65
+            ]
+          },
+          {
+            "author": "Alex_von_König",
+            "evidence_posts": [
+              9,
+              14,
+              16
+            ]
+          },
+          {
+            "author": "Декард",
+            "evidence_posts": [
+              10,
+              11,
+              13
+            ]
+          },
+          {
+            "author": "Mr_Snowman94",
+            "evidence_posts": [
+              12,
+              15,
+              23,
+              28,
+              33,
+              40,
+              58,
+              60,
+              62
+            ]
+          },
+          {
+            "author": "Clavka_KPCC",
+            "evidence_posts": [
+              18,
+              73
+            ]
+          },
+          {
+            "author": "Murderwrecker",
+            "evidence_posts": [
+              39,
+              45
+            ]
+          },
+          {
+            "author": "Veekay45",
+            "evidence_posts": [
+              57,
+              59,
+              67
+            ]
+          },
+          {
+            "author": "FG-WotanMitUns",
+            "evidence_posts": [
+              72
+            ]
+          }
+        ],
+        "reasoning": "The thread exhibits sustained conflict with multiple participants engaging in sarcastic jabs, accusations, and personal attacks, escalating over many exchanges and involving moderator intervention (implied by post #13 and #16). The scale and speed of replies, along with like asymmetry, indicate a flame war."
+      },
+      {
+        "post_range": [
+          45,
+          116
+        ],
+        "is_srach": true,
+        "confidence": 85,
+        "signals_present": [
+          "scale",
+          "like_asymmetry",
+          "moderation"
+        ],
+        "conflict_posts": [
+          57,
+          58,
+          59,
+          60,
+          61,
+          62,
+          65,
+          66,
+          67,
+          71,
+          72,
+          73,
+          75,
+          81,
+          82,
+          83,
+          84,
+          85,
+          86,
+          87,
+          88,
+          89,
+          90,
+          91,
+          92,
+          93,
+          94,
+          95,
+          96,
+          97,
+          98,
+          99,
+          100,
+          101,
+          102,
+          103,
+          104,
+          105,
+          106,
+          107,
+          108,
+          109,
+          110,
+          111,
+          112,
+          113,
+          114,
+          115,
+          116
+        ],
+        "conflict_authors": [
+          {
+            "author": "Veekay45",
+            "evidence_posts": [
+              57,
+              59,
+              67
+            ]
+          },
+          {
+            "author": "Mr_Snowman94",
+            "evidence_posts": [
+              58,
+              60,
+              62,
+              79
+            ]
+          },
+          {
+            "author": "_DeD_My3eeBeD",
+            "evidence_posts": [
+              61,
+              65
+            ]
+          },
+          {
+            "author": "Clavka_KPCC",
+            "evidence_posts": [
+              73
+            ]
+          },
+          {
+            "author": "FG-WotanMitUns",
+            "evidence_posts": [
+              72
+            ]
+          },
+          {
+            "author": "Luntik_Murderer",
+            "evidence_posts": [
+              81,
+              84,
+              87,
+              89,
+              93,
+              95,
+              97,
+              102,
+              111,
+              113
+            ]
+          },
+          {
+            "author": "Мёртвый_Тюлень",
+            "evidence_posts": [
+              82,
+              86,
+              88,
+              90,
+              96,
+              98,
+              104,
+              105,
+              109,
+              112,
+              114
+            ]
+          },
+          {
+            "author": "ZОV-nicolaij1914",
+            "evidence_posts": [
+              83,
+              85,
+              91,
+              94,
+              107,
+              110
+            ]
+          },
+          {
+            "author": "Murderwrecker",
+            "evidence_posts": [
+              100
+            ]
+          },
+          {
+            "author": "THE_BОT",
+            "evidence_posts": [
+              99,
+              106,
+              108
+            ]
+          },
+          {
+            "author": "Красный_смех",
+            "evidence_posts": [
+              101,
+              103
+            ]
+          }
+        ],
+        "reasoning": "The thread exhibits sustained conflict with multiple participants engaging in sarcastic and dismissive exchanges regarding game content, escalating over several pages. There's a clear asymmetry in likes and a moderator intervention (post #64, though not directly hostile, it's a correction within the conflict context) and a user referencing moderator action (#106), indicating moderation signals."
+      },
+      {
+        "post_range": [
+          97,
+          158
+        ],
+        "is_srach": true,
+        "confidence": 85,
+        "signals_present": [
+          "scale",
+          "like_asymmetry",
+          "speed"
+        ],
+        "conflict_posts": [
+          98,
+          99,
+          100,
+          102,
+          104,
+          106,
+          107,
+          119,
+          123,
+          124,
+          125,
+          126,
+          128,
+          129,
+          130,
+          131,
+          132,
+          133,
+          134,
+          135,
+          136,
+          139,
+          140,
+          141,
+          142,
+          143,
+          144,
+          150,
+          151,
+          152,
+          154,
+          155,
+          156,
+          157,
+          158
+        ],
+        "conflict_authors": [
+          {
+            "author": "THE_BОT",
+            "evidence_posts": [
+              99,
+              106
+            ]
+          },
+          {
+            "author": "Murderwrecker",
+            "evidence_posts": [
+              100
+            ]
+          },
+          {
+            "author": "Luntik_Murderer",
+            "evidence_posts": [
+              102
+            ]
+          },
+          {
+            "author": "ZОV-nicolaij1914",
+            "evidence_posts": [
+              107
+            ]
+          },
+          {
+            "author": "Mr_Snowman94",
+            "evidence_posts": [
+              119,
+              126
+            ]
+          },
+          {
+            "author": "Clavka_KPCC",
+            "evidence_posts": [
+              118,
+              121,
+              134,
+              136,
+              138,
+              140,
+              147,
+              155
+            ]
+          },
+          {
+            "author": "Alex_von_König",
+            "evidence_posts": [
+              124,
+              127,
+              129,
+              131,
+              133,
+              135,
+              139,
+              141
+            ]
+          },
+          {
+            "author": "Mortarion_Death",
+            "evidence_posts": [
+              125,
+              128,
+              130,
+              132
+            ]
+          },
+          {
+            "author": "FieldCommandr",
+            "evidence_posts": [
+              142
+            ]
+          },
+          {
+            "author": "Мёртвый_Тюлень",
+            "evidence_posts": [
+              143,
+              154
+            ]
+          },
+          {
+            "author": "Darth_Sidi0us",
+            "evidence_posts": [
+              150
+            ]
+          },
+          {
+            "author": "O_V_e_R_L_0_R_D",
+            "evidence_posts": [
+              151,
+              157
+            ]
+          },
+          {
+            "author": "ZОV-nicolaij1914",
+            "evidence_posts": [
+              156
+            ]
+          }
+        ],
+        "reasoning": "The thread exhibits sustained conflict with multiple participants engaging in sarcastic and dismissive exchanges over a prolonged period, with clear ideological divides and personal jabs, indicating a flame war."
+      },
+      {
+        "post_range": [
+          137,
+          164
+        ],
+        "is_srach": true,
+        "confidence": 85,
+        "signals_present": [
+          "scale",
+          "like_asymmetry",
+          "moderation",
+          "closed"
+        ],
+        "conflict_posts": [
+          140,
+          141,
+          142,
+          143,
+          144,
+          145,
+          146,
+          147,
+          150,
+          151,
+          152,
+          154,
+          155,
+          156,
+          157,
+          158,
+          159
+        ],
+        "conflict_authors": [
+          {
+            "author": "Clavka_KPCC",
+            "evidence_posts": [
+              140,
+              146,
+              147,
+              155,
+              158
+            ]
+          },
+          {
+            "author": "Alex_von_König",
+            "evidence_posts": [
+              139,
+              141
+            ]
+          },
+          {
+            "author": "FieldCommandr",
+            "evidence_posts": [
+              142
+            ]
+          },
+          {
+            "author": "Мёртвый_Тюлень",
+            "evidence_posts": [
+              143,
+              154
+            ]
+          },
+          {
+            "author": "Wens174",
+            "evidence_posts": [
+              144,
+              152
+            ]
+          },
+          {
+            "author": "Эロマме",
+            "evidence_posts": [
+              145
+            ]
+          },
+          {
+            "author": "Darth_Sidi0us",
+            "evidence_posts": [
+              150
+            ]
+          },
+          {
+            "author": "O_V_e_R_L_0_R_D",
+            "evidence_posts": [
+              151,
+              157
+            ]
+          },
+          {
+            "author": "ZОV-nicolaij1914",
+            "evidence_posts": [
+              156
+            ]
+          },
+          {
+            "author": "Красный_смех",
+            "evidence_posts": [
+              159
+            ]
+          }
+        ],
+        "reasoning": "The thread shows sustained conflict with multiple participants engaging in sarcastic and dismissive exchanges over a prolonged period, culminating in moderator intervention and topic closure."
+      }
+    ]
+  },
+  {
+    "topic_id": 151827,
+    "title": "Улучшаем матчмейкинг для низких Боевых рейтингов",
+    "hotness_score": 4.229373902867174,
+    "n_posts": 201,
+    "n_windows": 5,
+    "srach_window_fraction": 1.0,
+    "any_srach": true,
+    "windows": [
+      {
+        "post_range": [
+          1,
+          61
+        ],
+        "is_srach": true,
+        "confidence": 75,
+        "signals_present": [
+          "scale",
+          "like_asymmetry",
+          "moderation"
+        ],
+        "conflict_posts": [
+          14,
+          16,
+          18,
+          19,
+          21,
+          22,
+          26,
+          30,
+          31,
+          32,
+          33,
+          36,
+          38,
+          41,
+          45,
+          46,
+          49,
+          54,
+          55,
+          57,
+          60
+        ],
+        "conflict_authors": [
+          {
+            "author": "NosovDmitry",
+            "evidence_posts": [
+              14
+            ]
+          },
+          {
+            "author": "Dadya_Antonio",
+            "evidence_posts": [
+              16
+            ]
+          },
+          {
+            "author": "Aleks_GE",
+            "evidence_posts": [
+              18,
+              22
+            ]
+          },
+          {
+            "author": "_Artemii",
+            "evidence_posts": [
+              19,
+              45,
+              55
+            ]
+          },
+          {
+            "author": "JestersTM",
+            "evidence_posts": [
+              21
+            ]
+          },
+          {
+            "author": "Инпут_лаг",
+            "evidence_posts": [
+              26
+            ]
+          },
+          {
+            "author": "s_pqr",
+            "evidence_posts": [
+              30,
+              36
+            ]
+          },
+          {
+            "author": "Seva_khb",
+            "evidence_posts": [
+              33,
+              38
+            ]
+          },
+          {
+            "author": "Mr_Snowman94",
+            "evidence_posts": [
+              41
+            ]
+          },
+          {
+            "author": "Ополченец",
+            "evidence_posts": [
+              46
+            ]
+          },
+          {
+            "author": "RenDeyl88",
+            "evidence_posts": [
+              49,
+              57
+            ]
+          },
+          {
+            "author": "CrustAttack",
+            "evidence_posts": [
+              54,
+              60
+            ]
+          }
+        ],
+        "reasoning": "The discussion escalates into a flame war due to repeated demands for stricter matchmaking rules (BR 3 vs 5), with users engaging in sarcasm, dismissiveness, and personal jabs. The conflict involves multiple participants across numerous posts, indicating sustained hostility."
+      },
+      {
+        "post_range": [
+          41,
+          101
+        ],
+        "is_srach": true,
+        "confidence": 75,
+        "signals_present": [
+          "scale",
+          "speed",
+          "like_asymmetry",
+          "moderation"
+        ],
+        "conflict_posts": [
+          41,
+          45,
+          46,
+          49,
+          54,
+          55,
+          57,
+          60,
+          62,
+          64,
+          68,
+          73,
+          76,
+          80,
+          81,
+          82,
+          100,
+          101
+        ],
+        "conflict_authors": [
+          {
+            "author": "Mr_Snowman94",
+            "evidence_posts": [
+              41
+            ]
+          },
+          {
+            "author": "_Artemii",
+            "evidence_posts": [
+              45,
+              55
+            ]
+          },
+          {
+            "author": "Ополченец",
+            "evidence_posts": [
+              46
+            ]
+          },
+          {
+            "author": "RenDeyl88",
+            "evidence_posts": [
+              57,
+              64,
+              81
+            ]
+          },
+          {
+            "author": "CrustAttack",
+            "evidence_posts": [
+              54,
+              60,
+              73
+            ]
+          },
+          {
+            "author": "Dadya_Antonio",
+            "evidence_posts": [
+              62
+            ]
+          },
+          {
+            "author": "Белобандит",
+            "evidence_posts": [
+              76,
+              82,
+              101
+            ]
+          },
+          {
+            "author": "Zakin",
+            "evidence_posts": [
+              80
+            ]
+          },
+          {
+            "author": "Krivoi_T64KH",
+            "evidence_posts": [
+              79,
+              97
+            ]
+          },
+          {
+            "author": "Zeddigger",
+            "evidence_posts": [
+              100
+            ]
+          }
+        ],
+        "reasoning": "The thread shows sustained conflict with multiple participants engaging in sarcastic and dismissive exchanges, particularly around BR matchmaking. There's evidence of a moderator intervention (implied by post #101 referencing an announcement and #100 showing a screenshot of a mismatch despite the announcement) and a clear scale of engagement with many users discussing the issue."
+      },
+      {
+        "post_range": [
+          82,
+          141
+        ],
+        "is_srach": true,
+        "confidence": 75,
+        "signals_present": [
+          "scale",
+          "speed",
+          "like_asymmetry"
+        ],
+        "conflict_posts": [
+          108,
+          133,
+          136,
+          137,
+          139,
+          141
+        ],
+        "conflict_authors": [
+          {
+            "author": "SharkTanks",
+            "evidence_posts": [
+              108
+            ]
+          },
+          {
+            "author": "Hanwamp",
+            "evidence_posts": [
+              133
+            ]
+          },
+          {
+            "author": "Chipper88",
+            "evidence_posts": [
+              136,
+              139
+            ]
+          },
+          {
+            "author": "OU-a30ua",
+            "evidence_posts": [
+              137
+            ]
+          },
+          {
+            "author": "Zakin",
+            "evidence_posts": [
+              141
+            ]
+          }
+        ],
+        "reasoning": "The thread exhibits sustained conflict with multiple users expressing strong dissatisfaction and criticism of game mechanics, particularly regarding the BR system, with some posts using dismissive and frustrated language."
+      },
+      {
+        "post_range": [
+          122,
+          182
+        ],
+        "is_srach": true,
+        "confidence": 75,
+        "signals_present": [
+          "scale",
+          "length_growth",
+          "like_asymmetry"
+        ],
+        "conflict_posts": [
+          133,
+          134,
+          137,
+          139,
+          140,
+          141,
+          142,
+          143,
+          144,
+          145,
+          146,
+          148,
+          150,
+          151,
+          152,
+          153,
+          154,
+          155,
+          156,
+          157,
+          159,
+          160,
+          161,
+          162,
+          163,
+          164,
+          165,
+          167,
+          168
+        ],
+        "conflict_authors": [
+          {
+            "author": "Chipper88",
+            "evidence_posts": [
+              135,
+              136,
+              139,
+              143,
+              145,
+              147,
+              149,
+              151,
+              153,
+              155
+            ]
+          },
+          {
+            "author": "Zakin",
+            "evidence_posts": [
+              140,
+              141,
+              142,
+              144,
+              146,
+              148,
+              150,
+              152,
+              154,
+              156,
+              157,
+              159,
+              160,
+              161,
+              167,
+              168
+            ]
+          },
+          {
+            "author": "Hanwamp",
+            "evidence_posts": [
+              133,
+              162,
+              163,
+              165
+            ]
+          },
+          {
+            "author": "Dadya_Antonio",
+            "evidence_posts": [
+              134
+            ]
+          },
+          {
+            "author": "OU-a30ua",
+            "evidence_posts": [
+              137
+            ]
+          },
+          {
+            "author": "Мёртвый_Тюлень",
+            "evidence_posts": [
+              164
+            ]
+          }
+        ],
+        "reasoning": "A sustained, multi-exchange argument about game mechanics and design choices, primarily between Chipper88 and Zakin, with others joining in, indicates a flame war. The discussion escalates with differing opinions and dismissive remarks, showing a clear conflict."
+      },
+      {
+        "post_range": [
+          162,
+          204
+        ],
+        "is_srach": true,
+        "confidence": 75,
+        "signals_present": [
+          "scale",
+          "speed",
+          "like_asymmetry",
+          "moderation"
+        ],
+        "conflict_posts": [
+          164,
+          167,
+          168,
+          170,
+          179,
+          184,
+          193,
+          194,
+          195,
+          196,
+          199,
+          203,
+          204
+        ],
+        "conflict_authors": [
+          {
+            "author": "Мёртвый_Тюлень",
+            "evidence_posts": [
+              164
+            ]
+          },
+          {
+            "author": "Zakin",
+            "evidence_posts": [
+              167,
+              194,
+              196
+            ]
+          },
+          {
+            "author": "gregerman",
+            "evidence_posts": [
+              166,
+              184,
+              193,
+              195
+            ]
+          },
+          {
+            "author": "Triho",
+            "evidence_posts": [
+              170
+            ]
+          },
+          {
+            "author": "îϊ",
+            "evidence_posts": [
+              179
+            ]
+          },
+          {
+            "author": "KOMANDIR124RUS",
+            "evidence_posts": [
+              203
+            ]
+          },
+          {
+            "author": "NekrasRUS",
+            "evidence_posts": [
+              204
+            ]
+          }
+        ],
+        "reasoning": "The thread shows sustained conflict between multiple users regarding game mechanics and forum rules, including sarcastic remarks, dismissive comments, and a clear instance of moderator intervention (implied by Zakin's correction of gregerman's spelling and gregerman's defensive replies). The discussion escalates over several exchanges without quick de-escalation."
+      }
+    ]
+  },
+  {
+    "topic_id": 132318,
+    "title": "Ветка ссср",
+    "hotness_score": 3.8906210816684776,
+    "n_posts": 126,
+    "n_windows": 3,
+    "srach_window_fraction": 1.0,
+    "any_srach": true,
+    "windows": [
+      {
+        "post_range": [
+          1,
+          60
+        ],
+        "is_srach": true,
+        "confidence": 85,
+        "signals_present": [
+          "scale",
+          "length_growth",
+          "like_asymmetry"
+        ],
+        "conflict_posts": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          12,
+          13,
+          14,
+          15,
+          16,
+          18,
+          19,
+          21,
+          22,
+          23,
+          24,
+          27,
+          28,
+          33,
+          34,
+          35,
+          37,
+          38,
+          39,
+          40,
+          41,
+          52
+        ],
+        "conflict_authors": [
+          {
+            "author": "xlastHuman88x",
+            "evidence_posts": [
+              1,
+              4,
+              6,
+              12,
+              14,
+              19,
+              20,
+              24,
+              27
+            ]
+          },
+          {
+            "author": "ReiterRO",
+            "evidence_posts": [
+              2
+            ]
+          },
+          {
+            "author": "Trach_von_Vpopen",
+            "evidence_posts": [
+              3,
+              15,
+              22,
+              28,
+              29,
+              32,
+              34,
+              41,
+              47,
+              49
+            ]
+          },
+          {
+            "author": "Zelenyi_slonik",
+            "evidence_posts": [
+              8,
+              16,
+              38,
+              52
+            ]
+          },
+          {
+            "author": "Putin_the_Great",
+            "evidence_posts": [
+              13,
+              18,
+              21,
+              23,
+              25,
+              40,
+              42,
+              44,
+              46,
+              48,
+              51,
+              55
+            ]
+          }
+        ],
+        "reasoning": "The thread exhibits sustained conflict with multiple participants engaging in personal attacks, sarcasm, and accusations, particularly between xlastHuman88x and Putin_the_Great, indicating a flame war."
+      },
+      {
+        "post_range": [
+          41,
+          101
+        ],
+        "is_srach": true,
+        "confidence": 85,
+        "signals_present": [
+          "scale",
+          "length_growth",
+          "like_asymmetry"
+        ],
+        "conflict_posts": [
+          41,
+          42,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          58,
+          59,
+          61,
+          63,
+          65,
+          66,
+          67,
+          69,
+          70,
+          71,
+          73,
+          74,
+          76,
+          78,
+          80,
+          81,
+          82,
+          85,
+          86,
+          88,
+          89,
+          90,
+          91,
+          95,
+          96,
+          97,
+          98,
+          99,
+          100,
+          101
+        ],
+        "conflict_authors": [
+          {
+            "author": "Putin_the_Great",
+            "evidence_posts": [
+              42,
+              44,
+              46,
+              48,
+              51,
+              55,
+              57,
+              59,
+              64,
+              66,
+              70,
+              74,
+              78,
+              85,
+              87,
+              89,
+              91,
+              96
+            ]
+          },
+          {
+            "author": "Adelheid_Ziegler",
+            "evidence_posts": [
+              43,
+              45,
+              50,
+              63,
+              65,
+              82,
+              86,
+              88,
+              90,
+              92,
+              95,
+              98,
+              101
+            ]
+          },
+          {
+            "author": "Trach_von_Vpopen",
+            "evidence_posts": [
+              41,
+              47,
+              49,
+              80
+            ]
+          },
+          {
+            "author": "KrylyaNKVD",
+            "evidence_posts": [
+              97
+            ]
+          },
+          {
+            "author": "Nomad",
+            "evidence_posts": [
+              71,
+              99
+            ]
+          }
+        ],
+        "reasoning": "The thread exhibits sustained conflict with multiple participants engaging in sarcastic jabs, dismissive remarks, and arguments over game mechanics, escalating over many posts without quick de-escalation. The discussion also shows signs of length growth and like asymmetry."
+      },
+      {
+        "post_range": [
+          82,
+          129
+        ],
+        "is_srach": true,
+        "confidence": 85,
+        "signals_present": [
+          "scale",
+          "length_growth",
+          "like_asymmetry"
+        ],
+        "conflict_posts": [
+          94,
+          97,
+          99,
+          100,
+          101,
+          102,
+          103,
+          104,
+          109,
+          110,
+          111,
+          112,
+          113,
+          114,
+          115,
+          116,
+          117,
+          118,
+          119,
+          120,
+          121,
+          124,
+          125
+        ],
+        "conflict_authors": [
+          {
+            "author": "Brutal_Mushroom",
+            "evidence_posts": [
+              94,
+              103
+            ]
+          },
+          {
+            "author": "KrylyaNKVD",
+            "evidence_posts": [
+              97,
+              102,
+              104,
+              110,
+              112,
+              114
+            ]
+          },
+          {
+            "author": "Nomad",
+            "evidence_posts": [
+              99
+            ]
+          },
+          {
+            "author": "Zakin",
+            "evidence_posts": [
+              100,
+              109,
+              111,
+              115
+            ]
+          },
+          {
+            "author": "Adelheid_Ziegler",
+            "evidence_posts": [
+              101,
+              125
+            ]
+          },
+          {
+            "author": "deadboyFritz88",
+            "evidence_posts": [
+              113
+            ]
+          },
+          {
+            "author": "Белобандит",
+            "evidence_posts": [
+              116
+            ]
+          },
+          {
+            "author": "xlastHuman88x",
+            "evidence_posts": [
+              118,
+              120
+            ]
+          },
+          {
+            "author": "Еdelweiß",
+            "evidence_posts": [
+              126
+            ]
+          }
+        ],
+        "reasoning": "The thread features a sustained, multi-exchange conflict primarily focused on game balance, with participants employing sarcasm, dismissiveness, and accusations of irrationality. The conflict involves multiple users and escalates over a significant portion of the provided posts, with some like asymmetry present."
+      }
+    ]
+  },
+  {
+    "topic_id": 54001,
+    "title": "Редактор миссий Enlisted | Помощь",
+    "hotness_score": 3.6883724818189414,
+    "n_posts": 108,
+    "n_windows": 3,
+    "srach_window_fraction": 0.3333333333333333,
+    "any_srach": true,
+    "windows": [
+      {
+        "post_range": [
+          1,
+          63
+        ],
+        "is_srach": false,
+        "confidence": 20,
+        "signals_present": [],
+        "conflict_posts": [],
+        "conflict_authors": [],
+        "reasoning": "The thread is a technical help discussion about the Enlisted mission editor. While there are many questions and answers, there is no sustained conflict, personal attacks, or moderator intervention indicating a flame war."
+      },
+      {
+        "post_range": [
+          44,
+          104
+        ],
+        "is_srach": true,
+        "confidence": 75,
+        "signals_present": [
+          "scale",
+          "length_growth",
+          "like_asymmetry"
+        ],
+        "conflict_posts": [
+          64,
+          65,
+          66,
+          68,
+          75,
+          76,
+          77,
+          78,
+          79,
+          93,
+          94
+        ],
+        "conflict_authors": [
+          {
+            "author": "Paramonov95",
+            "evidence_posts": [
+              64
+            ]
+          },
+          {
+            "author": "tommyZZM",
+            "evidence_posts": [
+              65
+            ]
+          },
+          {
+            "author": "DrunkSteep",
+            "evidence_posts": [
+              68
+            ]
+          },
+          {
+            "author": "KiaraRu",
+            "evidence_posts": [
+              75
+            ]
+          },
+          {
+            "author": "Бабичев",
+            "evidence_posts": [
+              76
+            ]
+          },
+          {
+            "author": "Devenddar",
+            "evidence_posts": [
+              77,
+              94
+            ]
+          },
+          {
+            "author": "CTALbHOY1",
+            "evidence_posts": [
+              78
+            ]
+          },
+          {
+            "author": "Paramonov95",
+            "evidence_posts": [
+              79
+            ]
+          },
+          {
+            "author": "grenader54",
+            "evidence_posts": [
+              93
+            ]
+          }
+        ],
+        "reasoning": "A sustained conflict emerges around post #64 regarding asset quality and monetization, with sarcasm and dismissiveness, escalating through multiple exchanges and involving moderator-like actions (post deletion implied by #77, #78, #79). The conflict is not a single friction point and involves several users."
+      },
+      {
+        "post_range": [
+          85,
+          112
+        ],
+        "is_srach": false,
+        "confidence": 10,
+        "signals_present": [],
+        "conflict_posts": [],
+        "conflict_authors": [],
+        "reasoning": "The thread is a technical help request thread with no signs of sustained conflict or hostility between users. All interactions are focused on problem-solving and information exchange."
+      }
+    ]
+  },
+  {
+    "topic_id": 130993,
+    "title": "Наказания за дезертирство и тд!",
+    "hotness_score": 3.670400401237148,
+    "n_posts": 89,
+    "n_windows": 2,
+    "srach_window_fraction": 1.0,
+    "any_srach": true,
+    "windows": [
+      {
+        "post_range": [
+          1,
+          61
+        ],
+        "is_srach": true,
+        "confidence": 85,
+        "signals_present": [
+          "scale",
+          "speed",
+          "length_growth",
+          "like_asymmetry",
+          "moderation"
+        ],
+        "conflict_posts": [
+          18,
+          19,
+          28,
+          34,
+          35,
+          36,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          51,
+          52,
+          56,
+          58,
+          60
+        ],
+        "conflict_authors": [
+          {
+            "author": "Cheshirsky_KOTIA",
+            "evidence_posts": [
+              18,
+              19,
+              34
+            ]
+          },
+          {
+            "author": "EliteFighter_YT",
+            "evidence_posts": [
+              28,
+              35,
+              38,
+              40,
+              43,
+              45
+            ]
+          },
+          {
+            "author": "Yo-kanga",
+            "evidence_posts": [
+              36,
+              39,
+              42,
+              44,
+              46
+            ]
+          },
+          {
+            "author": "SlaughtermaN",
+            "evidence_posts": [
+              20,
+              31,
+              41
+            ]
+          },
+          {
+            "author": "STONECUT",
+            "evidence_posts": [
+              17,
+              51,
+              52
+            ]
+          },
+          {
+            "author": "VLXVСССV",
+            "evidence_posts": [
+              13,
+              56
+            ]
+          },
+          {
+            "author": "Lingri",
+            "evidence_posts": [
+              48
+            ]
+          },
+          {
+            "author": "PEPER0oEGGS",
+            "evidence_posts": [
+              60
+            ]
+          }
+        ],
+        "reasoning": "The thread exhibits sustained conflict with multiple participants engaging in heated debate, characterized by sarcasm, dismissiveness, and accusations of 'ruining' the game, escalating over many exchanges without quick de-escalation."
+      },
+      {
+        "post_range": [
+          41,
+          92
+        ],
+        "is_srach": true,
+        "confidence": 85,
+        "signals_present": [
+          "scale",
+          "speed",
+          "like_asymmetry"
+        ],
+        "conflict_posts": [
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62,
+          63,
+          64,
+          65,
+          66,
+          68,
+          69,
+          70,
+          72,
+          73,
+          74,
+          75,
+          76,
+          77,
+          78,
+          79,
+          80,
+          81,
+          82,
+          83,
+          84,
+          85,
+          86,
+          87,
+          88,
+          89,
+          90,
+          91,
+          92
+        ],
+        "conflict_authors": [
+          {
+            "author": "Yo-kanga",
+            "evidence_posts": [
+              42,
+              44,
+              46,
+              86,
+              87
+            ]
+          },
+          {
+            "author": "EliteFighter_YT",
+            "evidence_posts": [
+              43,
+              45,
+              81
+            ]
+          },
+          {
+            "author": "shekhirev",
+            "evidence_posts": [
+              47
+            ]
+          },
+          {
+            "author": "Lingri",
+            "evidence_posts": [
+              48
+            ]
+          },
+          {
+            "author": "AleksB_RnD",
+            "evidence_posts": [
+              49
+            ]
+          },
+          {
+            "author": "STONECUT",
+            "evidence_posts": [
+              51,
+              52,
+              61,
+              62,
+              64,
+              68,
+              74,
+              75
+            ]
+          },
+          {
+            "author": "VLXVСССV",
+            "evidence_posts": [
+              55,
+              56,
+              57,
+              66,
+              72,
+              77
+            ]
+          },
+          {
+            "author": "Rimdalev",
+            "evidence_posts": [
+              58
+            ]
+          },
+          {
+            "author": "Felmyst",
+            "evidence_posts": [
+              59
+            ]
+          },
+          {
+            "author": "PEPER0oEGGS",
+            "evidence_posts": [
+              60,
+              64,
+              69,
+              73
+            ]
+          },
+          {
+            "author": "FNFAL2017",
+            "evidence_posts": [
+              63,
+              65
+            ]
+          },
+          {
+            "author": "ReiterRO",
+            "evidence_posts": [
+              70,
+              76,
+              83
+            ]
+          },
+          {
+            "author": "UA_MARKSE_KZK",
+            "evidence_posts": [
+              78,
+              80
+            ]
+          },
+          {
+            "author": "SlaughtermaN",
+            "evidence_posts": [
+              41,
+              79,
+              84,
+              85
+            ]
+          },
+          {
+            "author": "MakarKing",
+            "evidence_posts": [
+              82,
+              89
+            ]
+          },
+          {
+            "author": "immermenschsein",
+            "evidence_posts": [
+              92
+            ]
+          }
+        ],
+        "reasoning": "The thread exhibits sustained conflict with multiple participants arguing over game mechanics and penalties, characterized by sarcasm, dismissiveness, and a clear division of opinions, indicating a flame war."
+      }
+    ]
+  },
+  {
+    "topic_id": 173260,
+    "title": "Кирасы за СССР",
+    "hotness_score": 3.6088773718966816,
+    "n_posts": 69,
+    "n_windows": 2,
+    "srach_window_fraction": 1.0,
+    "any_srach": true,
+    "windows": [
+      {
+        "post_range": [
+          1,
+          61
+        ],
+        "is_srach": true,
+        "confidence": 90,
+        "signals_present": [
+          "scale",
+          "speed",
+          "length_growth",
+          "like_asymmetry"
+        ],
+        "conflict_posts": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          8,
+          9,
+          10,
+          17,
+          19,
+          21,
+          31,
+          36,
+          40,
+          42,
+          46,
+          47,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          59,
+          60,
+          61
+        ],
+        "conflict_authors": [
+          {
+            "author": "_kent",
+            "evidence_posts": [
+              2,
+              4,
+              8,
+              10,
+              16,
+              21,
+              24,
+              27
+            ]
+          },
+          {
+            "author": "Mihentiy",
+            "evidence_posts": [
+              3,
+              5,
+              6,
+              9,
+              17,
+              18,
+              28
+            ]
+          },
+          {
+            "author": "K8r8na_Rheina",
+            "evidence_posts": [
+              31,
+              33,
+              35,
+              43,
+              61
+            ]
+          },
+          {
+            "author": "Еdelweiß",
+            "evidence_posts": [
+              12,
+              14,
+              25,
+              29,
+              32,
+              34,
+              38,
+              40,
+              42,
+              45,
+              47
+            ]
+          },
+          {
+            "author": "FieldCommandr",
+            "evidence_posts": [
+              36,
+              53,
+              55
+            ]
+          },
+          {
+            "author": "Mortarion_Death",
+            "evidence_posts": [
+              50,
+              52,
+              54,
+              58,
+              59
+            ]
+          },
+          {
+            "author": "RenDeyl88",
+            "evidence_posts": [
+              51,
+              56
+            ]
+          },
+          {
+            "author": "_Renamed_75389",
+            "evidence_posts": [
+              30,
+              39,
+              41,
+              44,
+              46
+            ]
+          },
+          {
+            "author": "User-102103",
+            "evidence_posts": [
+              60
+            ]
+          }
+        ],
+        "reasoning": "The thread exhibits sustained conflict with multiple participants engaging in sarcastic and dismissive exchanges over the effectiveness of in-game armor, escalating over time and involving significant back-and-forth."
+      },
+      {
+        "post_range": [
+          42,
+          71
+        ],
+        "is_srach": true,
+        "confidence": 85,
+        "signals_present": [
+          "scale",
+          "speed",
+          "like_asymmetry",
+          "moderation"
+        ],
+        "conflict_posts": [
+          46,
+          47,
+          51,
+          52,
+          53,
+          54,
+          55,
+          59,
+          60,
+          62,
+          67,
+          69
+        ],
+        "conflict_authors": [
+          {
+            "author": "Еdelweiß",
+            "evidence_posts": [
+              45
+            ]
+          },
+          {
+            "author": "_Renamed_75389",
+            "evidence_posts": [
+              44,
+              46,
+              67
+            ]
+          },
+          {
+            "author": "OSTORD",
+            "evidence_posts": [
+              48
+            ]
+          },
+          {
+            "author": "Mortarion_Death",
+            "evidence_posts": [
+              52,
+              54,
+              58,
+              59,
+              64
+            ]
+          },
+          {
+            "author": "RenDeyl88",
+            "evidence_posts": [
+              51,
+              56
+            ]
+          },
+          {
+            "author": "FieldCommandr",
+            "evidence_posts": [
+              53,
+              55,
+              62
+            ]
+          },
+          {
+            "author": "BattleHamster",
+            "evidence_posts": [
+              57,
+              69
+            ]
+          },
+          {
+            "author": "K8r8na_Rheina",
+            "evidence_posts": [
+              61,
+              65
+            ]
+          }
+        ],
+        "reasoning": "The thread exhibits sustained conflict with multiple participants engaging in personal attacks, sarcasm, and accusations, escalating over several exchanges and involving moderator actions (implied by post #59 and #62 referencing a block list/ban). The discussion is heated and personal, not a simple exchange of information."
+      }
+    ]
+  },
+  {
+    "topic_id": 171425,
+    "title": "Скам гоев",
+    "hotness_score": 3.0962133244169525,
+    "n_posts": 41,
+    "n_windows": 1,
+    "srach_window_fraction": 1.0,
+    "any_srach": true,
+    "windows": [
+      {
+        "post_range": [
+          1,
+          42
+        ],
+        "is_srach": true,
+        "confidence": 85,
+        "signals_present": [
+          "scale",
+          "length_growth",
+          "like_asymmetry",
+          "moderation"
+        ],
+        "conflict_posts": [
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          34,
+          35,
+          36,
+          39,
+          40,
+          41
+        ],
+        "conflict_authors": [
+          {
+            "author": "传说巨神伊迪安",
+            "evidence_posts": [
+              26,
+              27,
+              29
+            ]
+          },
+          {
+            "author": "Белый_Tигр",
+            "evidence_posts": [
+              30
+            ]
+          },
+          {
+            "author": "aleksandersu18",
+            "evidence_posts": [
+              31,
+              34
+            ]
+          },
+          {
+            "author": "JestersTM",
+            "evidence_posts": [
+              28
+            ]
+          },
+          {
+            "author": "StrAnGe_ReD_FoX",
+            "evidence_posts": [
+              39,
+              41
+            ]
+          },
+          {
+            "author": "Белый_Tигр",
+            "evidence_posts": [
+              40
+            ]
+          }
+        ],
+        "reasoning": "The thread escalates into a sustained conflict between users 传说巨神伊迪安 and JestersTM, involving accusations of poor development practices and historical inaccuracies, with other users joining the argument and moderator intervention implied by the nature of the discussion."
+      }
+    ]
+  },
+  {
+    "topic_id": 166722,
+    "title": "Вернуть прежнее прицеливание у болтовок",
+    "hotness_score": 3.0195603109587896,
+    "n_posts": 78,
+    "n_windows": 2,
+    "srach_window_fraction": 1.0,
+    "any_srach": true,
+    "windows": [
+      {
+        "post_range": [
+          1,
+          61
+        ],
+        "is_srach": true,
+        "confidence": 75,
+        "signals_present": [
+          "scale",
+          "length_growth",
+          "like_asymmetry"
+        ],
+        "conflict_posts": [
+          4,
+          5,
+          6,
+          7,
+          9,
+          11,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          38,
+          39,
+          40,
+          41,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          54,
+          55,
+          57,
+          58,
+          59,
+          60,
+          61
+        ],
+        "conflict_authors": [
+          {
+            "author": "TiberiansuN",
+            "evidence_posts": [
+              4,
+              6,
+              9,
+              10,
+              13,
+              15,
+              18,
+              20,
+              23,
+              26,
+              30,
+              32,
+              36,
+              41,
+              44,
+              48,
+              50,
+              54,
+              55
+            ]
+          },
+          {
+            "author": "_kent",
+            "evidence_posts": [
+              5,
+              7,
+              11,
+              12,
+              14,
+              16,
+              17,
+              19,
+              21,
+              24,
+              25,
+              29,
+              35,
+              37,
+              40,
+              43,
+              45,
+              46,
+              49,
+              51
+            ]
+          },
+          {
+            "author": "WildSneg",
+            "evidence_posts": [
+              28,
+              31,
+              33,
+              34,
+              38,
+              39,
+              42,
+              47
+            ]
+          },
+          {
+            "author": "USSR_КОНТУЗИй",
+            "evidence_posts": [
+              27,
+              61
+            ]
+          },
+          {
+            "author": "_CLS_1",
+            "evidence_posts": [
+              57
+            ]
+          },
+          {
+            "author": "Krivoi_T64KH",
+            "evidence_posts": [
+              58,
+              59,
+              60
+            ]
+          }
+        ],
+        "reasoning": "The thread exhibits sustained conflict between users TiberiansuN and _kent regarding the new aiming mechanics, with escalating arguments about game balance, individuality, and player experience, supported by multiple exchanges and a growing length of discussion."
+      },
+      {
+        "post_range": [
+          41,
+          79
+        ],
+        "is_srach": true,
+        "confidence": 85,
+        "signals_present": [
+          "scale",
+          "length_growth",
+          "like_asymmetry"
+        ],
+        "conflict_posts": [
+          44,
+          46,
+          47,
+          48,
+          49,
+          51,
+          57,
+          63,
+          64,
+          65,
+          68,
+          72,
+          73,
+          74,
+          75,
+          76,
+          77,
+          78,
+          79
+        ],
+        "conflict_authors": [
+          {
+            "author": "_CLS_1",
+            "evidence_posts": [
+              57,
+              73,
+              75,
+              79
+            ]
+          },
+          {
+            "author": "WildSneg",
+            "evidence_posts": [
+              47
+            ]
+          },
+          {
+            "author": "TiberiansuN",
+            "evidence_posts": [
+              44
+            ]
+          },
+          {
+            "author": "_kent",
+            "evidence_posts": [
+              46,
+              49,
+              51
+            ]
+          },
+          {
+            "author": "ZOV-nicolaij1914",
+            "evidence_posts": [
+              63,
+              64
+            ]
+          },
+          {
+            "author": "MTB_Pathfinder",
+            "evidence_posts": [
+              72
+            ]
+          },
+          {
+            "author": "Troxis",
+            "evidence_posts": [
+              74,
+              76,
+              78
+            ]
+          },
+          {
+            "author": "Aleksandriks",
+            "evidence_posts": [
+              77
+            ]
+          }
+        ],
+        "reasoning": "The thread exhibits sustained conflict over the new aiming mechanic for bolt-action rifles, with multiple users engaging in dismissive and argumentative exchanges, and a clear division in opinions with some users defending the change and others strongly criticizing it as unrealistic and less engaging."
+      }
+    ]
+  },
+  {
+    "topic_id": 154398,
+    "title": "Слишком яркие варежки у РККА",
+    "hotness_score": 2.8580623589400656,
+    "n_posts": 22,
+    "n_windows": 1,
+    "srach_window_fraction": 1.0,
+    "any_srach": true,
+    "windows": [
+      {
+        "post_range": [
+          1,
+          23
+        ],
+        "is_srach": true,
+        "confidence": 75,
+        "signals_present": [
+          "scale",
+          "speed",
+          "length_growth",
+          "like_asymmetry"
+        ],
+        "conflict_posts": [
+          8,
+          10,
+          17,
+          18,
+          21
+        ],
+        "conflict_authors": [
+          {
+            "author": "Cheshirsky_KOTIA",
+            "evidence_posts": [
+              8,
+              10,
+              17
+            ]
+          },
+          {
+            "author": "c4qph2",
+            "evidence_posts": [
+              18
+            ]
+          }
+        ],
+        "reasoning": "The thread escalates into a flame war between Cheshirsky_KOTIA and c4qph2, characterized by sarcasm, dismissiveness, and a misunderstanding that leads to further jabs, indicating sustained conflict."
+      }
+    ]
+  },
+  {
+    "topic_id": 138752,
+    "title": "Хотели бы себе такой портрет в игре?",
+    "hotness_score": 2.6885396639638888,
+    "n_posts": 44,
+    "n_windows": 1,
+    "srach_window_fraction": 1.0,
+    "any_srach": true,
+    "windows": [
+      {
+        "post_range": [
+          1,
+          44
+        ],
+        "is_srach": true,
+        "confidence": 85,
+        "signals_present": [
+          "scale",
+          "like_asymmetry",
+          "moderation"
+        ],
+        "conflict_posts": [
+          25,
+          26,
+          27,
+          28,
+          29,
+          31,
+          32,
+          34,
+          35,
+          36,
+          37,
+          39,
+          44
+        ],
+        "conflict_authors": [
+          {
+            "author": "Knyaz_Iaroslav",
+            "evidence_posts": [
+              25,
+              27,
+              29,
+              32,
+              35,
+              37,
+              39,
+              44
+            ]
+          },
+          {
+            "author": "THE_B8BKA",
+            "evidence_posts": [
+              26,
+              28,
+              31,
+              34,
+              36
+            ]
+          },
+          {
+            "author": "Arztery",
+            "evidence_posts": [
+              38
+            ]
+          }
+        ],
+        "reasoning": "A sustained conflict exists between Knyaz_Iaroslav and THE_B8BKA regarding the aesthetic appropriateness of in-game portraits, escalating to personal jabs and a moderator intervention (implied by post #44). The conflict spans multiple exchanges and involves a significant portion of participants."
+      }
+    ]
+  },
+  {
+    "topic_id": 93215,
+    "title": "Полезны ли солдаты за золотую заявку?",
+    "hotness_score": 2.6450723062776897,
+    "n_posts": 28,
+    "n_windows": 1,
+    "srach_window_fraction": 1.0,
+    "any_srach": true,
+    "windows": [
+      {
+        "post_range": [
+          1,
+          32
+        ],
+        "is_srach": true,
+        "confidence": 75,
+        "signals_present": [
+          "scale",
+          "speed",
+          "length_growth",
+          "like_asymmetry"
+        ],
+        "conflict_posts": [
+          11,
+          12,
+          13,
+          26,
+          27
+        ],
+        "conflict_authors": [
+          {
+            "author": "Декард",
+            "evidence_posts": [
+              11,
+              12,
+              26,
+              27
+            ]
+          },
+          {
+            "author": "Мистер_Будённый",
+            "evidence_posts": [
+              13
+            ]
+          }
+        ],
+        "reasoning": "The thread escalates into a conflict between Декард and Мистер_Будённый regarding the usefulness of gold order soldiers, with Декард expressing frustration and dismissiveness towards Мистер_Будённый's points, and Мистер_Будённый responding with sarcasm and a dismissive tone."
+      }
+    ]
+  },
+  {
+    "topic_id": 173033,
+    "title": "Группа старперов вызывает клан СССР на товарищескую дуэль",
+    "hotness_score": 2.58346568586475,
+    "n_posts": 49,
+    "n_windows": 1,
+    "srach_window_fraction": 1.0,
+    "any_srach": true,
+    "windows": [
+      {
+        "post_range": [
+          1,
+          50
+        ],
+        "is_srach": true,
+        "confidence": 85,
+        "signals_present": [
+          "scale",
+          "like_asymmetry",
+          "moderation"
+        ],
+        "conflict_posts": [
+          5,
+          6,
+          8,
+          9,
+          10,
+          12,
+          16,
+          17,
+          19,
+          20,
+          22,
+          23,
+          26,
+          27,
+          29,
+          32,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          45,
+          46,
+          49,
+          50
+        ],
+        "conflict_authors": [
+          {
+            "author": "Дикая_Сиська",
+            "evidence_posts": [
+              5,
+              6
+            ]
+          },
+          {
+            "author": "OSTORD",
+            "evidence_posts": [
+              8
+            ]
+          },
+          {
+            "author": "Putin_the_Great",
+            "evidence_posts": [
+              10,
+              17
+            ]
+          },
+          {
+            "author": "Белобандит",
+            "evidence_posts": [
+              16
+            ]
+          },
+          {
+            "author": "THE_B8BKA",
+            "evidence_posts": [
+              19,
+              21,
+              22,
+              26,
+              27,
+              29,
+              34,
+              37,
+              39,
+              41
+            ]
+          },
+          {
+            "author": "Deus_Vult88",
+            "evidence_posts": [
+              23
+            ]
+          },
+          {
+            "author": "USSR_КОНТУЗИй",
+            "evidence_posts": [
+              32
+            ]
+          },
+          {
+            "author": "Thor_Sokow",
+            "evidence_posts": [
+              35
+            ]
+          },
+          {
+            "author": "USSR_neAndrey",
+            "evidence_posts": [
+              36,
+              38,
+              40,
+              46
+            ]
+          },
+          {
+            "author": "Zakin",
+            "evidence_posts": [
+              49
+            ]
+          },
+          {
+            "author": "Veekay45",
+            "evidence_posts": [
+              45
+            ]
+          }
+        ],
+        "reasoning": "The thread exhibits sustained conflict with multiple participants engaging in sarcasm, personal jabs, and accusations, escalating over several exchanges. There's also evidence of moderation intervention through direct tagging and implied discussion of rules/gameplay, and a clear asymmetry in likes between opposing sides of the arguments."
+      }
+    ]
+  },
+  {
+    "topic_id": 63873,
+    "title": "Проблема с ивентовыми отрядами",
+    "hotness_score": 2.4675248683440607,
+    "n_posts": 24,
+    "n_windows": 1,
+    "srach_window_fraction": 1.0,
+    "any_srach": true,
+    "windows": [
+      {
+        "post_range": [
+          1,
+          25
+        ],
+        "is_srach": true,
+        "confidence": 75,
+        "signals_present": [
+          "scale",
+          "speed",
+          "like_asymmetry"
+        ],
+        "conflict_posts": [
+          5,
+          6,
+          10,
+          11,
+          12,
+          13,
+          20,
+          21,
+          22,
+          23,
+          24
+        ],
+        "conflict_authors": [
+          {
+            "author": "G1R0SCOPE",
+            "evidence_posts": [
+              6
+            ]
+          },
+          {
+            "author": "十K451M十",
+            "evidence_posts": [
+              10,
+              13,
+              21,
+              23
+            ]
+          },
+          {
+            "author": "Putin_the_Great",
+            "evidence_posts": [
+              20,
+              22,
+              24
+            ]
+          }
+        ],
+        "reasoning": "The thread escalates into a sustained conflict between users G1R0SCOPE, 十K451M十, and Putin_the_Great regarding game mechanics, characterized by sarcasm and dismissiveness, with multiple exchanges over several hours."
+      }
+    ]
+  },
+  {
+    "topic_id": 80297,
+    "title": "Звание по результату независимо от победы",
+    "hotness_score": 2.3311042380673745,
+    "n_posts": 34,
+    "n_windows": 1,
+    "srach_window_fraction": 1.0,
+    "any_srach": true,
+    "windows": [
+      {
+        "post_range": [
+          1,
+          51
+        ],
+        "is_srach": true,
+        "confidence": 75,
+        "signals_present": [
+          "scale",
+          "length_growth",
+          "like_asymmetry"
+        ],
+        "conflict_posts": [
+          4,
+          6,
+          10,
+          11,
+          12,
+          15,
+          18,
+          20,
+          22,
+          26,
+          28,
+          38,
+          39,
+          40,
+          44,
+          46
+        ],
+        "conflict_authors": [
+          {
+            "author": "Мистер_Будённый",
+            "evidence_posts": [
+              3,
+              6,
+              10
+            ]
+          },
+          {
+            "author": "Lynxiara",
+            "evidence_posts": [
+              4
+            ]
+          },
+          {
+            "author": "Герр_Кринге",
+            "evidence_posts": [
+              11,
+              12,
+              15,
+              26,
+              40,
+              44,
+              46
+            ]
+          },
+          {
+            "author": "_TheLucky",
+            "evidence_posts": [
+              18,
+              20,
+              22
+            ]
+          },
+          {
+            "author": "NetEagle",
+            "evidence_posts": [
+              28
+            ]
+          },
+          {
+            "author": "CTAPTYEM_",
+            "evidence_posts": [
+              38
+            ]
+          },
+          {
+            "author": "Admiral_Basisty",
+            "evidence_posts": [
+              39
+            ]
+          }
+        ],
+        "reasoning": "The thread exhibits sustained conflict with multiple participants engaging in sarcastic and dismissive exchanges over the game's ranking system, with some posts showing increasing length and a clear asymmetry in likes."
+      }
+    ]
+  },
+  {
+    "topic_id": 115393,
+    "title": "Делаем Enlisted лучше! №38",
+    "hotness_score": 2.2421633369556133,
+    "n_posts": 42,
+    "n_windows": 1,
+    "srach_window_fraction": 1.0,
+    "any_srach": true,
+    "windows": [
+      {
+        "post_range": [
+          1,
+          45
+        ],
+        "is_srach": true,
+        "confidence": 85,
+        "signals_present": [
+          "scale",
+          "length_growth",
+          "like_asymmetry"
+        ],
+        "conflict_posts": [
+          2,
+          7,
+          10,
+          12,
+          14,
+          28,
+          29,
+          30,
+          31,
+          33,
+          34,
+          35,
+          36,
+          37,
+          39,
+          40,
+          41,
+          42
+        ],
+        "conflict_authors": [
+          {
+            "author": "_Mainz",
+            "evidence_posts": [
+              2
+            ]
+          },
+          {
+            "author": "Zyklop_Garmata",
+            "evidence_posts": [
+              7
+            ]
+          },
+          {
+            "author": "Cpt_Crabb",
+            "evidence_posts": [
+              10
+            ]
+          },
+          {
+            "author": "Trach_von_Vpopen",
+            "evidence_posts": [
+              12,
+              38
+            ]
+          },
+          {
+            "author": "Trapka44885",
+            "evidence_posts": [
+              14
+            ]
+          },
+          {
+            "author": "NosovDmitry",
+            "evidence_posts": [
+              28
+            ]
+          },
+          {
+            "author": "urd6jubxg",
+            "evidence_posts": [
+              29
+            ]
+          },
+          {
+            "author": "rambo_junior",
+            "evidence_posts": [
+              30,
+              37,
+              40,
+              42
+            ]
+          },
+          {
+            "author": "Kroko_Fe",
+            "evidence_posts": [
+              31,
+              34,
+              36
+            ]
+          },
+          {
+            "author": "O_V_e_R_L_0_R_D",
+            "evidence_posts": [
+              35
+            ]
+          },
+          {
+            "author": "_Bluz",
+            "evidence_posts": [
+              39,
+              41
+            ]
+          }
+        ],
+        "reasoning": "The thread exhibits sustained conflict with multiple participants engaging in sarcastic jabs, dismissiveness, and personal attacks, particularly around monetization and game design decisions, escalating over several exchanges without quick de-escalation."
+      }
+    ]
+  },
+  {
+    "topic_id": 144969,
+    "title": "Кандидаты на аватарки",
+    "hotness_score": 2.1406001839003594,
+    "n_posts": 31,
+    "n_windows": 1,
+    "srach_window_fraction": 1.0,
+    "any_srach": true,
+    "windows": [
+      {
+        "post_range": [
+          1,
+          32
+        ],
+        "is_srach": true,
+        "confidence": 75,
+        "signals_present": [
+          "scale",
+          "speed",
+          "length_growth",
+          "like_asymmetry",
+          "moderation",
+          "closed"
+        ],
+        "conflict_posts": [
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          20,
+          21,
+          22,
+          23
+        ],
+        "conflict_authors": [
+          {
+            "author": "c4qph2",
+            "evidence_posts": [
+              10,
+              12,
+              14,
+              16,
+              21,
+              23
+            ]
+          },
+          {
+            "author": "Marty_Hoffman",
+            "evidence_posts": [
+              11,
+              13,
+              15
+            ]
+          },
+          {
+            "author": "Gruseliger_Jager",
+            "evidence_posts": [
+              22
+            ]
+          }
+        ],
+        "reasoning": "A sustained argument about adding camels to the game escalates with sarcasm and dismissiveness, leading to a moderator closing the thread."
+      }
+    ]
+  },
+  {
+    "topic_id": 148314,
+    "title": "Улучшения противотанковых средств пехоты",
+    "hotness_score": 2.1287302516091278,
+    "n_posts": 47,
+    "n_windows": 1,
+    "srach_window_fraction": 1.0,
+    "any_srach": true,
+    "windows": [
+      {
+        "post_range": [
+          1,
+          47
+        ],
+        "is_srach": true,
+        "confidence": 85,
+        "signals_present": [
+          "scale",
+          "speed",
+          "length_growth",
+          "like_asymmetry"
+        ],
+        "conflict_posts": [
+          2,
+          4,
+          5,
+          6,
+          7,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          29,
+          30,
+          32,
+          33,
+          34,
+          38,
+          39,
+          40,
+          43,
+          44,
+          45,
+          46
+        ],
+        "conflict_authors": [
+          {
+            "author": "sovetskiy_1",
+            "evidence_posts": [
+              2,
+              5,
+              23,
+              29,
+              34,
+              39
+            ]
+          },
+          {
+            "author": "十K451M十",
+            "evidence_posts": [
+              4,
+              6,
+              11,
+              13,
+              14,
+              15,
+              17,
+              19,
+              22,
+              24,
+              26,
+              30,
+              33,
+              37
+            ]
+          },
+          {
+            "author": "Белый_Tигр",
+            "evidence_posts": [
+              7,
+              10,
+              12,
+              16,
+              18,
+              20,
+              21,
+              25,
+              45
+            ]
+          },
+          {
+            "author": "ShermanM2A4",
+            "evidence_posts": [
+              9
+            ]
+          },
+          {
+            "author": "JestersTM",
+            "evidence_posts": [
+              36,
+              38
+            ]
+          },
+          {
+            "author": "Felmyst",
+            "evidence_posts": [
+              40
+            ]
+          },
+          {
+            "author": "Adelheid_Ziegler",
+            "evidence_posts": [
+              43,
+              44,
+              46
+            ]
+          }
+        ],
+        "reasoning": "The thread exhibits sustained conflict between multiple users over game mechanics, characterized by escalating arguments, sarcasm, and dismissiveness, with no clear resolution or de-escalation."
+      }
+    ]
+  },
+  {
+    "topic_id": 132278,
+    "title": "Баланс Тихого Океана",
+    "hotness_score": 1.9726657193011787,
+    "n_posts": 36,
+    "n_windows": 1,
+    "srach_window_fraction": 1.0,
+    "any_srach": true,
+    "windows": [
+      {
+        "post_range": [
+          1,
+          36
+        ],
+        "is_srach": true,
+        "confidence": 85,
+        "signals_present": [
+          "scale",
+          "length_growth",
+          "like_asymmetry"
+        ],
+        "conflict_posts": [
+          5,
+          6,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36
+        ],
+        "conflict_authors": [
+          {
+            "author": "UA_MARKSE_KZK",
+            "evidence_posts": [
+              5,
+              9,
+              13,
+              14
+            ]
+          },
+          {
+            "author": "Brutal_Mushroom",
+            "evidence_posts": [
+              11,
+              18,
+              20,
+              29,
+              31,
+              33,
+              35
+            ]
+          },
+          {
+            "author": "Kroko_Fe",
+            "evidence_posts": [
+              17,
+              24
+            ]
+          },
+          {
+            "author": "Arhaon65",
+            "evidence_posts": [
+              22
+            ]
+          },
+          {
+            "author": "Hiske",
+            "evidence_posts": [
+              28,
+              30,
+              32,
+              34
+            ]
+          },
+          {
+            "author": "Seg5",
+            "evidence_posts": [
+              36
+            ]
+          }
+        ],
+        "reasoning": "The thread escalates into a sustained conflict with multiple participants engaging in sarcastic remarks, dismissiveness, and personal attacks over game balance issues, with no clear de-escalation."
+      }
+    ]
+  },
+  {
+    "topic_id": 113597,
+    "title": "Что с Берлином?",
+    "hotness_score": 1.9337122795285464,
+    "n_posts": 37,
+    "n_windows": 1,
+    "srach_window_fraction": 1.0,
+    "any_srach": true,
+    "windows": [
+      {
+        "post_range": [
+          1,
+          38
+        ],
+        "is_srach": true,
+        "confidence": 85,
+        "signals_present": [
+          "scale",
+          "speed",
+          "like_asymmetry"
+        ],
+        "conflict_posts": [
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          25,
+          26,
+          27,
+          29,
+          31,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38
+        ],
+        "conflict_authors": [
+          {
+            "author": "NosovDmitry",
+            "evidence_posts": [
+              9,
+              10,
+              12,
+              16
+            ]
+          },
+          {
+            "author": "FieldCommandr",
+            "evidence_posts": [
+              8,
+              14
+            ]
+          },
+          {
+            "author": "Hiske",
+            "evidence_posts": [
+              13,
+              17
+            ]
+          },
+          {
+            "author": "Белобандит",
+            "evidence_posts": [
+              18,
+              21
+            ]
+          },
+          {
+            "author": "Pod_Cognac",
+            "evidence_posts": [
+              22,
+              23
+            ]
+          },
+          {
+            "author": "Trach_von_Vpopen",
+            "evidence_posts": [
+              25,
+              27
+            ]
+          },
+          {
+            "author": "十K451M十",
+            "evidence_posts": [
+              29,
+              31,
+              34,
+              37
+            ]
+          },
+          {
+            "author": "pushka_mausa",
+            "evidence_posts": [
+              33,
+              36
+            ]
+          }
+        ],
+        "reasoning": "The thread exhibits sustained conflict with multiple participants engaging in sarcastic jabs, dismissiveness, and accusations of bias or poor play, spanning over 3 exchanges without quick de-escalation. There's a clear asymmetry in likes and a high volume of replies in a short period."
+      }
+    ]
+  },
+  {
+    "topic_id": 145767,
+    "title": "Мобилка",
+    "hotness_score": 1.8244587478057344,
+    "n_posts": 20,
+    "n_windows": 1,
+    "srach_window_fraction": 1.0,
+    "any_srach": true,
+    "windows": [
+      {
+        "post_range": [
+          1,
+          20
+        ],
+        "is_srach": true,
+        "confidence": 75,
+        "signals_present": [
+          "scale",
+          "length_growth",
+          "like_asymmetry"
+        ],
+        "conflict_posts": [
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          19
+        ],
+        "conflict_authors": [
+          {
+            "author": "CrustAttack",
+            "evidence_posts": [
+              12,
+              14,
+              16,
+              18
+            ]
+          },
+          {
+            "author": "Deus_Vult88",
+            "evidence_posts": [
+              11,
+              13,
+              15,
+              17
+            ]
+          }
+        ],
+        "reasoning": "A sustained argument about the financial state of the developers and their priorities escalates between Deus_Vult88 and CrustAttack, involving sarcasm and dismissiveness, with other users chiming in on the periphery."
+      }
+    ]
+  },
+  {
+    "topic_id": 133970,
+    "title": "Зашёл на Советах на 3 БР, превосходство Оси немыслимое(нет)",
+    "hotness_score": 1.7130318481986124,
+    "n_posts": 21,
+    "n_windows": 1,
+    "srach_window_fraction": 1.0,
+    "any_srach": true,
+    "windows": [
+      {
+        "post_range": [
+          1,
+          21
+        ],
+        "is_srach": true,
+        "confidence": 75,
+        "signals_present": [
+          "scale",
+          "speed",
+          "length_growth",
+          "moderation"
+        ],
+        "conflict_posts": [
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          13,
+          16,
+          18,
+          19,
+          20,
+          21
+        ],
+        "conflict_authors": [
+          {
+            "author": "Mortarion_Death",
+            "evidence_posts": [
+              6,
+              9
+            ]
+          },
+          {
+            "author": "Электpик",
+            "evidence_posts": [
+              7,
+              11
+            ]
+          },
+          {
+            "author": "Toварищ",
+            "evidence_posts": [
+              13,
+              19
+            ]
+          },
+          {
+            "author": "ZeroZero02",
+            "evidence_posts": [
+              18,
+              20
+            ]
+          },
+          {
+            "author": "HexoL",
+            "evidence_posts": [
+              21
+            ]
+          }
+        ],
+        "reasoning": "The thread escalates into a flame war with personal insults and sarcastic jabs between multiple users, including accusations of cheating and bans, with evidence of moderation action (post #9 implies a potential ban for 'forbidden content')."
+      }
+    ]
+  },
+  {
+    "topic_id": 26594,
+    "title": "Танкист- инженер",
+    "hotness_score": 1.5769455822118197,
+    "n_posts": 34,
+    "n_windows": 1,
+    "srach_window_fraction": 1.0,
+    "any_srach": true,
+    "windows": [
+      {
+        "post_range": [
+          1,
+          34
+        ],
+        "is_srach": true,
+        "confidence": 75,
+        "signals_present": [
+          "scale",
+          "speed",
+          "length_growth",
+          "like_asymmetry"
+        ],
+        "conflict_posts": [
+          6,
+          7,
+          8,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34
+        ],
+        "conflict_authors": [
+          {
+            "author": "cdmax2011",
+            "evidence_posts": [
+              6,
+              8,
+              11,
+              13,
+              15
+            ]
+          },
+          {
+            "author": "G1R0SCOPE",
+            "evidence_posts": [
+              12,
+              14,
+              16
+            ]
+          },
+          {
+            "author": "Fr33quency",
+            "evidence_posts": [
+              24,
+              26,
+              28,
+              30,
+              32
+            ]
+          },
+          {
+            "author": "Dimalokh",
+            "evidence_posts": [
+              29,
+              31,
+              33
+            ]
+          }
+        ],
+        "reasoning": "The thread escalates into a sustained conflict between multiple users (cdmax2011, G1R0SCOPE, Fr33quency, Dimalokh) debating the practicality of certain game mechanics, with increasing post length and a clear asymmetry in likes, indicating a heated exchange."
+      }
+    ]
+  },
+  {
+    "topic_id": 133598,
+    "title": "Поиграл я этим вашим снайпером",
+    "hotness_score": 1.5062275348992726,
+    "n_posts": 21,
+    "n_windows": 1,
+    "srach_window_fraction": 1.0,
+    "any_srach": true,
+    "windows": [
+      {
+        "post_range": [
+          1,
+          21
+        ],
+        "is_srach": true,
+        "confidence": 75,
+        "signals_present": [
+          "scale",
+          "length_growth",
+          "like_asymmetry"
+        ],
+        "conflict_posts": [
+          9,
+          11,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
+        ],
+        "conflict_authors": [
+          {
+            "author": "rovesnik",
+            "evidence_posts": [
+              9
+            ]
+          },
+          {
+            "author": "Hiske",
+            "evidence_posts": [
+              11
+            ]
+          },
+          {
+            "author": "STONECUT",
+            "evidence_posts": [
+              15,
+              16,
+              18,
+              20
+            ]
+          },
+          {
+            "author": "PAKU_B_ATAKE",
+            "evidence_posts": [
+              17,
+              19
+            ]
+          }
+        ],
+        "reasoning": "The thread exhibits sustained conflict between users debating the effectiveness of snipers, with sarcasm and dismissiveness escalating over multiple exchanges, and a clear asymmetry in likes on posts expressing opposing viewpoints."
+      }
+    ]
+  },
+  {
+    "topic_id": 23448,
+    "title": "Серьёзные проблемы с постановкой оружия на упор. Апп мадсена",
+    "hotness_score": 1.4676920504890076,
+    "n_posts": 73,
+    "n_windows": 2,
+    "srach_window_fraction": 1.0,
+    "any_srach": true,
+    "windows": [
+      {
+        "post_range": [
+          1,
+          60
+        ],
+        "is_srach": true,
+        "confidence": 85,
+        "signals_present": [
+          "scale",
+          "speed",
+          "length_growth",
+          "like_asymmetry"
+        ],
+        "conflict_posts": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60
+        ],
+        "conflict_authors": [
+          {
+            "author": "alfa4793",
+            "evidence_posts": [
+              1,
+              3
+            ]
+          },
+          {
+            "author": "Yo-kanga",
+            "evidence_posts": [
+              2
+            ]
+          },
+          {
+            "author": "KoMoK_3JIo6bl",
+            "evidence_posts": [
+              4
+            ]
+          },
+          {
+            "author": "Stalker_Lom",
+            "evidence_posts": [
+              5,
+              8,
+              10,
+              12,
+              14
+            ]
+          },
+          {
+            "author": "Ralin",
+            "evidence_posts": [
+              6,
+              9,
+              11,
+              13
+            ]
+          },
+          {
+            "author": "Zayats55",
+            "evidence_posts": [
+              7
+            ]
+          },
+          {
+            "author": "дамажу мочой",
+            "evidence_posts": [
+              16,
+              18,
+              20,
+              22,
+              24,
+              27,
+              29,
+              31,
+              33,
+              37,
+              39,
+              40,
+              42,
+              44,
+              46,
+              48,
+              50,
+              52,
+              54,
+              56,
+              58
+            ]
+          },
+          {
+            "author": "Knyaz_Iaroslav",
+            "evidence_posts": [
+              17,
+              19,
+              21,
+              23,
+              25,
+              26,
+              28,
+              30,
+              32,
+              34,
+              35,
+              38,
+              41,
+              45,
+              47,
+              49,
+              51,
+              53,
+              55,
+              57,
+              59,
+              60
+            ]
+          }
+        ],
+        "reasoning": "The thread exhibits sustained conflict between multiple users over weapon balance, characterized by escalating arguments, sarcasm, and dismissiveness, with a significant number of participants and posts dedicated to the dispute."
+      },
+      {
+        "post_range": [
+          41,
+          73
+        ],
+        "is_srach": true,
+        "confidence": 75,
+        "signals_present": [
+          "scale",
+          "length_growth"
+        ],
+        "conflict_posts": [
+          41,
+          42,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62,
+          63,
+          64,
+          65,
+          66,
+          67,
+          68,
+          69,
+          70,
+          71,
+          72
+        ],
+        "conflict_authors": [
+          {
+            "author": "Knyaz_Iaroslav",
+            "evidence_posts": [
+              41,
+              45,
+              47,
+              49,
+              51,
+              53,
+              55,
+              57,
+              59,
+              60,
+              62,
+              64,
+              66,
+              68,
+              70,
+              72
+            ]
+          },
+          {
+            "author": "дамажу мочой",
+            "evidence_posts": [
+              42,
+              44,
+              46,
+              48,
+              50,
+              52,
+              54,
+              56,
+              58,
+              61,
+              63,
+              65,
+              67,
+              69,
+              71
+            ]
+          }
+        ],
+        "reasoning": "The discussion features a sustained, escalating argument between two users about weapon mechanics, characterized by sarcasm, dismissiveness, and increasingly detailed, hostile comparisons, indicating a flame war."
+      }
+    ]
+  },
+  {
+    "topic_id": 80053,
+    "title": "Лутбоксы вместо фиксированных наград в евентах",
+    "hotness_score": 1.4002340550029255,
+    "n_posts": 24,
+    "n_windows": 1,
+    "srach_window_fraction": 1.0,
+    "any_srach": true,
+    "windows": [
+      {
+        "post_range": [
+          1,
+          24
+        ],
+        "is_srach": true,
+        "confidence": 75,
+        "signals_present": [
+          "scale",
+          "speed",
+          "length_growth",
+          "like_asymmetry"
+        ],
+        "conflict_posts": [
+          4,
+          5,
+          6,
+          8,
+          9,
+          10,
+          11,
+          12,
+          19,
+          20,
+          21,
+          22
+        ],
+        "conflict_authors": [
+          {
+            "author": "VasoKolbaso",
+            "evidence_posts": [
+              8,
+              11,
+              19,
+              21
+            ]
+          },
+          {
+            "author": "Ralin",
+            "evidence_posts": [
+              4
+            ]
+          },
+          {
+            "author": "Bald_and_Fat",
+            "evidence_posts": [
+              5
+            ]
+          },
+          {
+            "author": "十K451M十",
+            "evidence_posts": [
+              6,
+              20
+            ]
+          },
+          {
+            "author": "D1Ktator",
+            "evidence_posts": [
+              9,
+              10,
+              22
+            ]
+          },
+          {
+            "author": "Герр_Кринге",
+            "evidence_posts": [
+              12
+            ]
+          }
+        ],
+        "reasoning": "The thread exhibits sustained conflict over the fairness of lootbox mechanics, with multiple users disagreeing and accusing each other of being lucky or unlucky, and one user directly accusing another of 'cheating' (подкрутками). The conflict escalates over several exchanges and involves a significant portion of the participants."
+      }
+    ]
+  },
+  {
+    "topic_id": 139456,
+    "title": "И где мы свернули не туда",
+    "hotness_score": 1.3868594834071721,
+    "n_posts": 25,
+    "n_windows": 1,
+    "srach_window_fraction": 1.0,
+    "any_srach": true,
+    "windows": [
+      {
+        "post_range": [
+          1,
+          25
+        ],
+        "is_srach": true,
+        "confidence": 75,
+        "signals_present": [
+          "speed",
+          "length_growth",
+          "like_asymmetry"
+        ],
+        "conflict_posts": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          10,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24
+        ],
+        "conflict_authors": [
+          {
+            "author": "十K451M十",
+            "evidence_posts": [
+              1,
+              7,
+              14,
+              18,
+              20,
+              22,
+              24
+            ]
+          },
+          {
+            "author": "c4qph2",
+            "evidence_posts": [
+              2,
+              4,
+              8
+            ]
+          },
+          {
+            "author": "I_love_FG_42_II",
+            "evidence_posts": [
+              3
+            ]
+          },
+          {
+            "author": "ShermanM2A4",
+            "evidence_posts": [
+              5
+            ]
+          },
+          {
+            "author": "PzGrenMK",
+            "evidence_posts": [
+              6
+            ]
+          },
+          {
+            "author": "Bloodassassinv",
+            "evidence_posts": [
+              10
+            ]
+          },
+          {
+            "author": "PAKu_B_ATAKE",
+            "evidence_posts": [
+              12
+            ]
+          },
+          {
+            "author": "Listkom",
+            "evidence_posts": [
+              13
+            ]
+          },
+          {
+            "author": "_Enrage",
+            "evidence_posts": [
+              15
+            ]
+          },
+          {
+            "author": "Mortarion_Death",
+            "evidence_posts": [
+              16
+            ]
+          },
+          {
+            "author": "THE_B8BKA",
+            "evidence_posts": [
+              17,
+              19,
+              21,
+              23
+            ]
+          }
+        ],
+        "reasoning": "The thread exhibits sustained conflict with multiple participants engaging in sarcastic and dismissive exchanges over game mechanics, with a clear back-and-forth escalation in posts #22-24."
+      }
+    ]
+  },
+  {
+    "topic_id": 47473,
+    "title": "МКБ как универсальное оружие для котрого нет конкурентов",
+    "hotness_score": 1.3557636044470451,
+    "n_posts": 61,
+    "n_windows": 2,
+    "srach_window_fraction": 1.0,
+    "any_srach": true,
+    "windows": [
+      {
+        "post_range": [
+          1,
+          60
+        ],
+        "is_srach": true,
+        "confidence": 85,
+        "signals_present": [
+          "scale",
+          "speed",
+          "length_growth",
+          "like_asymmetry"
+        ],
+        "conflict_posts": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60
+        ],
+        "conflict_authors": [
+          {
+            "author": "Молотов",
+            "evidence_posts": [
+              1,
+              4,
+              6,
+              8,
+              12,
+              27,
+              28
+            ]
+          },
+          {
+            "author": "Ralin",
+            "evidence_posts": [
+              2,
+              5,
+              7,
+              13,
+              14,
+              16,
+              18,
+              20,
+              38,
+              51,
+              53,
+              54,
+              56,
+              58,
+              60
+            ]
+          },
+          {
+            "author": "D1Ktator",
+            "evidence_posts": [
+              3
+            ]
+          },
+          {
+            "author": "cdmax2011",
+            "evidence_posts": [
+              10,
+              11,
+              15,
+              17,
+              19,
+              21,
+              37
+            ]
+          },
+          {
+            "author": "Мистер_Будённый",
+            "evidence_posts": [
+              22,
+              25,
+              31,
+              39,
+              40,
+              42
+            ]
+          },
+          {
+            "author": "Sweetroll4",
+            "evidence_posts": [
+              23,
+              24,
+              26,
+              29,
+              32,
+              34,
+              36
+            ]
+          },
+          {
+            "author": "Veekay45",
+            "evidence_posts": [
+              30,
+              35
+            ]
+          },
+          {
+            "author": "Paramonov95",
+            "evidence_posts": [
+              33
+            ]
+          },
+          {
+            "author": "FieldCommandr",
+            "evidence_posts": [
+              41,
+              43,
+              44,
+              48,
+              55,
+              57,
+              59
+            ]
+          },
+          {
+            "author": "Knyaz_Iaroslav",
+            "evidence_posts": [
+              45,
+              46,
+              52
+            ]
+          },
+          {
+            "author": "CTAPTYEM_",
+            "evidence_posts": [
+              47
+            ]
+          },
+          {
+            "author": "Lynxiara",
+            "evidence_posts": [
+              49
+            ]
+          },
+          {
+            "author": "Mг34",
+            "evidence_posts": [
+              50
+            ]
+          }
+        ],
+        "reasoning": "The thread features a sustained, multi-exchange argument primarily between Molotov and Ralin over weapon balance terminology, escalating to include other users and covering multiple game mechanics, with significant like asymmetry and a high volume of posts within the excerpt."
+      },
+      {
+        "post_range": [
+          41,
+          61
+        ],
+        "is_srach": true,
+        "confidence": 75,
+        "signals_present": [
+          "scale",
+          "length_growth",
+          "like_asymmetry"
+        ],
+        "conflict_posts": [
+          42,
+          43,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61
+        ],
+        "conflict_authors": [
+          {
+            "author": "Мистер_Будённый",
+            "evidence_posts": [
+              42,
+              50
+            ]
+          },
+          {
+            "author": "FieldCommandr",
+            "evidence_posts": [
+              43,
+              48,
+              55,
+              57,
+              59
+            ]
+          },
+          {
+            "author": "CTAPTYEM_",
+            "evidence_posts": [
+              47
+            ]
+          },
+          {
+            "author": "Lynxiara",
+            "evidence_posts": [
+              49
+            ]
+          },
+          {
+            "author": "Ralin",
+            "evidence_posts": [
+              51,
+              53,
+              56,
+              58,
+              60
+            ]
+          },
+          {
+            "author": "Knyaz_Iaroslav",
+            "evidence_posts": [
+              52
+            ]
+          },
+          {
+            "author": "Paramonov95",
+            "evidence_posts": [
+              61
+            ]
+          }
+        ],
+        "reasoning": "The thread shows sustained conflict with multiple participants engaging in sarcastic and dismissive exchanges regarding game balance, with a clear asymmetry in likes and increasing post length indicating escalation."
+      }
+    ]
+  },
+  {
+    "topic_id": 163238,
+    "title": "Добавление пилот штурмовик 3",
+    "hotness_score": 0.8466939730836747,
+    "n_posts": 24,
+    "n_windows": 1,
+    "srach_window_fraction": 1.0,
+    "any_srach": true,
+    "windows": [
+      {
+        "post_range": [
+          1,
+          24
+        ],
+        "is_srach": true,
+        "confidence": 75,
+        "signals_present": [
+          "scale",
+          "length_growth",
+          "like_asymmetry"
+        ],
+        "conflict_posts": [
+          4,
+          6,
+          7,
+          8,
+          9,
+          10,
+          14,
+          15,
+          17,
+          22,
+          23,
+          24
+        ],
+        "conflict_authors": [
+          {
+            "author": "Jlucmonag",
+            "evidence_posts": [
+              4,
+              7,
+              10,
+              15
+            ]
+          },
+          {
+            "author": "十Yankee_PWNZ十",
+            "evidence_posts": [
+              6,
+              8,
+              22
+            ]
+          },
+          {
+            "author": "Красный_смех",
+            "evidence_posts": [
+              9,
+              14,
+              17
+            ]
+          },
+          {
+            "author": "VGR",
+            "evidence_posts": [
+              23,
+              24
+            ]
+          }
+        ],
+        "reasoning": "The thread escalates into a flame war with multiple participants engaging in sarcastic and dismissive exchanges regarding game balance and proposed solutions, particularly between Jlucmonag and 十Yankee_PWNZ十, with VGR adding further dismissive comments."
+      }
+    ]
+  },
+  {
+    "topic_id": 163791,
+    "title": "💖 Название сюжета: “Тихоокеанский рассвет”. Главные герои \"Аврора\" (за Японию) и \"Декарт\" (за США)",
+    "hotness_score": 0.8060687118615733,
+    "n_posts": 21,
+    "n_windows": 1,
+    "srach_window_fraction": 1.0,
+    "any_srach": true,
+    "windows": [
+      {
+        "post_range": [
+          1,
+          21
+        ],
+        "is_srach": true,
+        "confidence": 85,
+        "signals_present": [
+          "scale",
+          "length_growth",
+          "like_asymmetry"
+        ],
+        "conflict_posts": [
+          14,
+          15,
+          16,
+          17,
+          19,
+          20
+        ],
+        "conflict_authors": [
+          {
+            "author": "Декард",
+            "evidence_posts": [
+              14,
+              15,
+              17
+            ]
+          },
+          {
+            "author": "Alex_von_König",
+            "evidence_posts": [
+              19
+            ]
+          }
+        ],
+        "reasoning": "The thread escalates into a personal conflict between Декард and Alex_von_König, involving dismissive and ageist remarks, with other users chiming in, indicating sustained hostility beyond a single friction point."
+      }
+    ]
+  },
+  {
+    "topic_id": 12355,
+    "title": "Ап танков",
+    "hotness_score": 0.38769539413190673,
+    "n_posts": 25,
+    "n_windows": 1,
+    "srach_window_fraction": 1.0,
+    "any_srach": true,
+    "windows": [
+      {
+        "post_range": [
+          1,
+          25
+        ],
+        "is_srach": true,
+        "confidence": 85,
+        "signals_present": [
+          "scale",
+          "speed",
+          "like_asymmetry"
+        ],
+        "conflict_posts": [
+          9,
+          10,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24
+        ],
+        "conflict_authors": [
+          {
+            "author": "G1R0SCOPE",
+            "evidence_posts": [
+              9,
+              23
+            ]
+          },
+          {
+            "author": "lecz",
+            "evidence_posts": [
+              12,
+              14,
+              16,
+              18,
+              20,
+              24
+            ]
+          },
+          {
+            "author": "R0MkA",
+            "evidence_posts": [
+              13,
+              15,
+              17,
+              19,
+              21
+            ]
+          },
+          {
+            "author": "Кродущийся_Мышь",
+            "evidence_posts": [
+              10
+            ]
+          }
+        ],
+        "reasoning": "A sustained, multi-exchange argument about game mechanics (specifically shell damage models) between R0MkA and lecz, with G1R0SCOPE and Кродущийся_Мышь joining in with sarcastic or dismissive remarks, indicates a flame war. The conflict is not quickly resolved and involves back-and-forth rebuttals."
+      }
+    ]
+  }
+]
