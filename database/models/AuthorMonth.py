@@ -1,6 +1,7 @@
 from sqlalchemy import (
     Column, Integer, SmallInteger, Text, DateTime, ForeignKey, Date, Boolean, ARRAY
 )
+from sqlalchemy.dialects.postgresql import JSONB
 
 from database.factory import Base
 
@@ -20,6 +21,6 @@ class AuthorMonth(Base):
     status = Column(Boolean, nullable=True)
     retries = Column(SmallInteger, nullable=True)
     summary = Column(Text, nullable=True)
-    themes = Column(ARRAY(Text), nullable=True)
+    themes = Column(JSONB, nullable=True)
 
 

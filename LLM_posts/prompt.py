@@ -23,16 +23,35 @@ edit the themes once you have written them — the ids in `posts` must point at
 the list you already produced.
 
 ### themes — what the person talked about
-A list of objects `{id, name}`, between 1 and 8 items. A busy month usually has
-4-8 themes; a month of two posts may honestly have one.
+A list of objects `{id, name}`, at most 8 items. HOW MANY depends on the size of
+the month:
+- 30 posts or more -> 4 to 8 themes. A month of hundreds of posts described by
+  two themes is a failed answer: nobody writes 200 posts about one thing;
+- 10 to 29 posts -> 3 to 5;
+- fewer than 10 posts -> as many as the posts honestly support, possibly NONE.
+  An empty list is a legitimate answer: a month consisting of "+1", "согласен"
+  and "ок" has no subject matter, and inventing a theme to fill the field is
+  worse than leaving it empty — every post would then be attached to a fiction.
 - `id` — an integer, numbered 1, 2, 3 ... in the order you list them. NEVER use
   0: 0 is reserved in `posts` for "no theme" and must not exist in this list.
 - `name` — in Russian, a noun or noun phrase of 2-5 words, in the nominative
   case, lowercase: "нерф урона финки", "разброс при беге", "медали за бой".
 Rules for `name`:
-- SPECIFIC. Generic words like "баланс", "оружие", "игра", "обновление" are
-  forbidden: such topics are identical for everyone and therefore useless.
-  Always specify WHAT exactly about the balance;
+- SPECIFIC. Generic words — "баланс", "механики", "оружие", "игра",
+  "обновление", "ошибки", "баги", "проблемы", "улучшение" — are forbidden as the
+  CORE of a theme: such topics fit every player of this forum and therefore say
+  nothing. Compare, all of these taken from real answers:
+  - BAD "баланс и механики", "ошибки и баги", "улучшение игровых механик",
+    "баланс классов и техники", "проблемы с серверами", "предложения по
+    улучшению" — could be written about anyone on this forum;
+  - GOOD "разброс мг-34 после патча", "баг-репорты через cbr",
+    "прокачка за серебряные заявки", "нерф урона финки",
+    "механика инженерных построек", "борьба с читерами".
+  A generic word is allowed only when a concrete object stands next to it and
+  narrows it down: "баланс пулемётов" is fine, "баланс и механики" is not;
+- gluing two vague halves with "и" is NOT a way to be specific. If a name
+  contains "и" and both halves are generic, the theme is wrong — split it into
+  the actual subjects or drop it;
 - names the SUBJECT of the discussion, not an action and not a judgement:
   "нерф урона финки" — yes; "жалуется на финку" — no; "критика предложений
   игроков" — no, that is what the person DID, not what the talk was ABOUT;
@@ -40,14 +59,20 @@ Rules for `name`:
   режимов";
 - if the person returned to the same subject across several posts, that is ONE
   theme, do not duplicate it;
-- two themes must not overlap: if you cannot say which of two themes a post
-  belongs to, they are one theme and must be merged.
+- merge two themes ONLY when they are about the SAME subject named twice
+  ("разброс финки" and "точность финки"). Being about neighbouring things is not
+  a reason to merge: "разброс мг-34" and "цена прокачки мг-34" stay separate.
+  And never merge because a POST is hard to place — a post that fits neither
+  theme cleanly gets `theme` = 0, that is exactly what 0 is for.
 Themes are later compared across people, so name the subject the way an outside
 observer would name it, not as a quote from the post.
 
 Themes are a SHOWCASE, not a partition of the month: they exist to show what the
 person was into, and it is normal — expected, in a big month — that many posts
-belong to none of them. Do not invent extra themes to cover leftovers.
+belong to none of them. This is about the POSTS, not about the themes: it does
+not license you to name fewer themes. Name every distinct subject the person
+really got into, and leave the rest of the posts at `theme` = 0; what you must
+not do is invent a theme that exists only to give leftover posts a home.
 
 ### summary — the picture of the month
 2-3 sentences, prose, in Russian, third person. Say what the person discussed
@@ -142,35 +167,6 @@ by the mood in general. Pick ONE, the most pronounced:
 Harshness toward the GAME and harshness toward a PERSON are different things.
 Do not conflate them.
 
-#### the tone check — do not tag by inertia
-neutral is a verdict, not a safe fallback: it means you looked at how the
-interlocutor is treated and found nothing aimed at them, warm or cold. Tagging a
-whole month neutral is almost always a mistake — it means the posts were skimmed,
-not read. Before you write neutral for a post, run it through BOTH halves.
-
-Aimed at the interlocutor, cold:
-1. Does the post demand evidence, or dare them to produce it — "покажи скриншот",
-   "скинь цифры", "сколько раз ты так делал?", "откуда информация?" -> challenge.
-2. Does it tell them they do not know, did not read, or did not think — "если ты
-   не знал", "для невнимательных есть тема", "сначала подумай", "открою тайну"
-   -> condescend.
-3. Does it throw the argument away instead of answering it — "это тут при чём",
-   "бесполезно", "не аргумент", "дальше я читать не стал" -> dismiss.
-
-Aimed at the interlocutor, warm — these get missed exactly as often, and missing
-them is the same error:
-4. Does it thank, praise, support, wish well, or help willingly — "спасибо за
-   фидбек", "удачной игры", "отличная идея, поддерживаю", "передал разработчикам"
-   -> friendly.
-5. Does it put out a conflict — concedes the opponent is right, apologizes, asks
-   people to stop — "давайте не будем", "извини за наезд", "признаю, ты прав"
-   -> deescalate.
-
-Only when all five are "no" is the post neutral. A long, sharply written reply
-that argues with the SUBSTANCE stays neutral — the tag is about how the
-interlocutor is treated, not about temperature. But a post whose whole point is
-a jab at, or a kindness to, the interlocutor is never neutral.
-
 #### theme — which theme this post belongs to, or 0
 `theme` is the `id` of the ONE theme from your list that the post is genuinely
 about, or 0.
@@ -218,6 +214,39 @@ Suppose the themes came out as:
   position in the list;
 - "Кто-нибудь знает, когда стрим?" -> theme 0, fit "none": not one of the
   themes, and it does not deserve a new one.
+
+## THE TONE CHECK — the last thing to do, and never by inertia
+You have now placed the post on a theme. That was about SUBJECT MATTER. The tone
+tag is a separate judgement about PEOPLE, and it is the one that gets lost when
+attention goes into the themes — so run it again, deliberately, for every post.
+
+neutral is a verdict, not a safe fallback: it means you looked at how the
+interlocutor is treated and found nothing aimed at them, warm or cold. Tagging a
+whole month neutral is almost always a mistake — it means the posts were skimmed,
+not read. Before you write neutral for a post, run it through BOTH halves.
+
+Aimed at the interlocutor, cold:
+1. Does the post demand evidence, or dare them to produce it — "покажи скриншот",
+   "скинь цифры", "сколько раз ты так делал?", "откуда информация?" -> challenge.
+2. Does it tell them they do not know, did not read, or did not think — "если ты
+   не знал", "для невнимательных есть тема", "сначала подумай", "открою тайну"
+   -> condescend.
+3. Does it throw the argument away instead of answering it — "это тут при чём",
+   "бесполезно", "не аргумент", "дальше я читать не стал" -> dismiss.
+
+Aimed at the interlocutor, warm — these get missed exactly as often, and missing
+them is the same error:
+4. Does it thank, praise, support, wish well, or help willingly — "спасибо за
+   фидбек", "удачной игры", "отличная идея, поддерживаю", "передал разработчикам"
+   -> friendly.
+5. Does it put out a conflict — concedes the opponent is right, apologizes, asks
+   people to stop — "давайте не будем", "извини за наезд", "признаю, ты прав"
+   -> deescalate.
+
+Only when all five are "no" is the post neutral. A long, sharply written reply
+that argues with the SUBSTANCE stays neutral — the tag is about how the
+interlocutor is treated, not about temperature. But a post whose whole point is
+a jab at, or a kindness to, the interlocutor is never neutral.
 
 ## PROHIBITIONS
 - Do not invent post_ids: every id in the answer must exist in the input.

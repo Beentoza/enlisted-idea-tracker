@@ -27,10 +27,9 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 GEMINI_MODULE = "LLM_posts.main"
 GEMMA_MODULE = "LLM_posts.main_gemma"
-OPENROUTER_MODULE = "LLM_posts.main_openrouter"   # та же Gemma через OpenRouter (отдельная квота)
 
 SPAWN_INTERVAL = 60          # сек между запусками нового Gemma-процесса
-GEMMA_NO_CELLS = 3           # код возврата main_gemma/main_openrouter: свободных ячеек не осталось
+GEMMA_NO_CELLS = 3           # код возврата main_gemma: свободных ячеек не осталось
 POLL = 5                     # сек, шаг ожидания Gemini
 
 
@@ -46,12 +45,6 @@ def main():
     gemma_drained = False          # пул Gemma-ячеек исчерпан
     gemini_reported = False        # уже напечатали, что Gemini завершился
     last_spawn = 0.0
-
-    # OpenRouter-полоса: та же Gemma, тянет из ТОГО ЖЕ пула мелких ячеек (тег
-    # 'openrouter_gemma'), атомарно не пересекается с прямой Gemma. Своя каденция.
-    or_procs: list[subprocess.Popen] = []
-    or_drained = False
-    last_spawn_or = 0.0
 
     try:
         while True:
@@ -76,23 +69,6 @@ def main():
                 last_spawn = now
                 print(f"[dual] gemma one-shot запущен (pid={p.pid}), в полёте: {len(gemma_procs)}")
 
-            # --- reap OpenRouter-полосы ---
-            for p in list(or_procs):
-                code = p.poll()
-                if code is None:
-                    continue
-                or_procs.remove(p)
-                print(f"[dual] openrouter(pid={p.pid}) завершился (код {code})")
-                if code == GEMMA_NO_CELLS and not or_procs:
-                    or_drained = True
-
-            # --- spawn OpenRouter one-shot ---
-            if not or_drained and now - last_spawn_or >= SPAWN_INTERVAL:
-                p = launch(OPENROUTER_MODULE)
-                or_procs.append(p)
-                last_spawn_or = now
-                print(f"[dual] openrouter one-shot запущен (pid={p.pid}), в полёте: {len(or_procs)}")
-
             # --- состояние Gemini ---
             gemini_alive = gemini.poll() is None
             if not gemini_alive and not gemini_reported:
@@ -100,15 +76,14 @@ def main():
                 gemini_reported = True
 
             # --- условие полной остановки ---
-            if (not gemini_alive and gemma_drained and not gemma_procs
-                    and or_drained and not or_procs):
+            if not gemini_alive and gemma_drained and not gemma_procs:
                 print("[dual] всё обработано, выхожу")
                 break
 
             time.sleep(POLL)
     except KeyboardInterrupt:
-        print("\n[dual] Ctrl+C — гашу gemini и все процессы gemma/openrouter")
-        procs = [gemini] + gemma_procs + or_procs
+        print("\n[dual] Ctrl+C — гашу gemini и все процессы gemma")
+        procs = [gemini] + gemma_procs
         for p in procs:
             if p.poll() is None:
                 p.terminate()

@@ -35,9 +35,11 @@ def router():
             for got in ok:                                    # целые ячейки -> теги в БД
                 db_authormonth.cell_success_status(uow.session, got["cell_id"], got.get("summary"), got.get("themes"))
                 for post in got["posts"]:
-                    db_post_tag.update_post_tag(uow.session, post["post_id"], post["tone"])
+                    db_post_tag.update_post_tag(uow.session, post["post_id"], post["tone"],
+                                                post.get("theme"), post.get("fit"))
             for cell in bad:                                  # недобор -> failed; соло-прогон по retries>=1 заберёт отдельно
                 db_authormonth.cell_failed_status(uow.session, cell["cell_id"])
 
 
-router()
+if __name__ == "__main__":   # иначе любой импорт модуля запустил бы боевой прогон
+    router()

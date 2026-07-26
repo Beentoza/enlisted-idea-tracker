@@ -106,6 +106,7 @@ def get_remains_cell_for_gemma(session, tokens_input, tokens_output):
 
 
 def cell_failed_status(session, cell_id):
+    """Забракованные ячейки помечаем, ставим статус False, чтобы потом их прогнать отдельно"""
     result = session.execute(
         update(AuthorMonth)
     .values(status=False, retries=AuthorMonth.retries+1)
@@ -114,17 +115,15 @@ def cell_failed_status(session, cell_id):
     return status
 
 def release_cell(session, cell_id):
-    """Снять застолбление: вернуть ячейку в ОСНОВНОЙ пул нетронутой (model=NULL,
-    status/retries не меняем). Для OpenRouter-полосы: пул был занят/оборвался —
-    ячейка не плохая, её без штрафа заберёт прямая Gemma. Не путать с
-    cell_failed_status (тот бьёт retries+1 и уводит в retry-пул)."""
+    """Опускаем ячейку после тестового прогона"""
     result = session.execute(
         update(AuthorMonth)
-        .values(model=None)
+        .values(model=None, status=None, created_at=None, summary=None, themes=None)
         .where(AuthorMonth.id == cell_id))
     return result.rowcount
 
 def cell_success_status(session, cell_id, summary=None, themes=None):
+    """Помечаем успешную ячейку"""
     result = session.execute(
         update(AuthorMonth)
     .values(status=True, summary=summary, themes=themes)

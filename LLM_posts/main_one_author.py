@@ -186,7 +186,8 @@ def run_batch(batch, model: str, tag: str) -> tuple[int, int]:
         for got in ok:
             db_authormonth.cell_success_status(uow.session, got["cell_id"], got.get("summary"), got.get("themes"))
             for post in got["posts"]:
-                db_post_tag.update_post_tag(uow.session, post["post_id"], post["tone"])
+                db_post_tag.update_post_tag(uow.session, post["post_id"], post["tone"],
+                                            post.get("theme"), post.get("fit"))
         for cell in bad:
             db_authormonth.cell_failed_status(uow.session, cell["cell_id"])
     return len(ok), len(bad)
@@ -201,15 +202,24 @@ def build_report(session, author_id: int, username: str, model: str):
         .order_by(AuthorMonth.year_month)
     ).all()
     posts = session.execute(
-        select(PostTag.forum_post_id, PostTag.created_at, PostTag.tag, PostTag.text_clean)
+        select(PostTag.forum_post_id, PostTag.created_at, PostTag.tag, PostTag.text_clean,
+               PostTag.theme, PostTag.fit)
         .where(PostTag.author_id == author_id)
         .order_by(PostTag.created_at)
     ).all()
 
-    by_month: dict[str, Counter] = {}
-    for _, created_at, tag, _ in posts:
-        by_month.setdefault(created_at.strftime("%Y-%m"), Counter())[tag or "—"] += 1
-    total_tags = Counter(t or "—" for _, _, t, _ in posts)
+    # месяц -> {id темы: имя}; нужно, чтобы в отчёте вместо голого номера стояло имя
+    themes_by_month = {
+        c.year_month.strftime("%Y-%m"): {t["id"]: t["name"] for t in (c.themes or [])}
+        for c in cells
+    }
+
+    posts_by_month: dict[str, list] = {}
+    for p in posts:
+        posts_by_month.setdefault(p.created_at.strftime("%Y-%m"), []).append(p)
+
+    by_month = {m: Counter(p.tag or "—" for p in ps) for m, ps in posts_by_month.items()}
+    total_tags = Counter(p.tag or "—" for p in posts)
 
     done = sum(1 for c in cells if c.status is True)
     failed = sum(1 for c in cells if c.status is False)
@@ -231,7 +241,21 @@ def build_report(session, author_id: int, username: str, model: str):
         state = {True: "ok", False: "failed", None: "—"}[c.status]
         md.append(f"### {month} — {c.post_count} постов ({state})")
         md.append("")
-        md.append(f"**Темы:** {', '.join(c.themes) if c.themes else '—'}")
+        # темы с раскладкой привязки: сколько постов село на тему ядром, сколько по касательной
+        names = themes_by_month.get(month, {})
+        month_posts = posts_by_month.get(month, [])
+        core = Counter(p.theme for p in month_posts if p.theme and p.fit == "core")
+        related = Counter(p.theme for p in month_posts if p.theme and p.fit == "related")
+        if names:
+            md.append("**Темы:**")
+            md.append("")
+            for tid, name in sorted(names.items()):
+                md.append(f"- {tid}. {name} — core {core.get(tid, 0)}, related {related.get(tid, 0)}")
+            md.append("")
+            zero = sum(1 for p in month_posts if not p.theme)
+            md.append(f"**Без темы:** {zero} из {len(month_posts)}")
+        else:
+            md.append("**Темы:** —")
         md.append("")
         md.append(f"**Саммари:** {c.summary or '—'}")
         md.append("")
@@ -245,10 +269,14 @@ def build_report(session, author_id: int, username: str, model: str):
 
     tsv_path = OUT_DIR / f"tags_{username}.tsv"
     with tsv_path.open("w", encoding="utf-8", newline="") as f:
-        f.write("post_id\tmonth\ttag\ttext\n")
-        for post_id, created_at, tag, text in posts:
-            flat = " ".join((text or "").split())
-            f.write(f"{post_id}\t{created_at:%Y-%m}\t{tag or ''}\t{flat}\n")
+        # theme_name рядом с id — иначе привязку глазами не проверить
+        f.write("post_id\tmonth\ttag\ttheme\tfit\ttheme_name\ttext\n")
+        for p in posts:
+            month = p.created_at.strftime("%Y-%m")
+            flat = " ".join((p.text_clean or "").split())
+            name = themes_by_month.get(month, {}).get(p.theme, "") if p.theme else ""
+            f.write(f"{p.forum_post_id}\t{month}\t{p.tag or ''}\t"
+                    f"{'' if p.theme is None else p.theme}\t{p.fit or ''}\t{name}\t{flat}\n")
 
     return report_path, tsv_path, total_tags, done, failed, len(cells)
 

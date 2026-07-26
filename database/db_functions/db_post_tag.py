@@ -20,10 +20,11 @@ def get_all_topics_by_period(session, author_id, date, next_month):
     return status
 
 
-def update_post_tag(session, post_id, tag):
+def update_post_tag(session, post_id, tag, theme=None, fit=None):
+    """tag — тон поста; theme — id темы ячейки (0 = ни к одной), fit — core/related/none."""
     result = session.execute(
         update(PostTag)
-    .values(tag=tag)
+    .values(tag=tag, theme=theme, fit=fit)
     .where(PostTag.forum_post_id==post_id))
     status = result.rowcount
     return status
