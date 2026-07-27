@@ -5,4 +5,12 @@ venv
 __pycache__/
 *.pyc
 combined.log
-experiments
+# В experiments лежит 11 МБ артефактов прогонов (tsv/json/логи) — они не нужны в
+# репозитории. Но сами стенды и фикстуры нужны: тесты гоняются на VPS, куда код
+# попадает только через git.
+experiments/*
+!experiments/*.py
+!experiments/goldset_manual.tsv
+!experiments/goldset_cells.json
+!experiments/cell_658_2024_02.json
+!experiments/goldset_памятка.txt
