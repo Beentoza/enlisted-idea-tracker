@@ -14,3 +14,6 @@ experiments/*
 !experiments/goldset_cells.json
 !experiments/cell_658_2024_02.json
 !experiments/goldset_памятка.txt
+
+# логи локальных/серверных прогонов
+runs/
