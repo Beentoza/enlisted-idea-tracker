@@ -1,0 +1,24 @@
+name: Deploy Forum Statistic
+
+# Триггер: любой push в master. workflow_dispatch — ручной запуск из вкладки Actions.
+# Деплой ТОЛЬКО синхронизирует код на VPS: ни main.py, ни systemd-сервиса,
+# ни миграций не запускается (проект в стадии тестирования).
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      # Подключаемся к VPS по SSH (секреты HOST/USERNAME/SSH_KEY заданы в настройках репо)
+      - name: Deploy to VPS
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.HOST }}
+          username: ${{ secrets.USERNAME }}
+          key: ${{ secrets.SSH_KEY }}
+          # Явно через `bash`, чтобы не требовался бит +x на файле (иначе exit 126).
+          script: bash /root/ForumStatistic/deploy.sh

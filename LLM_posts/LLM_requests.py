@@ -7,7 +7,7 @@ from typing import Literal
 from dotenv import load_dotenv
 from google.genai import types, errors
 from pydantic import BaseModel, Field
-from LLM_posts.prompt import batch_prompt
+from pathlib import Path
 import httpx
 
 
@@ -73,7 +73,9 @@ client = genai.Client(api_key=os.getenv("GOOGLE_API_KEY"), http_options=_http_op
 
 
 
-SYSTEM_INSTRUCTION = batch_prompt
+# промпт лежит рядом обычным текстом: правится без синтаксиса Python и без риска
+# сломать импорт, а diff в git читается как текст, а не как код
+SYSTEM_INSTRUCTION = (Path(__file__).resolve().parent / "prompt.txt").read_text(encoding="utf-8")
 
 
 def serialize(cells) -> str:
@@ -246,15 +248,15 @@ def partition_cells(cells, parsed):
 
     Возвращает (ok, bad):
       ok  — различие ячейкой отправленной и вернувшейся меньше 6%, пропавшие посты мы выкидываем из ячейки.
-      bad — список ячеек, которых не вернулось вовсе
-            ИЛИ вернулось с недобором/выдумкой больше 6%.
+      bad — если ячейка не вернулась.
+      partial - сама ячейка -, но теги постов закидываем в БД anyway
     """
     by_id = {}
     for pc in parsed:
         # если модель вернула один cell_id дважды
         by_id.setdefault(pc.get("cell_id"), pc)
 
-    ok, bad = [], []
+    ok, bad, partial = [], [], []
     for cell in cells: # проходим по каждой ячейке
         sent_ids = {p["post_id"] for p in cell["posts"]}
 
@@ -274,22 +276,24 @@ def partition_cells(cells, parsed):
             forgotten = sent_ids - got_valid_ids
             percents = len(forgotten)/ len(sent_ids) * 100
 
+            seen = set()
+            valid_posts = []
+            for p in got_posts:
+                pid = p["post_id"]
+
+                if pid in got_valid_ids and pid not in seen:
+                    seen.add(pid)
+                    valid_posts.append(p)
+
             if percents >= 6: # потерял больше 6% постов - выкидываем в плохие ячейки
                 logger.warning(f"Got {percents} lose")
-                bad.append(cell)
+                got["posts"] = valid_posts
+                partial.append(got)
 
             else: # меньше 6% берем только валидные посты
-                seen = set()
-                valid_posts = []
-                for p in got_posts:
-                    pid = p["post_id"]
-
-                    if pid in got_valid_ids and pid not in seen:
-                        seen.add(pid)
-                        valid_posts.append(p)
 
                 got["posts"] = valid_posts
                 ok.append(got)
 
 
-    return ok, bad
+    return ok, bad, partial

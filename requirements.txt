@@ -1,0 +1,13 @@
+SQLAlchemy>=2.0
+psycopg[binary]>=3.2
+alembic
+python-dotenv
+loguru
+loki-logger-handler
+google-genai
+httpx
+pydantic
+beautifulsoup4
+requests
+tenacity
+tzdata

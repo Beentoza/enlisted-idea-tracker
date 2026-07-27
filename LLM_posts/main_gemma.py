@@ -50,9 +50,10 @@ def run_once() -> int:
         return 0
     logger.info("Response validated")
 
-    ok, bad = LLM_requests.partition_cells(cells, validate_response)
+    ok, bad, partial = LLM_requests.partition_cells(cells, validate_response)
     dt = time.time() - t0
-    logger.info(f"[MEASURE] authors={len(data)} posts={n_posts} est_in={est_in} est_out={est_out} ok={len(ok)} bad={len(bad)} dt={dt:.1f}s")
+    logger.info(f"[MEASURE] authors={len(data)} posts={n_posts} est_in={est_in} est_out={est_out} "
+                f"ok={len(ok)} partial={len(partial)} bad={len(bad)} dt={dt:.1f}s")
 
     with UnitOfWork() as uow:
         for got in ok:                                    # целые ячейки -> теги в БД
@@ -60,7 +61,12 @@ def run_once() -> int:
             for post in got["posts"]:
                 db_post_tag.update_post_tag(uow.session, post["post_id"], post["tone"],
                                             post.get("theme"), post.get("fit"))
-        for cell in bad:                                  # недобор -> failed; соло-прогон по retries>=1 заберёт отдельно
+        for got in partial:                               # дроп >=6%: теги пишем, сводку нет
+            for post in got["posts"]:
+                db_post_tag.update_post_tag(uow.session, post["post_id"], post["tone"],
+                                            post.get("theme"), post.get("fit"))
+            db_authormonth.cell_failed_status(uow.session, got["cell_id"])
+        for cell in bad:                                  # не вернулась -> failed; соло-прогон по retries>=1 заберёт отдельно
             db_authormonth.cell_failed_status(uow.session, cell["cell_id"])
     return 0
 

@@ -149,7 +149,7 @@ def pack(rows, in_budget: int, out_budget: int):
     return batches
 
 
-def run_batch(batch, model: str, tag: str) -> tuple[int, int]:
+def run_batch(batch, model: str, tag: str) -> tuple[int, int, int]:
     """Один запрос к модели: застолбить -> собрать посты -> LLM -> разложить по БД."""
     with UnitOfWork() as uow:
         for row in batch:
@@ -169,7 +169,7 @@ def run_batch(batch, model: str, tag: str) -> tuple[int, int]:
         with UnitOfWork() as uow:
             for cell in cells:
                 db_authormonth.cell_failed_status(uow.session, cell["cell_id"])
-        return 0, len(cells)
+        return 0, len(cells), 0
 
     parsed = LLM_requests.format_answer(response)
     if not parsed:
@@ -177,10 +177,10 @@ def run_batch(batch, model: str, tag: str) -> tuple[int, int]:
         with UnitOfWork() as uow:
             for cell in cells:
                 db_authormonth.cell_failed_status(uow.session, cell["cell_id"])
-        return 0, len(cells)
+        return 0, len(cells), 0
 
-    ok, bad = LLM_requests.partition_cells(cells, parsed)
-    logger.info(f"[BATCH] ok={len(ok)} bad={len(bad)} dt={time.time() - t0:.1f}s")
+    ok, bad, partial = LLM_requests.partition_cells(cells, parsed)
+    logger.info(f"[BATCH] ok={len(ok)} partial={len(partial)} bad={len(bad)} dt={time.time() - t0:.1f}s")
 
     with UnitOfWork() as uow:
         for got in ok:
@@ -188,9 +188,14 @@ def run_batch(batch, model: str, tag: str) -> tuple[int, int]:
             for post in got["posts"]:
                 db_post_tag.update_post_tag(uow.session, post["post_id"], post["tone"],
                                             post.get("theme"), post.get("fit"))
+        for got in partial:                         # дроп >=6%: теги пишем, сводку нет
+            for post in got["posts"]:
+                db_post_tag.update_post_tag(uow.session, post["post_id"], post["tone"],
+                                            post.get("theme"), post.get("fit"))
+            db_authormonth.cell_failed_status(uow.session, got["cell_id"])
         for cell in bad:
             db_authormonth.cell_failed_status(uow.session, cell["cell_id"])
-    return len(ok), len(bad)
+    return len(ok), len(bad), len(partial)
 
 
 def build_report(session, author_id: int, username: str, model: str):
@@ -338,16 +343,17 @@ def main():
         if args.dry:
             return
 
-        total_ok = total_bad = 0
+        total_ok = total_bad = total_partial = 0
         for i, batch in enumerate(batches, 1):
             print(f"[run] батч {i}/{len(batches)}...")
-            ok, bad = run_batch(batch, model, tag)
+            ok, bad, partial = run_batch(batch, model, tag)
             total_ok += ok
             total_bad += bad
-            print(f"[run] батч {i}/{len(batches)}: ok={ok} bad={bad}")
+            total_partial += partial
+            print(f"[run] батч {i}/{len(batches)}: ok={ok} partial={partial} bad={bad}")
             if len(batches) > 15 and i < len(batches):
                 time.sleep(4)   # соло-прогон длинный: держим RPM (flash-lite = 15/мин)
-        print(f"[run] итого ячеек: ok={total_ok} bad={total_bad}")
+        print(f"[run] итого ячеек: ok={total_ok} partial={total_partial} bad={total_bad}")
 
     with UnitOfWork() as uow:
         report_path, tsv_path, tags, done, failed, n_cells = build_report(uow.session, author_id, username, model)
