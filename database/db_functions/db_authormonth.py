@@ -15,7 +15,7 @@ def get_failed_cell(session):
             .where(
     AuthorMonth.retries >= 1,
         AuthorMonth.retries < 5,
-    AuthorMonth.status.is_not(None),
+    AuthorMonth.status.is_(False),
     AuthorMonth.tokens_input < constants.GEMINI_TOKENS_INPUT,
     AuthorMonth.tokens_output < constants.GEMINI_TOKENS_OUTPUT)
     .limit(1)
@@ -34,7 +34,7 @@ def get_small_failed(session, tokens_input, tokens_output):
                AuthorMonth.tokens_output <= tokens_output,
                AuthorMonth.retries >= 1,
                AuthorMonth.retries < 5,
-               AuthorMonth.status.is_not(None))
+               AuthorMonth.status.is_(False))
         .order_by((AuthorMonth.tokens_input / AuthorMonth.tokens_output).desc())
         .limit(1)
         .with_for_update(skip_locked=True))
@@ -152,7 +152,7 @@ def cell_failed_status(session, cell_id):
 
 
 def get_bugged_cells(session, timer):
-    cutoff = datetime.now(timezone.utc) - timedelta(timer*60)
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=timer)
     rows = session.execute(
         select(AuthorMonth.id)
         .where(AuthorMonth.status.is_(None),
