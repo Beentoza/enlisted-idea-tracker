@@ -27,6 +27,7 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 GEMINI_MODULE = "LLM_posts.main"
 GEMMA_MODULE = "LLM_posts.main_gemma"
+SUBPROCESS_MODULE = 'LLM_posts.debugs'
 
 SPAWN_INTERVAL = 60          # сек между запусками нового Gemma-процесса
 GEMMA_NO_CELLS = 3           # код возврата main_gemma: свободных ячеек не осталось
@@ -39,6 +40,7 @@ def launch(module: str) -> subprocess.Popen:
 
 def main():
     gemini = launch(GEMINI_MODULE)
+    subprocessess = launch(SUBPROCESS_MODULE)
     print(f"[dual] gemini запущен (pid={gemini.pid}), цикл")
 
     gemma_procs: list[subprocess.Popen] = []

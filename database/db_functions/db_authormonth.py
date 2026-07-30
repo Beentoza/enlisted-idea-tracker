@@ -1,8 +1,45 @@
-from sqlalchemy import update, select
+from sqlalchemy import update, select, null
+
+import constants
 from database.models.AuthorMonth import AuthorMonth
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from helpers.logger import internal_logger as logger
 
+def get_failed_cell(session):
+    stmt = (select(AuthorMonth.id,
+                   AuthorMonth.author_id,
+                   AuthorMonth.year_month,
+                   AuthorMonth.tokens_input,
+                   AuthorMonth.tokens_output)
+            .order_by(AuthorMonth.tokens_input.desc())
+            .where(
+    AuthorMonth.retries >= 1,
+        AuthorMonth.retries < 5,
+    AuthorMonth.status.is_not(None),
+    AuthorMonth.tokens_input < constants.GEMINI_TOKENS_INPUT,
+    AuthorMonth.tokens_output < constants.GEMINI_TOKENS_OUTPUT)
+    .limit(1)
+    .with_for_update(skip_locked=True))
+    result = session.execute(stmt)
+    status = result.first()
+    return status
+
+
+def get_small_failed(session, tokens_input, tokens_output):
+    logger.debug("Called function")
+    result = session.execute(
+        select(AuthorMonth.id, AuthorMonth.author_id, AuthorMonth.year_month, AuthorMonth.tokens_input,
+               AuthorMonth.tokens_output)
+        .where(AuthorMonth.tokens_input <= tokens_input,
+               AuthorMonth.tokens_output <= tokens_output,
+               AuthorMonth.retries >= 1,
+               AuthorMonth.retries < 5,
+               AuthorMonth.status.is_not(None))
+        .order_by((AuthorMonth.tokens_input / AuthorMonth.tokens_output).desc())
+        .limit(1)
+        .with_for_update(skip_locked=True))
+    status = result.first()
+    return status
 
 
 def get_initial_giant(session):
@@ -18,9 +55,8 @@ def get_initial_giant(session):
     AuthorMonth.model.is_(None),
     AuthorMonth.retries == 0,
     AuthorMonth.status.is_(None),
-    AuthorMonth.tokens_input >= 13_000,
-    AuthorMonth.tokens_input < 220000,
-    AuthorMonth.tokens_output<60000)
+    AuthorMonth.tokens_input < constants.GEMINI_TOKENS_INPUT,
+    AuthorMonth.tokens_output < constants.GEMINI_TOKENS_OUTPUT)
     .limit(1)
     .with_for_update(skip_locked=True))
     result = session.execute(stmt)
@@ -36,8 +72,7 @@ def get_small_for_gemini(session):
             .where(
     AuthorMonth.model.is_(None),
     AuthorMonth.retries == 0,
-    AuthorMonth.status.is_(None),
-    AuthorMonth.tokens_input < 13000)
+    AuthorMonth.status.is_(None))
     .limit(1)
     .with_for_update(skip_locked=True))
     result = session.execute(stmt)
@@ -114,11 +149,31 @@ def cell_failed_status(session, cell_id):
     status = result.rowcount
     return status
 
+
+
+def get_bugged_cells(session, timer):
+    cutoff = datetime.now(timezone.utc) - timedelta(timer*60)
+    rows = session.execute(
+        select(AuthorMonth.id)
+        .where(AuthorMonth.status.is_(None),
+               AuthorMonth.model.is_not(None),
+               AuthorMonth.created_at < cutoff)
+        .order_by(AuthorMonth.year_month)
+    ).all()
+
+    return rows
+
+
 def release_cell(session, cell_id):
     """Опускаем ячейку после тестового прогона"""
     result = session.execute(
         update(AuthorMonth)
-        .values(model=None, status=None, created_at=None, summary=None, themes=None)
+        # themes=null(), а НЕ None: колонка JSONB, и у SQLAlchemy JSON-типы по
+        # умолчанию (none_as_null=False) переводят питоновский None в JSON-значение
+        # 'null', а не в SQL NULL. Проверено на базе: три ячейки, прошедшие через
+        # release_cell, лежат с themes = 'null'::jsonb, и `themes IS NULL` для них
+        # ложно — любой будущий фильтр «тем нет» их бы не увидел.
+        .values(model=None, status=None, created_at=None, summary=None, themes=null())
         .where(AuthorMonth.id == cell_id))
     return result.rowcount
 

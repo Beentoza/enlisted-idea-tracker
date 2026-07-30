@@ -49,8 +49,13 @@ PROMPTS = {
     "new7": PROD / "prompt_new7.txt",    # финал: имена и счёт тем мои, привязка боевая
 }
 MODEL = "models/gemini-3.1-flash-lite"
+MODELS = {                                   # --model: полоса задаётся снаружи
+    "lite": "models/gemini-3.1-flash-lite",
+    "gemma": "models/gemma-4-31b-it",
+}
 HARSH = {"challenge", "condescend", "dismiss"}
 PAUSE = 13          # 5 RPM у flash-lite — держим дистанцию
+PAUSE_GEMMA = 20    # упор в TPM (~14.5k входа в минуту), не в RPM
 BIG_CHUNK = 108     # 432 / 4 -> ячейки по 108 постов
 
 
@@ -85,17 +90,31 @@ def load_big():
 
 
 def ask(cells, prompt: str) -> list[dict]:
-    """Один запрос. Возвращает список ячеек из ответа (или [] после ретраев)."""
-    config = types.GenerateContentConfig(
+    """Один запрос. Возвращает список ячеек из ответа (или [] после ретраев).
+
+    Гемма: только стрим (не-стрим коннект рвётся на длинной генерации) и без
+    thinking_config (даёт 400) — ровно как в LLM_requests.compress.
+    """
+    config_kwargs = dict(
         system_instruction=prompt,
         temperature=0,
         response_mime_type="application/json",
         response_schema=BatchSummary,
-        thinking_config=types.ThinkingConfig(thinking_budget=0),
     )
+    if "gemma" not in MODEL:
+        config_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
+    config = types.GenerateContentConfig(**config_kwargs)
     for _ in range(6):
         try:
-            resp = client.models.generate_content(model=MODEL, contents=serialize(cells), config=config)
+            if "gemma" in MODEL:
+                parts = []
+                for chunk in client.models.generate_content_stream(
+                        model=MODEL, contents=serialize(cells), config=config):
+                    if chunk.text:
+                        parts.append(chunk.text)
+                resp = type("R", (), {"text": "".join(parts)})
+            else:
+                resp = client.models.generate_content(model=MODEL, contents=serialize(cells), config=config)
         except httpx.HTTPError as error:
             print(f"    httpx {type(error).__name__} -> sleep 20")
             time.sleep(20)
@@ -166,7 +185,9 @@ def run_stand(cells, prompt: str, label: str):
 
 
 def score_tone(tags: dict, gold: dict) -> dict:
-    strict = lenient = miss = under = false_harsh = 0
+    """Недобор — по ОСНОВНОЙ метке gold, спорные — отдельной колонкой.
+    Определения и обоснование — goldset_prompt_ab.score, держать синхронно."""
+    strict = lenient = miss = under = false_harsh = disputed = 0
     for pid, alts in gold.items():
         got = tags.get(pid)
         if got is None:
@@ -174,11 +195,12 @@ def score_tone(tags: dict, gold: dict) -> dict:
             continue
         strict += got == alts[0]
         lenient += got in alts
-        under += got == "neutral" and bool(HARSH & set(alts))
+        under += got == "neutral" and alts[0] in HARSH
+        disputed += got == "neutral" and alts[0] == "neutral" and bool(HARSH & set(alts[1:]))
         false_harsh += got in HARSH and alts == ["neutral"]
     n = len(gold)
     return {"строго%": round(strict * 100 / n, 1), "мягко%": round(lenient * 100 / n, 1),
-            "недобор": under, "ложных": false_harsh, "потеряно": miss}
+            "недобор": under, "спорных": disputed, "ложных": false_harsh, "потеряно": miss}
 
 
 def main():
@@ -188,7 +210,21 @@ def main():
     ap.add_argument("--mode", choices=["solo", "batch"], default="solo",
                     help="solo = ячейка на запрос; batch = все ячейки одним запросом, как в бою")
     ap.add_argument("--repeat", type=int, default=1, help="повторов каждой версии (проверка стабильности)")
+    ap.add_argument("--model", choices=["lite", "gemma"], default="lite",
+                    help="полоса: lite = flash-lite (по умолчанию), gemma = gemma-4-31b-it")
+    ap.add_argument("--chunk", default=None,
+                    help="батч-режим: размеры групп ячеек через запятую, напр. 1,2,4,8. "
+                         "По умолчанию — все ячейки стенда одним запросом (прежнее поведение)")
+    ap.add_argument("--out", default=None, help="куда положить сырьё (по умолчанию experiments/prompt_ab_full.json)")
     args = ap.parse_args()
+
+    global MODEL, PAUSE
+    MODEL = MODELS[args.model]
+    if args.model == "gemma":
+        PAUSE = PAUSE_GEMMA
+    chunks = [int(k) for k in args.chunk.split(",")] if args.chunk else [None]
+    print(f"модель: {MODEL} | пауза {PAUSE}s | группы ячеек: "
+          f"{args.chunk if args.chunk else 'все одним запросом'}")
 
     versions = [v for v in args.versions if v in PROMPTS] or ["cur", "new"]
     gold_cells, gold_tone = load_gold()
@@ -197,30 +233,46 @@ def main():
     print(f"стенд big:  {len(big_cells)} ячеек / {sum(len(c['posts']) for c in big_cells)} постов "
           f"(по {BIG_CHUNK})")
 
+    def execute(cells, prompt, label, k):
+        """k=None — прежнее поведение (все ячейки одним запросом / соло по одной);
+        k=int в батч-режиме — резать стенд на группы по k ячеек, группа = запрос."""
+        if args.mode != "batch" or k is None:
+            runner = run_batch if args.mode == "batch" else run_stand
+            return runner(cells, prompt, label)
+        scores, tones = [], {}
+        for i in range(0, len(cells), k):
+            part, part_tones = run_batch(cells[i:i + k], prompt, label)
+            scores += part
+            tones.update(part_tones)
+            if i + k < len(cells):
+                time.sleep(PAUSE)
+        return scores, tones
+
     report = {}
     for version in versions:
         prompt = load_prompt(PROMPTS[version])
-        for rep in range(args.repeat):
-            suffix = f"#{rep + 1}" if args.repeat > 1 else ""
-            if args.stand in ("gold", "both"):
-                label = f"{version}_gold{suffix}"
-                print(f"\n[run] {label}")
-                runner = run_batch if args.mode == "batch" else run_stand
-                scores, tones = runner(gold_cells, prompt, label)
-                agg = M.aggregate(scores)
-                agg.update(score_tone(tones, gold_tone))
-                report[label] = {"agg": agg, "cells": scores}
-                time.sleep(PAUSE)
-            if args.stand in ("big", "both"):
-                label = f"{version}_big{suffix}"
-                print(f"\n[run] {label}")
-                runner = run_batch if args.mode == "batch" else run_stand
-                scores, _ = runner(big_cells, prompt, label)
-                report[label] = {"agg": M.aggregate(scores), "cells": scores}
-                time.sleep(PAUSE)
+        for k in chunks:
+            tag = f"_K{k}" if k is not None else ""
+            for rep in range(args.repeat):
+                suffix = f"#{rep + 1}" if args.repeat > 1 else ""
+                if args.stand in ("gold", "both"):
+                    label = f"{version}_gold{tag}{suffix}"
+                    print(f"\n[run] {label}")
+                    scores, tones = execute(gold_cells, prompt, label, k)
+                    agg = M.aggregate(scores)
+                    agg.update(score_tone(tones, gold_tone))
+                    report[label] = {"agg": agg, "cells": scores}
+                    time.sleep(PAUSE)
+                if args.stand in ("big", "both"):
+                    label = f"{version}_big{tag}{suffix}"
+                    print(f"\n[run] {label}")
+                    scores, _ = execute(big_cells, prompt, label, k)
+                    report[label] = {"agg": M.aggregate(scores), "cells": scores}
+                    time.sleep(PAUSE)
 
-    (HERE / "prompt_ab_full.json").write_text(
-        json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    out_path = Path(args.out) if args.out else HERE / "prompt_ab_full.json"
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
     # ---- таблицы
     print("\n" + "=" * 100)
@@ -238,15 +290,17 @@ def main():
             f"{a['zero_spread'][0]}-{a['zero_spread'][1]}%"))
 
     print("\nТОН И SUMMARY")
-    print("{:<14}{:>9}{:>9}{:>9}{:>9}{:>10}{:>16}{:>12}".format(
-        "прогон", "строго%", "мягко%", "недобор", "ложных", "neutral%", "ячеек всё-neutral", "summary брак"))
+    print("{:<14}{:>9}{:>9}{:>9}{:>9}{:>9}{:>10}{:>16}{:>12}".format(
+        "прогон", "строго%", "мягко%", "недобор", "спорных", "ложных", "neutral%",
+        "ячеек всё-neutral", "summary брак"))
     for label, r in report.items():
         a = r["agg"]
         if not a:
             continue
-        print("{:<14}{:>9}{:>9}{:>9}{:>9}{:>10}{:>16}{:>12}".format(
+        print("{:<14}{:>9}{:>9}{:>9}{:>9}{:>9}{:>10}{:>16}{:>12}".format(
             label, a.get("строго%", "—"), a.get("мягко%", "—"), a.get("недобор", "—"),
-            a.get("ложных", "—"), a["neutral_pct"], a["all_neutral_cells"], a["summary_bad"]))
+            a.get("спорных", "—"), a.get("ложных", "—"), a["neutral_pct"],
+            a["all_neutral_cells"], a["summary_bad"]))
 
     print("\nИМЕНА ТЕМ (* = пустое по метрике)")
     for label, r in report.items():
@@ -261,7 +315,7 @@ def main():
             if c["summary_flags"]:
                 print(f"  [{label}] {','.join(c['summary_flags'])}: {c['summary'][:110]}")
 
-    print(f"\nсырьё: {HERE / 'prompt_ab_full.json'}")
+    print(f"\nсырьё: {out_path}")
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@ import time
 from helpers.logger import internal_logger as logger
 from google import genai
 import os
+import sys
 import json
 from typing import Literal
 from dotenv import load_dotenv
@@ -28,6 +29,19 @@ TEMPORARY_ERRORS = {
 FULL_ERRORS = {
     'req_per_day': 'GenerateContentRequestsPerModelPerDay-FreeTier',
 }
+
+# Потолок на один HTTP-запрос, МИЛЛИСЕКУНДЫ (HttpOptions.timeout меряет в мс).
+# Без него google-genai ждёт буквально бесконечно: _api_client.py:845 —
+# `float('inf') if self._http_options.timeout is None`. Оборванный коннект тогда
+# держит застолблённую ячейку сколько угодно, и сметатель сирот отдаст её второму
+# процессу, пока первый ещё висит.
+# 15 минут: покрывают разгон Геммы (~13 мин на 16k токенов при 35 ток/с), для
+# flash-lite с запасом (9 000 токенов выхода при 486 ток/с — около 18 секунд).
+REQUEST_TIMEOUT_MS = 15 * 60 * 1000
+
+# Код возврата процесса, когда исчерпана ДНЕВНАЯ квота модели.
+# 3 занят main_gemma (пул ячеек пуст), поэтому 4.
+RPD_EXHAUSTED = 4
 
 
 # none <=> theme == 0 (правило в промпте; схемой не выразить)
@@ -62,6 +76,7 @@ load_dotenv()
 _LLM_PROXY = os.getenv("LLM_PROXY") or None
 _http_options = (
     types.HttpOptions(
+        timeout=REQUEST_TIMEOUT_MS,
         client_args={"proxy": _LLM_PROXY},
         async_client_args={"proxy": _LLM_PROXY},
     )
@@ -171,10 +186,20 @@ def compress(text: str, llm_model) -> str:
                     continue
                 # если дневная квота испарилась
                 if quota_id in FULL_ERRORS.values():
-                    logger.warning(f"{llm_model} daily quota expired")
-                    time.sleep(60*60*6) # у гугла нигде не прописано время, когда снимаются промежутки - лучше потерять пару часов, чем весь день
-                    logger.info(f"{llm_model} resume work")
-                    continue
+                    # Раньше тут стоял sleep(6 часов) + continue. Процесс при этом
+                    # оставался живым, а взятая ячейка — застолблённой (model
+                    # проставлен, status ещё NULL) все шесть часов. Сметатель сирот
+                    # считает такую ячейку брошенной и отдаёт её второму процессу:
+                    # два запроса на одну ячейку и перещёлкивание статуса.
+                    # Плюс слепое ожидание переплачивает в среднем половину своей
+                    # длины — момент снятия квоты нам неизвестен.
+                    # Теперь процесс выходит. Взятая ячейка остаётся застолблённой
+                    # (model проставлен, status NULL) — её должен вернуть в пул
+                    # сметатель сирот, а паузу и перезапуск держит тот, кто запускал
+                    # раннер. Ни того, ни другого пока НЕТ: до них прогон на дневной
+                    # квоте останавливается насовсем и одна ячейка остаётся висеть.
+                    logger.warning(f"{llm_model} daily quota expired, exit code {RPD_EXHAUSTED}")
+                    sys.exit(RPD_EXHAUSTED)
 
                 else:
                     logger.exception(f"{llm_model} 429 error but quota_id not in anything {quota_id}")

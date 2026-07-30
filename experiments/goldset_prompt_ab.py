@@ -12,7 +12,9 @@
 Метрики (gold умеет альтернативы через "|", напр. "neutral|challenge"):
     строго  — тег совпал с ПЕРВОЙ меткой;
     мягко   — тег попал в любую из допустимых;
-    недобор — gold резкий (challenge/condescend/dismiss), модель дала neutral;
+    недобор — ПЕРВАЯ метка резкая (challenge/condescend/dismiss), модель дала neutral;
+    спорных — первая метка neutral, резкий тег стоит альтернативой, модель дала
+              neutral: разметчик и промпт тут требуют разного, это не промах модели;
     ложная  — gold neutral, модель дала резкий.
 Недобор — это ровно то, что убивает ось «Резкость».
 
@@ -124,8 +126,22 @@ def run_mode(cells, prompt: str, mode: str) -> dict:
 
 
 def score(tags: dict, gold: dict) -> dict:
+    """Недобор считается по ОСНОВНОЙ метке (alts[0]), а не по всему набору.
+
+    Прежняя редакция смотрела на `HARSH & set(alts)`, то есть засчитывала недобор
+    и там, где основная метка — neutral, а резкий тег стоит лишь допустимой
+    альтернативой. Такой пост давал ОДНОВРЕМЕННО строго-правильный ответ и
+    промах; ниже их числа недобор было не опустить, не сломав strict_pct, и
+    именно это выглядело «разменом» в таблице выноса тона.
+
+    Спорные посты не выброшены, а вынесены в `disputed`: gold "neutral|резкий",
+    модель ответила neutral. Это места, где памятка разметчику («neutral —
+    значение по умолчанию, сомневаешься — ставь его») расходится с промптом
+    (prompt.txt:224: "neutral is a verdict, not a safe fallback"). Число само по
+    себе — факт о разметке, а не о модели. Разбор — _diagnosis_2026-07-28.md, Г4.
+    """
     strict = lenient = miss = 0
-    undershoot = false_harsh = 0
+    undershoot = false_harsh = disputed = 0
     for pid, alts in gold.items():
         got = tags.get(pid)
         if got is None:
@@ -135,14 +151,16 @@ def score(tags: dict, gold: dict) -> dict:
             strict += 1
         if got in alts:
             lenient += 1
-        if got == "neutral" and HARSH & set(alts):
+        if got == "neutral" and alts[0] in HARSH:
             undershoot += 1
+        if got == "neutral" and alts[0] == "neutral" and HARSH & set(alts[1:]):
+            disputed += 1
         if got in HARSH and alts == ["neutral"]:
             false_harsh += 1
     n = len(gold)
     return {"strict": strict, "lenient": lenient, "dropped": miss,
             "strict_pct": round(strict * 100 / n, 1), "lenient_pct": round(lenient * 100 / n, 1),
-            "undershoot": undershoot, "false_harsh": false_harsh}
+            "undershoot": undershoot, "false_harsh": false_harsh, "disputed": disputed}
 
 
 def main():
@@ -161,7 +179,8 @@ def main():
             results[label] = score(tags, gold)
             r = results[label]
             print(f"[run] {label}: строго {r['strict_pct']}% мягко {r['lenient_pct']}% "
-                  f"недобор {r['undershoot']} ложных {r['false_harsh']} потеряно {r['dropped']}")
+                  f"недобор {r['undershoot']} спорных {r['disputed']} "
+                  f"ложных {r['false_harsh']} потеряно {r['dropped']}")
             time.sleep(PAUSE)
 
     cols = list(table)
@@ -176,12 +195,15 @@ def main():
                            + [post["text"]])
 
     print("\n" + "=" * 78)
-    print(f"{'прогон':<10} {'строго':>8} {'мягко':>8} {'недобор':>9} {'ложных':>8} {'потеряно':>9}")
+    print(f"{'прогон':<10} {'строго':>8} {'мягко':>8} {'недобор':>9} {'спорных':>8} "
+          f"{'ложных':>8} {'потеряно':>9}")
     for label, r in results.items():
         print(f"{label:<10} {r['strict_pct']:>7}% {r['lenient_pct']:>7}% "
-              f"{r['undershoot']:>9} {r['false_harsh']:>8} {r['dropped']:>9}")
+              f"{r['undershoot']:>9} {r['disputed']:>8} {r['false_harsh']:>8} {r['dropped']:>9}")
     gold_harsh = sum(1 for alts in gold.values() if HARSH & set(alts))
-    print(f"\nв голдсете резких (в т.ч. как альтернатива): {gold_harsh} из {len(gold)}")
+    gold_harsh_first = sum(1 for alts in gold.values() if alts[0] in HARSH)
+    print(f"\nв голдсете резких основной меткой: {gold_harsh_first} из {len(gold)} "
+          f"(с альтернативами — {gold_harsh}; разница {gold_harsh - gold_harsh_first} = спорные)")
     print(f"распределение gold: {Counter(a[0] for a in gold.values()).most_common()}")
     print(f"построчно: {OUT_TSV}")
 
