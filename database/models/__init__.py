@@ -5,5 +5,8 @@ from database.models.Users import User
 from database.models.PostTag import PostTag
 from database.models.PostHostility import PostHostility
 from database.models.AuthorMonth import AuthorMonth
+from database.models.AuthorPart import AuthorPart
+from database.models.ThemeSource import ThemeSource
 
-__all__ = ["Topic", "Post", "User", "PostHostility", "AuthorMonth", "PostTag"]
+__all__ = ["Topic", "Post", "User", "PostHostility", "AuthorMonth", "PostTag",
+           "AuthorPart", "ThemeSource"]

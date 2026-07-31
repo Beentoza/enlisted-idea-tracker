@@ -14,6 +14,11 @@ def get_all_topics_by_period(session, author_id, date, next_month):
             PostTag.created_at >= date,
             PostTag.created_at < next_month,
         )
+        # Без ORDER BY Postgres вправе отдать строки в любом порядке — границы
+        # частей поплывут между прогонами. Порядок (created_at, forum_post_id)
+        # — канон проекта: по нему режет плановик, по нему же должен собирать
+        # посты раннер.
+        .order_by(PostTag.created_at, PostTag.forum_post_id)
     )
     result = session.execute(stmt)
     status = result.all()
