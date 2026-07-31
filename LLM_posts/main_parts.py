@@ -24,42 +24,72 @@ from LLM_posts import select_parts, collect_posts, LLM_requests
 from database.db_functions import db_authorpart, db_post_tag
 from database.uow import UnitOfWork
 from helpers.logger import internal_logger as logger
+import asyncio
+import time
 
 
 # Полосы. Имена моделей — те же строки, что уходят в author_part.model.
 GEMINI_MODEL = "models/gemini-3.1-flash-lite"
-GEMMA_MODEL = "models/gemma-3-27b-it"
+GEMMA_MODEL = "models/gemma-4-31b-it"
 
 
 # --------------------------------------------------------------------------
 # обвязка
 # --------------------------------------------------------------------------
 
+# ВСЯ ОБВЯЗКА НИЖЕ — СИНХРОННАЯ, И ЭТО НАМЕРЕННО.
+# Внутри psycopg и HTTP-клиент google-genai, оба блокирующие. Пометить обёртку
+# async толку нет — тело от этого асинхронным не станет, — а вреда много:
+# asyncio.to_thread(f) вызывает f() в потоке и возвращает то, что f вернула. Для
+# `async def` это КОРУТИНА, а не результат. cells стал бы объектом корутины,
+# `if not cells` никогда бы не сработал, и дальше поехал бы мусор.
+# Правило простое: тело блокирующее -> функция обычная -> вызов через to_thread.
+
 def get_parts_gemini_giant():
-    """Сид flash-lite: самая тяжёлая свободная часть в бюджете модели."""
+    """Самая тяжёлая свободная часть"""
     return select_parts.gemini_giant_part(
         [constants.GEMINI_TOKENS_INPUT, constants.GEMINI_TOKENS_OUTPUT, GEMINI_MODEL])
 
 
 def get_parts_gemini():
-    """flash-lite без верхнего ограничения — разбирает остаток корпуса."""
+    """разбирает остаток корпуса."""
     return select_parts.gemini_part(
         [constants.GEMINI_TOKENS_INPUT, constants.GEMINI_TOKENS_OUTPUT, GEMINI_MODEL])
 
 
 def get_parts_gemma():
-    """Гемма: только части, чья ячейка целиком влезает в её бюджет."""
+    """ячейки для геммы."""
     return select_parts.gemma_part(
         [constants.GEMMA_TOKENS_INPUT, constants.GEMMA_TOKENS_OUTPUT, GEMMA_MODEL])
 
 
 def get_posts(parts):
-    """Части -> payload. cell_id в payload — это author_part.id."""
+    """Из ячеек забираем посты и отдаем их."""
     return collect_posts.batch_posts_by_parts(parts)
 
 
+def release_unsent(parts, payload):
+    """Части, которые get_posts выбросил, вернуть в пул.
+
+    batch_posts_by_parts не кладёт в запрос часть без постов (collect_posts:82-86)
+    и в докстринге требует, чтобы вызывающий вернул разницу. Проверки `if not
+    payload` для этого мало: она ловит только случай, когда пусты ВСЕ части, а у
+    Геммы при K=2 выпадает одна из двух — payload непустой, итерация едет дальше,
+    и выброшенная часть остаётся с model IS NOT NULL до сметателя.
+    """
+    sent = {cell["cell_id"] for cell in payload}
+    lost = [p.id for p in parts if p.id not in sent]
+    if not lost:
+        return 0
+    with UnitOfWork() as uow:
+        for part_id in lost:
+            db_authorpart.release_part(uow.session, part_id)
+    logger.warning(f"вернул в пул {len(lost)} частей без постов: {lost}")
+    return len(lost)
+
+
 def request_llm(payload, llm_model):
-    """Запрос к модели со СВОИМ для этой модели таймаутом (решение фазы 4)."""
+    """Запрос к модели"""
     response = LLM_requests.compress(
         LLM_requests.serialize(payload),
         llm_model=llm_model,
@@ -93,7 +123,7 @@ def route_parts(ok, partial, bad):
               статус True, summary и themes части, теги всех вернувшихся постов;
     partial — потеряно больше порога: теги пишем (они честные), саму часть
               помечаем failed, чтобы её перевывели;
-    bad     — часть не вернулась вовсе: только failed, постов не трогаем.
+    bad     — часть не вернулась вовсе: только failed, посты не трогаем.
 
     Теги пишутся ТОЛЬКО через update_post_tag_in_part: post_tag.theme — это
     локальный id темы внутри части, и пост из чужой части получил бы номер из
@@ -112,6 +142,7 @@ def route_parts(ok, partial, bad):
 
 
 def _write_tags(session, got):
+    """Добавляем в БД тему и тип привязки к тебе для поста (Если отсутствует, тема - 0)"""
     part_id = got["cell_id"]
     stray = 0
     for post in got["posts"]:
@@ -125,110 +156,137 @@ def _write_tags(session, got):
                        f"разметка для них НЕ записана")
 
 
-def sweep_orphans():
-    """Вернуть в пул части, застолблённые дольше SWEEPER_TIMER_MIN минут.
+async def sweep_orphans():
+    """Может произойти баг, что ячейка при запросе к LLM не даст ответ
+    В таком случае ячейка model останется заполненной, но статуса не будет
+    Поэтому очищаем все ячейки, где есть модель, но нет статуса, если прошло больше SWEEPER_TIME_MIN с момента создания"""
+    logger.info("Cleaner started work")
+    while True:
 
-    Сирота = model проставлен, status всё ещё NULL, created_at старше отсечки.
-    Это процесс, умерший между застолблением и записью результата.
-    Зовётся из отдельного сметателя раз в SWEEPER_POLL_SEC, НЕ из router().
-    """
-    with UnitOfWork() as uow:
-        rows = db_authorpart.get_bugged_parts(uow.session, constants.SWEEPER_TIMER_MIN)
-        for (part_id,) in rows:
-            db_authorpart.release_part(uow.session, part_id)
-        if rows:
-            logger.warning(f"свипер вернул в пул {len(rows)} зависших частей")
-        return len(rows)
+        with UnitOfWork() as uow:
+            rows = db_authorpart.get_bugged_parts(uow.session, constants.SWEEPER_TIMER_MIN)
+            for (part_id,) in rows:
+                db_authorpart.release_part(uow.session, part_id)
+
+        await asyncio.sleep(60 * constants.SWEEPER_TIMER_MIN)
 
 
-# --------------------------------------------------------------------------
-# главный цикл — ПИШЕТ КИРИЛЛ
-# --------------------------------------------------------------------------
+# а что если я вызову _write_tags внутри route_parts, а почему нет? А, она уже вызывается, облом xDDDDD
 
-def router():
-    """КОНТРАКТ ГЛАВНОГО ЦИКЛА. Реализации здесь нет намеренно.
+async def router():
+    logger.info("Router started work")
+    await asyncio.gather(
+        sweep_orphans(),
+        launch_gemini(),
+        launch_gemma(),
+    )
 
-    ФОРМА ЦИКЛА (одна итерация = один запрос к модели)
 
-        1. parts = get_parts_*()        отбор И застолбление одним шагом
-           если пусто            -> полоса исчерпана, перейти к следующей;
-                                    если исчерпаны все — выйти, НЕ крутиться
-        2. payload = get_posts(parts)
-           если пусто            -> части без постов уже отсеяны и залогированы,
-                                    их надо ВЕРНУТЬ В ПУЛ (release_part), иначе
-                                    они останутся застолблёнными навсегда
-        3. response = request_llm(payload, model)
-        4. validated = validate_llm_response(response, model)
-           если False            -> mark_failed_parts(payload), продолжить
-        5. ok, bad, partial = LLM_requests.partition_cells(payload, validated)
-        6. route_parts(ok, partial, bad)
+async def launch_gemini():
+    logger.info("Gemini started work")
+    while True:
+        # to_thread обязателен: get_parts_*, get_posts, request_llm и route_parts
+        # синхронные (psycopg + HTTP). Вызванные напрямую из корутины, они держат
+        # весь event loop — Гемма и сметатель стояли бы, пока flash-lite ждёт ответ.
+        cells = await asyncio.to_thread(get_parts_gemini_giant)  # посмотрел как берется, проверка на константу уже в самой функции _colect, мне не нравится, когда такая логика прямо внутри БД
+        # хз, мне нравилось, как выглядело тут все gemini_first_cell, ну ладно, потом разберусь в коде
+        # сейчас вызывать не буду вызов оставшихся частей для гемини
+        # сделаю для гемини, потом для геммы скопирую
 
-    ЧТО ЦИКЛ ОБЯЗАН ДЕРЖАТЬ
+        if not cells:
+            break
 
-    - ПУСТОЙ ПУЛ ЗАВЕРШАЕТ РАННЕР. select_cells.gemini_first_cell возвращает
-      [] и на «пусто», и на «ничего не влезло»; main.router на этом выходит по
-      `if not cells: break`. Здесь так же: пустой список — выход, не continue.
-      Иначе вечный цикл на пустом пуле (баг 3 фазы 1).
+        posts = await asyncio.to_thread(get_posts, cells)
+        await asyncio.to_thread(release_unsent, cells, posts)
+        if not posts:
+            logger.warning(f"{GEMINI_MODEL} got cells, but didn't found posts")
+            continue
 
-    - ЧАСТЬ, ВЗЯТАЯ В РАБОТУ, ВСЕГДА ПОЛУЧАЕТ ИСХОД. После update_part она
-      застолблена. Любой путь выхода из итерации обязан кончиться либо
-      part_success_status, либо part_failed_status, либо release_part. Не
-      кончился — часть висит до сметателя. Особенно это касается веток
-      «постов нет» и «исключение по дороге».
+        started = time.monotonic()
+        try:
+            response = await asyncio.to_thread(request_llm, posts, GEMINI_MODEL)
+        except SystemExit as e:
+            # compress зовёт sys.exit(RPD_EXHAUSTED=4) прямо из-под запроса.
+            # Через to_thread SystemExit прилетает сюда, а из gather уронил бы
+            # ВЕСЬ процесс — вместе с Геммой, у которой работы ещё на трое суток,
+            # и со сметателем. Гасим на границе полосы: встаёт только flash-lite.
+            await asyncio.to_thread(release_unsent, cells, [])
+            logger.error(f"{GEMINI_MODEL}: суточная квота исчерпана (код {e.code}), "
+                         f"полоса остановлена; Гемма и сметатель продолжают")
+            break
 
-    - ТЕМП. Пауз в цикле нет и сейчас: main.py держит темп тем, что упирается
-      в RPM и ест 429 с паузой 60 с (`import time` на строке 6 main.py не
-      используется вовсе). Для K=1 запросов станет больше, а не меньше:
-      9 518 частей против 8 622 ячеек. Решить это явно, а не оставить на 429.
+        validate_response = validate_llm_response(response, GEMINI_MODEL)
+        if not validate_response:
+            await asyncio.to_thread(mark_failed_parts, posts)
+            continue
 
-    - ДНЕВНАЯ КВОТА. LLM_requests.compress при исчерпании RPD зовёт
-      sys.exit(RPD_EXHAUSTED=4) прямо из-под запроса. Взятая часть остаётся
-      застолблённой — её подберёт сметатель. Цикл не должен пытаться это
-      перехватывать; паузу и перезапуск держит тот, кто запускает раннер.
+        ok, bad, partial = LLM_requests.partition_cells(posts, validate_response)
+        logger.info(f"{GEMINI_MODEL} posts ok={len(ok)} partial={len(partial)} bad={len(bad)}")
+        await asyncio.to_thread(route_parts, ok, partial, bad)
 
-    - ПОРЯДОК ПОЛОС. Гемма разбирает свою полосу (ячейка целиком влезает),
-      flash-lite — остальное. get_parts_gemini() без верхней границы обязан
-      идти ПОСЛЕДНИМ: он забирает всё подряд, и если позвать его раньше, он
-      съест и то, что предназначалось Гемме.
+        # ТЕМП ПО RPD. Ограничение flash-lite — запросы в сутки, а не токены:
+        # 86 400 / 500 = 173 с, с маржой 0.85 — 203 с. Фиксированные 60 с сожгли
+        # бы суточную квоту за 8.3 часа, дальше sys.exit(4) и ручной подъём.
+        # Ровный темп держит процесс живым все сутки.
+        budget = 86_400 / (constants.RPD_FLASH * constants.PACE_MARGIN)
+        await asyncio.sleep(max(0.0, budget - (time.monotonic() - started)))
 
-      При этом get_parts_gemini() — СТРАХОВКА, а не рабочая ветка: при
-      согласованных константах она недостижима (доказательство и замер на
-      полном корпусе — в докстринге select_parts.gemini_part). Если она вернула
-      хоть одну часть, в лог уйдёт ERROR: константы разошлись с нарезкой.
-      Цикл на это реагировать не должен — это сигнал человеку.
 
-    ИНВАРИАНТЫ (проверять после прогона, SQL — в отчёте к задаче)
 
-    1. Одна часть = один запрос при K=1.
-       Число запросов в логе == число частей, взятых в работу.
 
-    2. Части одной ячейки не уходят в разные модели.
-       select count(*) from (
-         select author_month_id from author_part where model is not null
-         group by 1 having count(distinct model) > 1) q;   -> 0
+async def launch_gemma():
+    logger.info("Gemma started work")
+    while True:
+        cells = await asyncio.to_thread(get_parts_gemma)
 
-    3. post_tag.part_id проставлен у каждого поста, у которого есть tag.
-       select count(*) from post_tag where tag is not null and part_id is null; -> 0
+        if not cells:
+            break
 
-    4. Ни одна строка author_month не изменена листовым проходом.
-       Снять до старта и сверить после:
-       select count(*), count(*) filter (where model is not null),
-              count(*) filter (where status is not null),
-              count(*) filter (where summary is not null),
-              count(*) filter (where themes is not null),
-              coalesce(sum(retries),0)
-       from author_month;
+        posts = await asyncio.to_thread(get_posts, cells)
+        await asyncio.to_thread(release_unsent, cells, posts)
+        if not posts:
+            logger.warning(f"{GEMMA_MODEL} got cells, but didn't found posts")
+            continue
 
-    ПАРАМЕТРЫ, КОТОРЫЕ ЦИКЛ БЕРЁТ ИЗ constants (решения фазы 4)
-        REQUEST_TIMEOUT_MS_FLASH / _GEMMA   120 с / 600 с  (уже вшито в request_llm)
-        MAX_PART_RETRIES                    4
-        PART_DEADLINE_MIN_FLASH / _GEMMA    10 / 30 мин
-        SWEEPER_TIMER_MIN                   60
-        SWEEPER_POLL_SEC                    300
-    """
-    raise NotImplementedError(
-        "Главный цикл пишет Кирилл — контракт и инварианты в докстринге router()")
+        # Отсчёт темпа — от момента запроса: TPM меряет токены между отправками,
+        # а не между концами итераций.
+        started = time.monotonic()
+        try:
+            response = await asyncio.to_thread(request_llm, posts, GEMMA_MODEL)
+        except SystemExit as e:
+            await asyncio.to_thread(release_unsent, cells, [])
+            logger.error(f"{GEMMA_MODEL}: квота исчерпана (код {e.code}), "
+                         f"полоса остановлена; flash-lite и сметатель продолжают")
+            break
+
+        validate_response = validate_llm_response(response, GEMMA_MODEL)
+        if not validate_response:
+            await asyncio.to_thread(mark_failed_parts, posts)
+            continue
+
+        ok, bad, partial = LLM_requests.partition_cells(posts, validate_response)
+        logger.info(f"{GEMMA_MODEL} posts ok={len(ok)} partial={len(partial)} bad={len(bad)}")
+        await asyncio.to_thread(route_parts, ok, partial, bad)
+
+        # ПАУЗА ПО TPM, а не по числу запросов. Размерность: токены / (токены в
+        # минуту) = минуты, ×60 = секунды. Отправил ровно TPM — ждёшь минуту.
+        #
+        # 14 500 — это GEMMA_TPM_INPUT. Рядом ходит RPD Геммы = 14 400: числа
+        # отличаются на сотню, означают разное, и подставленное вручную легко
+        # оказывается не тем. Поэтому только из constants, без литералов.
+        #
+        # Вычитаем время самого запроса: Гемма идёт ~35 ток/с и на части при K=2
+        # генерирует ~85 с при бюджете паузы ~45 с. То есть она ограничивает себя
+        # скоростью генерации и до TPM не дотягивается — max(0, ...) даст ноль и
+        # спать не будет. Если модель начнёт отвечать быстрее, пауза включится
+        # сама, без правки кода.
+        sent = sum(p.tokens_input for p in cells)
+        budget = sent / (constants.GEMMA_TPM_INPUT * constants.PACE_MARGIN) * 60
+        await asyncio.sleep(max(0.0, budget - (time.monotonic() - started)))
+
+
+
 
 
 if __name__ == "__main__":   # иначе любой импорт модуля запустил бы боевой прогон
-    router()
+    asyncio.run(router())

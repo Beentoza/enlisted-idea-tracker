@@ -19,11 +19,14 @@ def gemini_first_cell(model: list):
         monthly_cells = []
         tokens_input, tokens_output = 0, 0
         starter_topic = db_authormonth.get_initial_giant(uow.session)
+
         if starter_topic is not None:
             db_authormonth.update_cell(uow.session, starter_topic.id, model)
             monthly_cells, tokens_input, tokens_output = add_values(starter_topic, monthly_cells, tokens_input, tokens_output)
+
             while flag:
                 topic = db_authormonth.get_remains_cell_for_gemini(uow.session, model_tokens_input-tokens_input, model_tokens_output-tokens_output)
+
                 if topic is None:
                     logger.success(f"got batch of {len(monthly_cells)} cells, {tokens_input} in / {tokens_output} out tokens")
                     return monthly_cells
@@ -31,6 +34,8 @@ def gemini_first_cell(model: list):
                     db_authormonth.update_cell(uow.session, topic.id, model)
                     monthly_cells, tokens_input, tokens_output = add_values(topic, monthly_cells, tokens_input,
                                                                             tokens_output)
+
+
     return monthly_cells
 
 def gemini_second_cell(model):
