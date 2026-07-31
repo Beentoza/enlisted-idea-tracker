@@ -167,6 +167,24 @@ def get_bugged_parts(session, timer):
     Тот же предикат, что get_bugged_cells: status IS NULL AND model IS NOT NULL
     AND created_at < cutoff. created_at ставит update_part в момент запроса,
     поэтому «висит дольше timer минут» считается именно от запроса.
+
+    with_for_update(skip_locked=True) — НЕ копия из селекторов, а заплатка по
+    замеру. У get_bugged_cells (author_month) блокировки нет вовсе, и на гонке
+    двух сметателей это видно сразу: замер 08-01 на 800 состаренных частях дал
+    «SWEEPER-1: вернул 800» и «SWEEPER-2: вернул 800» — оба выбрали один и тот
+    же список и оба его отпустили.
+
+    Само по себе это не портит данные: release_part идемпотентна, и база после
+    двойного свипа была чистой. Опасна не пара сметателей, а сметатель против
+    ЖИВОГО раннера. Без блокировки между SELECT и UPDATE есть окно: часть можно
+    успеть отпустить, раннер её тут же застолбит заново, а второй сметатель,
+    держащий устаревший список, снимет свежее застолбление — и одна часть уедет
+    в модель дважды.
+
+    Блокировка это окно закрывает: строки, взятые первым сметателем, второй
+    пропускает, а раннер не может застолбить заблокированную строку (его отбор
+    тоже идёт под FOR UPDATE, да и model IS NULL у сироты не выполняется).
+    Локи держатся до commit UnitOfWork, то есть до конца release_part.
     """
     cutoff = datetime.now(timezone.utc) - timedelta(minutes=timer)
     rows = session.execute(
@@ -175,6 +193,7 @@ def get_bugged_parts(session, timer):
                AuthorPart.model.is_not(None),
                AuthorPart.created_at < cutoff)
         .order_by(AuthorPart.id)
+        .with_for_update(skip_locked=True)
     ).all()
     return rows
 
