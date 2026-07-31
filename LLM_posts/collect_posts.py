@@ -46,3 +46,54 @@ def  batch_posts_by_author_months(data):
     logger.info(f"Got posts for {len(cells)} batches")
     return cells
 
+
+def posts_by_part(part_id):
+    """Посты одной части — по part_id, в порядке нарезки."""
+    with UnitOfWork() as uow:
+        rows = db_post_tag.get_posts_by_part(uow.session, part_id)
+        logger.debug(f"Got {len(rows)} posts for part {part_id}")
+        return rows
+
+
+def batch_posts_by_parts(parts):
+    """Части -> payload для модели. Замена batch_posts_by_author_months.
+
+    ЧЕМ ОТЛИЧАЕТСЯ ОТ СТАРОЙ
+    batch_posts_by_author_months распаковывает вход как
+        for table_id, author_id, date, _, _ in data
+    — пятёрка под колонки старого селектора, и берёт посты по паре
+    (author_id, месяц). Селектор частей отдаёт строки другой формы, а посты
+    части нельзя собрать по автору и месяцу: в месяце их несколько.
+
+    ФОРМАТ PAYLOAD НЕ МЕНЯЕТСЯ. Модель по-прежнему получает
+        {"cell_id": int, "posts": [{"post_id": int, "text": str}]}
+    меняется только то, чем заполнен cell_id: теперь это author_part.id.
+    Промпт и схема ответа (LLM_requests.Cell) не трогаются.
+
+    Часть без постов в payload не попадает: пустая ячейка в запросе — это
+    гарантированный «bad» на разборе ответа и сожжённый слот RPD. Вызывающий
+    увидит, что частей на входе больше, чем ячеек на выходе, и обязан вернуть
+    разницу в пул (см. контракт router).
+    """
+    logger.info(f"Started getting posts for {len(parts)} parts")
+    cells = []
+    for part in parts:
+        post_rows = posts_by_part(part.id)
+        if not post_rows:
+            logger.warning(f"part {part.id} (ячейка {part.author_month_id}, "
+                           f"часть {part.part_no}/{part.part_total}) без постов — "
+                           f"в запрос не идёт")
+            continue
+        cells.append({
+            "cell_id": part.id,
+            "posts": [{"post_id": pid, "text": text} for pid, text in post_rows],
+        })
+        # Расхождение с планом — повод остановиться, а не идти дальше: значит
+        # part_id разъехался с author_part.post_count после нарезки.
+        if len(post_rows) != part.post_count:
+            logger.warning(f"part {part.id}: постов по part_id {len(post_rows)}, "
+                           f"в author_part.post_count {part.post_count}")
+
+    logger.info(f"Got posts for {len(cells)} parts")
+    return cells
+

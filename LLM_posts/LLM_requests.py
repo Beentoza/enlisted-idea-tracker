@@ -11,6 +11,8 @@ from pydantic import BaseModel, Field
 from pathlib import Path
 import httpx
 
+import constants
+
 
 Tone = Literal[ # список тегов, которые ЛЛМ применяет к каждому посту
     "neutral",
@@ -38,6 +40,25 @@ FULL_ERRORS = {
 # 15 минут: покрывают разгон Геммы (~13 мин на 16k токенов при 35 ток/с), для
 # flash-lite с запасом (9 000 токенов выхода при 486 ток/с — около 18 секунд).
 REQUEST_TIMEOUT_MS = 15 * 60 * 1000
+
+
+def request_timeout_ms(llm_model: str) -> int:
+    """Потолок на один запрос — ВРОЗЬ по моделям (решение фазы 4).
+
+    Общие 15 минут — это потолок «чтобы не висело вечно», а не рабочий срок.
+    Для flash-lite он в 7.5 раз больше её худшего честного ответа, то есть
+    оборванный коннект держит часть застолблённой лишние 13 минут впустую.
+
+        flash-lite  120 с   — 9 000 токенов выхода при 486 ток/с ≈ 18 с
+        Гемма       600 с   — ~35 ток/с, полная часть законно идёт минуты
+
+    Модуль-константа REQUEST_TIMEOUT_MS оставлена как есть: на ней стоит
+    клиент, которым работает main.py (эталон старого прохода). Новый раннер
+    передаёт таймаут запросом, через GenerateContentConfig.http_options.
+    """
+    if "gemma" in llm_model:
+        return constants.REQUEST_TIMEOUT_MS_GEMMA
+    return constants.REQUEST_TIMEOUT_MS_FLASH
 
 # Код возврата процесса, когда исчерпана ДНЕВНАЯ квота модели.
 # 3 занят main_gemma (пул ячеек пуст), поэтому 4.
@@ -113,9 +134,15 @@ def serialize(cells) -> str:
     return "\n".join(lines)
 
 
-def compress(text: str, llm_model) -> str:
+def compress(text: str, llm_model, timeout_ms: int | None = None) -> str:
     """
     Делаем запрос к LLM, получаем ответ
+
+    timeout_ms — потолок на ЭТОТ запрос. None = как было: таймаут берётся с
+    клиента (REQUEST_TIMEOUT_MS, 15 мин). Параметр добавлен ради раннера по
+    частям, которому нужны разные потолки для flash-lite и Геммы
+    (см. request_timeout_ms); main.py зовёт compress без него и работает
+    ровно как работал.
     """
     logger.info(f"Request to LLM from model {llm_model}")
 
@@ -126,6 +153,12 @@ def compress(text: str, llm_model) -> str:
             response_mime_type="application/json", # делаем так, чтобы модель отвечала в формате json
             response_schema=BatchSummary, # заставляем модель иметь конкретную форму json
         )
+        if timeout_ms is not None:
+            config_kwargs["http_options"] = types.HttpOptions(
+                timeout=timeout_ms,
+                client_args={"proxy": _LLM_PROXY},
+                async_client_args={"proxy": _LLM_PROXY},
+            )
 
         # Gemma не поддерживает thinking_config
         if "gemma" not in llm_model:
@@ -271,15 +304,37 @@ def partition_cells(cells, parsed):
              [{'cell_id': int, 'themes': [{'id','name'}], 'summary',
                'posts': [{'post_id', 'tone', 'theme', 'fit'}]}]
 
-    Возвращает (ok, bad):
-      ok  — различие ячейкой отправленной и вернувшейся меньше 6%, пропавшие посты мы выкидываем из ячейки.
+    Возвращает (ok, bad, partial):
+      ok  — различие ячейкой отправленной и вернувшейся меньше
+            constants.LOST_POSTS_PERCENT, пропавшие посты мы выкидываем из ячейки.
       bad — если ячейка не вернулась.
       partial - сама ячейка -, но теги постов закидываем в БД anyway
     """
     by_id = {}
+    dupes = []
     for pc in parsed:
-        # если модель вернула один cell_id дважды
-        by_id.setdefault(pc.get("cell_id"), pc)
+        cid = pc.get("cell_id")
+        # если модель вернула один cell_id дважды — оставляем первый
+        if cid in by_id:
+            dupes.append(cid)
+            continue
+        by_id[cid] = pc
+
+    # Лишний cell_id — это ГАЛЛЮЦИНАЦИЯ, а не мусор, и молчать о ней нельзя.
+    # Раньше здесь стоял голый setdefault: ответ с чужим или повторным cell_id
+    # просто не находил себе ячейку и исчезал без следа. При K=1 в ответе обязана
+    # быть ровно одна ячейка — ровно та, что отправлена; всё остальное означает,
+    # что модель спутала границы маркеров `===== CELL n =====`, и это надо видеть
+    # в логе в момент, когда случилось, а не выяснять по расхождению счётчиков.
+    sent_cell_ids = {c["cell_id"] for c in cells}
+    foreign = set(by_id) - sent_cell_ids
+    if foreign:
+        logger.warning(f"LLM вернула {len(foreign)} чужих cell_id, не отправлявшихся "
+                       f"в этом запросе: {sorted(foreign)} (отправлено "
+                       f"{sorted(sent_cell_ids)})")
+    if dupes:
+        logger.warning(f"LLM вернула повторные cell_id {sorted(set(dupes))}, "
+                       f"взят первый ответ на каждый")
 
     ok, bad, partial = [], [], []
     for cell in cells: # проходим по каждой ячейке
@@ -310,8 +365,12 @@ def partition_cells(cells, parsed):
                     seen.add(pid)
                     valid_posts.append(p)
 
-            if percents >= 6: # потерял больше 6% постов - выкидываем в плохие ячейки
-                logger.warning(f"Got {percents} lose")
+            # Порог из constants, а не числом в коде: добор уменьшенным окном
+            # иначе померил бы другой порог, и связать расхождение с этой строкой
+            # было бы нечем. Значение не меняется — 6 (_run_2026-07-31.md §3.6).
+            if percents >= constants.LOST_POSTS_PERCENT:
+                logger.warning(f"Got {percents} lose "
+                               f"(порог {constants.LOST_POSTS_PERCENT}%)")
                 got["posts"] = valid_posts
                 partial.append(got)
 
