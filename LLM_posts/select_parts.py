@@ -92,17 +92,48 @@ def gemini_giant_part(model):
 
 
 def gemini_part(model):
-    """flash-lite, сид без верхнего ограничения — разбирает остаток корпуса.
+    """flash-lite без верхнего ограничения — СТРАХОВКА, а не рабочая ветка.
 
-    Нужен как хвост: когда Гемма выбрала свою полосу, всё оставшееся обязано
-    достаться flash-lite, иначе часть не выберет ни один селектор и она зависнет.
+    ПРИ СОГЛАСОВАННЫХ КОНСТАНТАХ ЭТА ВЕТКА НЕДОСТИЖИМА, и это доказуемо, а не
+    наблюдение. Планировщик проверкой 5 требует, чтобы не осталось ни одной
+    части с
+        tokens_input >= GEMINI_TOKENS_INPUT OR tokens_output >= GEMINI_TOKENS_OUTPUT
+    и при ненулевом счётчике делает ROLLBACK и не даёт стартовать. Предикат сида
+    gemini_giant_part — ровно отрицание этого выражения. Значит любая
+    существующая часть под сид гиганта подходит, гигант возвращает строку, пока
+    в пуле есть хоть что-то, и до хвоста очередь не доходит никогда.
+
+    Замер на ПОЛНОМ корпусе 07-31 (9 518 частей, ROLLBACK):
+        проверка 5 (OVER_BUDGET)                    0
+        подходят под сид gemini_giant_part      9 518
+        не подходят (только их взял бы хвост)       0
+        строк, где OVER_BUDGET <> NOT(сид гиганта)  0   -> предикаты тождественны
+
+    ЗАЧЕМ ТОГДА ОСТАВЛЕНА. Тождество держится, пока constants те же, что были в
+    момент нарезки. Если GEMINI_TOKENS_* опустить ПОСЛЕ того, как author_part
+    записана, часть станет «за бюджетом» задним числом: гигант перестанет её
+    видеть, вернёт None при непустом пуле, и раннер тихо остановится, оставив
+    части висеть навсегда. Расхождение констант между машинами в этом проекте
+    случалось трижды (на VPS GEMINI_TOKENS_OUTPUT отставал на 18_000), так что
+    сценарий не гипотетический.
+
+    Поэтому ветка не удалена, но кричит: если она когда-нибудь вернёт часть,
+    значит константы разъехались с нарезкой, и это надо чинить, а не переживать.
     """
     budget_input, budget_output, model_name = model
     with UnitOfWork() as uow:
-        return _collect(uow.session, model_name, budget_input, budget_output,
-                        constants.GEMINI_CELLS_PER_REQUEST,
-                        db_authorpart.get_small_for_gemini_part,
-                        db_authorpart.get_remains_part_for_gemini)
+        parts = _collect(uow.session, model_name, budget_input, budget_output,
+                         constants.GEMINI_CELLS_PER_REQUEST,
+                         db_authorpart.get_small_for_gemini_part,
+                         db_authorpart.get_remains_part_for_gemini)
+    if parts:
+        logger.error(
+            f"ХВОСТОВОЙ СЕЛЕКТОР СРАБОТАЛ ({len(parts)} частей: "
+            f"{[p.id for p in parts]}). При согласованных константах это "
+            f"невозможно: значит constants.GEMINI_TOKENS_* разошлись с теми, по "
+            f"которым резалась author_part, и часть выпала из бюджета задним "
+            f"числом. Сверить constants.py с машиной, где делалась нарезка.")
+    return parts
 
 
 def gemma_part(model):
