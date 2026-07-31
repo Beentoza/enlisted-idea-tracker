@@ -11,7 +11,16 @@
 БД: только SELECT. Ячейки берутся детерминированно (никакого random()).
 
     .venv/bin/python -u -m experiments.window_loss_probe
+    .venv/bin/python -u -m experiments.window_loss_probe --windows 300,400
+    .venv/bin/python -u -m experiments.window_loss_probe --model gemma --windows 100,150,200,250
+
+Сырьё пишется в experiments/runs_<сегодня>/window_loss_raw.json и НЕ затирает
+существующий файл без --force: до 2026-07-30 каталог был захардкожен на
+runs_2026-07-28, и любой повторный запуск уносил сырьё, на котором стоит
+решение GEMINI_TOKENS_OUTPUT = 9_000.
 """
+import argparse
+import datetime
 import json
 import sys
 import time
@@ -28,12 +37,21 @@ sys.stdout.reconfigure(encoding="utf-8")
 
 HERE = Path(__file__).resolve().parent
 PROD = HERE.parent / "LLM_posts"
-OUT_DIR = HERE / "runs_2026-07-28"
-MODEL = "models/gemini-3.1-flash-lite"
+
+# ⚠️ ПУТЬ СЫРЬЯ БОЛЬШЕ НЕ ЗАХАРДКОЖЕН. Раньше здесь стоял OUT_DIR = runs_2026-07-28,
+# и ЛЮБОЙ повторный запуск затирал window_loss_raw.json — единственное сырьё под
+# решением GEMINI_TOKENS_OUTPUT = 9_000. Теперь каталог по умолчанию датируется
+# днём запуска, а запись поверх существующего файла требует --force.
+MODELS = {
+    "lite": "models/gemini-3.1-flash-lite",
+    "gemma": "models/gemma-4-31b-it",
+}
+MODEL = MODELS["lite"]
 WINDOWS = [300, 400, 500]
 N_CELLS = 6
 LO, HI = 350, 600
 PAUSE = 13                 # 5 RPM у flash-lite
+PAUSE_GEMMA = 20           # упор в TPM (~14.5k входа в минуту), не в RPM
 WORST_REPEATS = 2          # повторы самого худшего окна
 
 # ячейки — по одной на автора (как в theme_target_sweep), порядок по id
@@ -71,23 +89,56 @@ def load_cells():
     return cells
 
 
+class _Resp:
+    """Ответ стрима, сложенный обратно в форму обычного ответа.
+
+    Замеру нужны три вещи: текст, usage_metadata и finish_reason. В стриме они
+    приходят в последних чанках, поэтому берём последний непустой каждого — сам
+    текст при этом склеиваем по всем чанкам.
+    """
+
+    def __init__(self, text, usage, candidates):
+        self.text = text
+        self.usage_metadata = usage
+        self.candidates = candidates
+
+
+def _generate(payload, config):
+    """Один запрос. Гемма — только стрим, остальные — обычный вызов."""
+    if "gemma" not in MODEL:
+        return client.models.generate_content(model=MODEL, contents=payload, config=config)
+    parts, usage, candidates = [], None, None
+    for chunk in client.models.generate_content_stream(model=MODEL, contents=payload, config=config):
+        if chunk.text:
+            parts.append(chunk.text)
+        if getattr(chunk, "usage_metadata", None):
+            usage = chunk.usage_metadata
+        if getattr(chunk, "candidates", None):
+            candidates = chunk.candidates
+    return _Resp("".join(parts), usage, candidates)
+
+
 def ask_window(posts, prompt):
     """Один запрос ровно как в бою (LLM_requests.compress, ветка не-Гемма).
 
     Возвращает разбор ЛЮБОГО исхода, включая MAX_TOKENS: обрыв по бюджету — это
     измеряемые данные, а не ошибка, ретраить его нельзя.
     """
-    config = types.GenerateContentConfig(
+    config_kwargs = dict(
         system_instruction=prompt,
         temperature=0,
         response_mime_type="application/json",
         response_schema=BatchSummary,
-        thinking_config=types.ThinkingConfig(thinking_budget=0),
     )
+    # Гемме thinking_config даёт 400, и не-стрим коннект она рвёт на длинной
+    # генерации — обе оговорки ровно как в LLM_requests.compress
+    if "gemma" not in MODEL:
+        config_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
+    config = types.GenerateContentConfig(**config_kwargs)
     payload = serialize([{"cell_id": 1, "posts": posts}])
     for attempt in range(4):
         try:
-            resp = client.models.generate_content(model=MODEL, contents=payload, config=config)
+            resp = _generate(payload, config)
         except httpx.HTTPError as error:
             print(f"      httpx {type(error).__name__} -> sleep 20")
             time.sleep(20)
@@ -158,9 +209,39 @@ def measure(posts, prompt, label):
 
 
 def main():
+    global MODEL, PAUSE, WINDOWS, N_CELLS
+
+    today = datetime.date.today().isoformat()
+    ap = argparse.ArgumentParser(description="Замер потерь постов при росте окна запроса")
+    ap.add_argument("--model", choices=sorted(MODELS), default="lite",
+                    help="полоса: lite = flash-lite (по умолчанию), gemma = gemma-4-31b-it")
+    ap.add_argument("--windows", default=",".join(str(w) for w in WINDOWS),
+                    help=f"размеры окон через запятую (по умолчанию {','.join(str(w) for w in WINDOWS)})")
+    ap.add_argument("--cells", type=int, default=N_CELLS, help=f"сколько ячеек взять (по умолчанию {N_CELLS})")
+    ap.add_argument("--out", default=None,
+                    help=f"куда положить сырьё (по умолчанию experiments/runs_{today}/window_loss_raw.json)")
+    ap.add_argument("--force", action="store_true",
+                    help="разрешить запись поверх существующего файла сырья")
+    args = ap.parse_args()
+
+    MODEL = MODELS[args.model]
+    if args.model == "gemma":
+        PAUSE = PAUSE_GEMMA
+    WINDOWS = [int(w) for w in args.windows.split(",")]
+    N_CELLS = args.cells
+
+    raw_path = Path(args.out) if args.out else HERE / f"runs_{today}" / "window_loss_raw.json"
+    if raw_path.exists() and not args.force:
+        raise SystemExit(
+            f"СТОП: {raw_path} уже существует.\n"
+            "Прежняя редакция стенда молча затирала сырьё прошлого прогона — так проект\n"
+            "уже терял артефакты. Укажи другой --out либо подтверди затирание через --force."
+        )
+
     prompt = (PROD / "prompt.txt").read_text(encoding="utf-8")
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    raw_path = OUT_DIR / "window_loss_raw.json"
+    print(f"модель: {MODEL} | пауза {PAUSE}s | окна: {WINDOWS} | ячеек: {N_CELLS}")
+    print(f"сырьё будет записано в {raw_path}")
+    raw_path.parent.mkdir(parents=True, exist_ok=True)
     cells = load_cells()
     print(f"ячеек: {len(cells)}")
     for c in cells:

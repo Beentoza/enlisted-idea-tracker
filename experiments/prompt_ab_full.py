@@ -54,6 +54,7 @@ MODELS = {                                   # --model: полоса задаё�
     "gemma": "models/gemma-4-31b-it",
 }
 HARSH = {"challenge", "condescend", "dismiss"}
+MIN_CHARS = 0       # --min-chars: порог префильтра коротышей, 0 = не фильтровать
 PAUSE = 13          # 5 RPM у flash-lite — держим дистанцию
 PAUSE_GEMMA = 20    # упор в TPM (~14.5k входа в минуту), не в RPM
 BIG_CHUNK = 108     # 432 / 4 -> ячейки по 108 постов
@@ -87,6 +88,35 @@ def load_big():
         cells.append({"cell_id": len(cells) + 1, "key": f"658_2024-02_#{len(cells) + 1}",
                       "posts": chunk})
     return cells
+
+
+def apply_min_chars(cells: list[dict], min_chars: int) -> list[dict]:
+    """Префильтр коротышей НА СБОРКЕ PAYLOAD (фаза 2, вариант «БД не трогается»).
+
+    Режет посты короче min_chars символов после trim. min_chars=0 — стенд ведёт
+    себя ровно как прежде, ни один список не пересобирается.
+
+    Фильтруем здесь, до score_cell, намеренно: инвариант «сколько отправлено,
+    столько вернулось» в этом стенде считается по posts_sent (prompt_metrics.
+    score_cell берёт n_posts из отправленного списка). Отфильтруй мы позже — и
+    n_posts остался бы досоставным, а потери поехали бы на ровном месте.
+
+    Ячейка, из которой вырезано всё, из стенда выбывает: полоса тем считается от
+    числа постов (theme_band), у пустой ячейки её нет.
+    """
+    if min_chars <= 0:
+        return cells
+    out, dropped_posts, dropped_cells = [], 0, 0
+    for cell in cells:
+        kept = [p for p in cell["posts"] if len((p.get("text") or "").strip()) >= min_chars]
+        dropped_posts += len(cell["posts"]) - len(kept)
+        if not kept:
+            dropped_cells += 1
+            continue
+        out.append({**cell, "posts": kept})
+    print(f"    [min-chars {min_chars}] вырезано постов {dropped_posts}, "
+          f"ячеек выбыло {dropped_cells}, осталось ячеек {len(out)}")
+    return out
 
 
 def ask(cells, prompt: str) -> list[dict]:
@@ -203,6 +233,31 @@ def score_tone(tags: dict, gold: dict) -> dict:
             "недобор": under, "спорных": disputed, "ложных": false_harsh, "потеряно": miss}
 
 
+def dump_report(report: dict, out_path: Path) -> None:
+    """Записать сырьё ПОСЛЕ КАЖДОЙ РУКИ, аддитивно поверх уже лежащего файла.
+
+    Прежде json писался один раз в конце main. Два свипа K (2026-07-28) от этого
+    потеряны целиком: обе руки оборвались на середине и не оставили ничего, кроме
+    текстового лога. Слияние с содержимым файла нужно ещё и затем, чтобы дозапуск
+    одной руки в тот же --out не затирал ранее снятые (ключ — метка прогона,
+    повтор той же метки перекрывает сам себя, это осознанно).
+
+    Запись через .tmp + replace: обрыв ровно в момент записи не должен оставить
+    недописанный json, из-за которого пропадёт и то, что уже снято.
+    """
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    merged = {}
+    if out_path.exists():
+        try:
+            merged = json.loads(out_path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError) as error:
+            print(f"    [dump] прежнее сырьё не прочиталось ({error}) — пишу заново")
+    merged.update(report)
+    tmp = out_path.with_name(out_path.name + ".tmp")
+    tmp.write_text(json.dumps(merged, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(out_path)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("versions", nargs="*", default=["cur", "new"])
@@ -216,10 +271,14 @@ def main():
                     help="батч-режим: размеры групп ячеек через запятую, напр. 1,2,4,8. "
                          "По умолчанию — все ячейки стенда одним запросом (прежнее поведение)")
     ap.add_argument("--out", default=None, help="куда положить сырьё (по умолчанию experiments/prompt_ab_full.json)")
+    ap.add_argument("--min-chars", type=int, default=0, dest="min_chars",
+                    help="префильтр коротышей: не отправлять посты короче N символов "
+                         "(после trim). 0 = прежнее поведение, ничего не режется")
     args = ap.parse_args()
 
-    global MODEL, PAUSE
+    global MODEL, PAUSE, MIN_CHARS
     MODEL = MODELS[args.model]
+    MIN_CHARS = args.min_chars
     if args.model == "gemma":
         PAUSE = PAUSE_GEMMA
     chunks = [int(k) for k in args.chunk.split(",")] if args.chunk else [None]
@@ -229,6 +288,15 @@ def main():
     versions = [v for v in args.versions if v in PROMPTS] or ["cur", "new"]
     gold_cells, gold_tone = load_gold()
     big_cells = load_big()
+    if MIN_CHARS:
+        print(f"префильтр коротышей: посты короче {MIN_CHARS} символов не отправляются")
+        gold_cells = apply_min_chars(gold_cells, MIN_CHARS)
+        big_cells = apply_min_chars(big_cells, MIN_CHARS)
+        # ручную разметку сужаем до отправленного: иначе вырезанный пост попадёт
+        # в score_tone как "потеряно", и префильтр будет выглядеть потерей ответа
+        sent_ids = {p["post_id"] for c in gold_cells for p in c["posts"]}
+        gold_tone = {pid: alts for pid, alts in gold_tone.items() if pid in sent_ids}
+        print(f"    [min-chars {MIN_CHARS}] голдсет тона сужен до {len(gold_tone)} постов из 103")
     print(f"стенд gold: {len(gold_cells)} ячеек / {sum(len(c['posts']) for c in gold_cells)} постов")
     print(f"стенд big:  {len(big_cells)} ячеек / {sum(len(c['posts']) for c in big_cells)} постов "
           f"(по {BIG_CHUNK})")
@@ -248,6 +316,8 @@ def main():
                 time.sleep(PAUSE)
         return scores, tones
 
+    out_path = Path(args.out) if args.out else HERE / "prompt_ab_full.json"
+
     report = {}
     for version in versions:
         prompt = load_prompt(PROMPTS[version])
@@ -262,17 +332,17 @@ def main():
                     agg = M.aggregate(scores)
                     agg.update(score_tone(tones, gold_tone))
                     report[label] = {"agg": agg, "cells": scores}
+                    dump_report(report, out_path)
                     time.sleep(PAUSE)
                 if args.stand in ("big", "both"):
                     label = f"{version}_big{tag}{suffix}"
                     print(f"\n[run] {label}")
                     scores, _ = execute(big_cells, prompt, label, k)
                     report[label] = {"agg": M.aggregate(scores), "cells": scores}
+                    dump_report(report, out_path)
                     time.sleep(PAUSE)
 
-    out_path = Path(args.out) if args.out else HERE / "prompt_ab_full.json"
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    dump_report(report, out_path)
 
     # ---- таблицы
     print("\n" + "=" * 100)
