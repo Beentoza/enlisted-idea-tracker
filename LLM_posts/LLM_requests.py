@@ -157,6 +157,8 @@ def compress(text: str, llm_model, timeout_ms: int | None = None) -> str:
     """
     logger.info(f"Request to LLM from model {llm_model}")
 
+    minute_429 = 0
+
     for i in range(10):
         config_kwargs = dict(
             system_instruction=SYSTEM_INSTRUCTION,
@@ -224,24 +226,18 @@ def compress(text: str, llm_model, timeout_ms: int | None = None) -> str:
                         quota_id = d["violations"][0]["quotaId"]
                 # если вышли за минутные лимиты
                 if quota_id in TEMPORARY_ERRORS.values():
+                    # больше 3 раз - закрываем замер без ничего
+                    minute_429 += 1
+                    if minute_429 >= 3:
+                        logger.error(
+                            f"{llm_model}: минутная квота отбила запрос {minute_429} раза "
+                            f"подряд — он не влезает в TPM. Отдаю часть в failed.")
+                        return ""
                     logger.warning(f"{llm_model} minute quota expired, waiting 60 sec")
                     time.sleep(60)
                     logger.info(f"{llm_model} resume work")
                     continue
-                # если дневная квота испарилась
                 if quota_id in FULL_ERRORS.values():
-                    # Раньше тут стоял sleep(6 часов) + continue. Процесс при этом
-                    # оставался живым, а взятая ячейка — застолблённой (model
-                    # проставлен, status ещё NULL) все шесть часов. Сметатель сирот
-                    # считает такую ячейку брошенной и отдаёт её второму процессу:
-                    # два запроса на одну ячейку и перещёлкивание статуса.
-                    # Плюс слепое ожидание переплачивает в среднем половину своей
-                    # длины — момент снятия квоты нам неизвестен.
-                    # Теперь процесс выходит. Взятая ячейка остаётся застолблённой
-                    # (model проставлен, status NULL) — её должен вернуть в пул
-                    # сметатель сирот, а паузу и перезапуск держит тот, кто запускал
-                    # раннер. Ни того, ни другого пока НЕТ: до них прогон на дневной
-                    # квоте останавливается насовсем и одна ячейка остаётся висеть.
                     logger.warning(f"{llm_model} daily quota expired, exit code {RPD_EXHAUSTED}")
                     sys.exit(RPD_EXHAUSTED)
 
