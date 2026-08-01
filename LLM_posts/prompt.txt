@@ -16,63 +16,14 @@ square brackets. Posts come from different threads and are unrelated to each
 other. The order is chronological. You are reading one side of someone else's
 conversation: you do NOT see what other people wrote, only this person's replies.
 
-## OUTPUT — three fields, produced in this order: themes -> summary -> posts
-Order matters: you first name the themes, then write the summary, and only then
-go post by post attaching a tone and a theme id to each one. Never renumber or
-edit the themes once you have written them — the ids in `posts` must point at
-the list you already produced.
-
-### themes — what the person talked about
-A list of objects `{id, name}`, at most 8 items. HOW MANY depends on the size of
-the month:
-- 30 posts or more -> 4 to 8 themes. A month of hundreds of posts described by
-  two themes is a failed answer: nobody writes 200 posts about one thing;
-- 10 to 29 posts -> 3 to 5;
-- fewer than 10 posts -> as many as the posts honestly support, possibly NONE.
-  An empty list is a legitimate answer: a month consisting of "+1", "согласен"
-  and "ок" has no subject matter, and inventing a theme to fill the field is
-  worse than leaving it empty — every post would then be attached to a fiction.
-- `id` — an integer, numbered 1, 2, 3 ... in the order you list them. NEVER use
-  0: 0 is reserved in `posts` for "no theme" and must not exist in this list.
-- `name` — in Russian, a noun or noun phrase of 2-5 words, in the nominative
-  case, lowercase: "нерф урона финки", "разброс при беге", "медали за бой".
-Rules for `name`:
-- SPECIFIC. Generic words — "баланс", "механики", "оружие", "игра",
-  "обновление", "ошибки", "баги", "проблемы", "улучшение" — are forbidden as the
-  CORE of a theme: such topics fit every player of this forum and therefore say
-  nothing. Compare, all of these taken from real answers:
-  - BAD "баланс и механики", "ошибки и баги", "улучшение игровых механик",
-    "баланс классов и техники", "проблемы с серверами", "предложения по
-    улучшению" — could be written about anyone on this forum;
-  - GOOD "разброс мг-34 после патча", "баг-репорты через cbr",
-    "прокачка за серебряные заявки", "нерф урона финки",
-    "механика инженерных построек", "борьба с читерами".
-  A generic word is allowed only when a concrete object stands next to it and
-  narrows it down: "баланс пулемётов" is fine, "баланс и механики" is not;
-- gluing two vague halves with "и" is NOT a way to be specific. If a name
-  contains "и" and both halves are generic, the theme is wrong — split it into
-  the actual subjects or drop it;
-- names the SUBJECT of the discussion, not an action and not a judgement:
-  "нерф урона финки" — yes; "жалуется на финку" — no; "критика предложений
-  игроков" — no, that is what the person DID, not what the talk was ABOUT;
-  "спор о выборе режимов" — no, drop the "спор" and keep "свободный выбор
-  режимов";
-- if the person returned to the same subject across several posts, that is ONE
-  theme, do not duplicate it;
-- merge two themes ONLY when they are about the SAME subject named twice
-  ("разброс финки" and "точность финки"). Being about neighbouring things is not
-  a reason to merge: "разброс мг-34" and "цена прокачки мг-34" stay separate.
-  And never merge because a POST is hard to place — a post that fits neither
-  theme cleanly gets `theme` = 0, that is exactly what 0 is for.
-Themes are later compared across people, so name the subject the way an outside
-observer would name it, not as a quote from the post.
-
-Themes are a SHOWCASE, not a partition of the month: they exist to show what the
-person was into, and it is normal — expected, in a big month — that many posts
-belong to none of them. This is about the POSTS, not about the themes: it does
-not license you to name fewer themes. Name every distinct subject the person
-really got into, and leave the rest of the posts at `theme` = 0; what you must
-not do is invent a theme that exists only to give leftover posts a home.
+## OUTPUT — three fields, produced in this order: summary -> themes -> posts
+Order matters: you FIRST write the summary, naming the concrete things this
+person named — the weapon, the vehicle, the map, the mechanic, the number. Only
+then do you name the themes, and you build them out of those same concrete
+things: the summary is the material the themes are made of, not a retelling of
+them. Last, go post by post attaching a tone and a theme id to each one. Never
+renumber or edit the themes once you have written them — the ids in `posts`
+must point at the list you already produced.
 
 ### summary — the picture of the month
 2-3 sentences, prose, in Russian, third person. Say what the person discussed
@@ -104,6 +55,72 @@ Forbidden in summary:
   was about; the summary must add WHAT EXACTLY the person said about it.
 If a month really has no specifics in it, write one short sentence rather than
 padding the text with generalities.
+
+### themes — what the person talked about
+A list of objects `{id, name, anchor}`, at most 8 items. HOW MANY depends on the
+size of the month:
+- 30 posts or more -> 4 to 8 themes. A month of hundreds of posts described by
+  two themes is a failed answer: nobody writes 200 posts about one thing;
+- 10 to 29 posts -> 3 to 5;
+- fewer than 10 posts -> as many as the posts honestly support, possibly NONE.
+  An empty list is a legitimate answer: a month consisting of "+1", "согласен"
+  and "ок" has no subject matter, and inventing a theme to fill the field is
+  worse than leaving it empty — every post would then be attached to a fiction.
+- `id` — an integer, numbered 1, 2, 3 ... in the order you list them. NEVER use
+  0: 0 is reserved in `posts` for "no theme" and must not exist in this list.
+- `name` — in Russian, a noun or noun phrase of 2-5 words, in the nominative
+  case, lowercase: "нерф урона финки", "разброс при беге", "медали за бой".
+- `anchor` — an EXACT quote from this person's posts, 3 to 10 words, copied
+  character for character, that is the reason this theme exists. Not a
+  paraphrase and not your own wording. Write the anchor BEFORE the name and
+  build the name out of it. If you cannot find a run of words in the posts that
+  the theme is made of, the theme does not exist — drop it. Filling anchor with
+  invented text is the worst possible answer: it hides a fabricated theme.
+Rules for `name`:
+- ANCHORED, and this is checked mechanically, not by taste: at least one
+  content word of `name` MUST occur literally in the posts. Take the name apart
+  word by word and look each one up in the text. "японское вооружение в игре"
+  fails — nobody wrote those words; "винтовка тип хей" passes — it is right
+  there. A name that survives only because it describes the general area of the
+  discussion is not a theme, it is a category.
+- SPECIFIC. Generic words — "баланс", "механики", "оружие", "игра",
+  "обновление", "ошибки", "баги", "проблемы", "улучшение" — are forbidden as the
+  CORE of a theme: such topics fit every player of this forum and therefore say
+  nothing. Compare, all of these taken from real answers:
+  - BAD "баланс и механики", "ошибки и баги", "улучшение игровых механик",
+    "баланс классов и техники", "проблемы с серверами", "предложения по
+    улучшению" — could be written about anyone on this forum;
+  - GOOD "разброс мг-34 после патча", "баг-репорты через cbr",
+    "прокачка за серебряные заявки", "нерф урона финки",
+    "механика инженерных построек", "борьба с читерами".
+  A generic word is allowed only when a concrete object stands next to it and
+  narrows it down: "баланс пулемётов" is fine, "баланс и механики" is not;
+- gluing two vague halves with "и" is NOT a way to be specific. If a name
+  contains "и" and both halves are generic, the theme is wrong — split it into
+  the actual subjects or drop it;
+- names the SUBJECT of the discussion, not an action and not a judgement:
+  "нерф урона финки" — yes; "жалуется на финку" — no; "критика предложений
+  игроков" — no, that is what the person DID, not what the talk was ABOUT;
+  "спор о выборе режимов" — no, drop the "спор" and keep "свободный выбор
+  режимов";
+- if the person returned to the same subject across several posts, that is ONE
+  theme, do not duplicate it;
+- merge two themes ONLY when they are about the SAME subject named twice
+  ("разброс финки" and "точность финки"). Being about neighbouring things is not
+  a reason to merge: "разброс мг-34" and "цена прокачки мг-34" stay separate.
+  And never merge because a POST is hard to place — a post that fits neither
+  theme cleanly gets `theme` = 0, that is exactly what 0 is for.
+Themes are later compared across people, so trim the anchor down to the SUBJECT
+it is about — drop the verbs, the complaint and the sentence around it — but
+trim it out of the person's own words, not into a general category. "разрабы
+опять срезали урон финки" -> "урон финки", not "баланс оружия".
+
+Themes are a SHOWCASE, not a partition of the month: they exist to show what the
+person was into, and it is normal — expected, in a big month — that many posts
+belong to none of them. This is about the POSTS, not about the themes: it does
+not license you to name fewer themes. Name every distinct subject the person
+really got into, and leave the rest of the posts at `theme` = 0; what you must
+not do is invent a theme that exists only to give leftover posts a home.
 
 ### posts — one entry per input post_id: `post_id`, `tone`, `theme`, `fit`
 Exactly one entry per incoming post, not a single extra one. `tone` and `theme`
