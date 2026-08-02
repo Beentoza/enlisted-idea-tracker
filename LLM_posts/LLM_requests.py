@@ -145,7 +145,7 @@ def serialize(cells) -> str:
     return "\n".join(lines)
 
 
-def compress(text: str, llm_model, timeout_ms: int | None = None) -> str:
+def compress(text: str, llm_model, timeout_ms: int | None = None) -> str|None:
     """
     Делаем запрос к LLM, получаем ответ
 
@@ -202,6 +202,13 @@ def compress(text: str, llm_model, timeout_ms: int | None = None) -> str:
                 )
                 resp_text = response.text
                 usage = response.usage_metadata
+                if not response.candidates:
+                    reason = getattr(response.prompt_feedback, "block_reason", None)
+                    logger.error(f"{llm_model} content denied ({reason})")
+                    return ""
+                    # иногда ЛЛМ может забраковать оценивать то, что ей дали
+                    # и выдает такой ответ, который будет постоянным для данной ячейки
+                    return None
                 finish = response.candidates[0].finish_reason
 
         except httpx.HTTPError as error:
@@ -248,10 +255,6 @@ def compress(text: str, llm_model, timeout_ms: int | None = None) -> str:
             else:
                 logger.exception(f"{llm_model} UNKOWN API error {error}")
                 raise
-
-
-
-
 
         except Exception as error:
             logger.exception(f"{llm_model} UNKOWN error {error}")
@@ -327,12 +330,6 @@ def partition_cells(cells, parsed):
             continue
         by_id[cid] = pc
 
-    # Лишний cell_id — это ГАЛЛЮЦИНАЦИЯ, а не мусор, и молчать о ней нельзя.
-    # Раньше здесь стоял голый setdefault: ответ с чужим или повторным cell_id
-    # просто не находил себе ячейку и исчезал без следа. При K=1 в ответе обязана
-    # быть ровно одна ячейка — ровно та, что отправлена; всё остальное означает,
-    # что модель спутала границы маркеров `===== CELL n =====`, и это надо видеть
-    # в логе в момент, когда случилось, а не выяснять по расхождению счётчиков.
     sent_cell_ids = {c["cell_id"] for c in cells}
     foreign = set(by_id) - sent_cell_ids
     if foreign:

@@ -199,7 +199,7 @@ async def launch_gemini():
         posts = await asyncio.to_thread(get_posts, cells)
         await asyncio.to_thread(release_unsent, cells, posts)
         if not posts:
-            logger.warning(f"{GEMINI_MODEL} got cells, but didn't found posts")
+            logger.warning("got cells, but didn't found posts")
             continue
 
         started = time.monotonic()
@@ -211,8 +211,7 @@ async def launch_gemini():
             # ВЕСЬ процесс — вместе с Геммой, у которой работы ещё на трое суток,
             # и со сметателем. Гасим на границе полосы: встаёт только flash-lite.
             await asyncio.to_thread(release_unsent, cells, [])
-            logger.error(f"{GEMINI_MODEL}: суточная квота исчерпана (код {e.code}), "
-                         f"полоса остановлена; Гемма и сметатель продолжают")
+            logger.error("daily quote expired")
             break
 
         validate_response = validate_llm_response(response, GEMINI_MODEL)
@@ -221,7 +220,7 @@ async def launch_gemini():
             continue
 
         ok, bad, partial = LLM_requests.partition_cells(posts, validate_response)
-        logger.info(f"{GEMINI_MODEL} posts ok={len(ok)} partial={len(partial)} bad={len(bad)}")
+        logger.info(f"posts ok={len(ok)} partial={len(partial)} bad={len(bad)}")
         await asyncio.to_thread(route_parts, ok, partial, bad)
 
         # ТЕМП ПО RPD. Ограничение flash-lite — запросы в сутки, а не токены:
@@ -245,7 +244,7 @@ async def launch_gemma():
         posts = await asyncio.to_thread(get_posts, cells)
         await asyncio.to_thread(release_unsent, cells, posts)
         if not posts:
-            logger.warning(f"{GEMMA_MODEL} got cells, but didn't found posts")
+            logger.warning(f"got cells, but didn't found posts")
             continue
 
         # Отсчёт темпа — от момента запроса: TPM меряет токены между отправками,
@@ -255,8 +254,7 @@ async def launch_gemma():
             response = await asyncio.to_thread(request_llm, posts, GEMMA_MODEL)
         except SystemExit as e:
             await asyncio.to_thread(release_unsent, cells, [])
-            logger.error(f"{GEMMA_MODEL}: квота исчерпана (код {e.code}), "
-                         f"полоса остановлена; flash-lite и сметатель продолжают")
+            logger.error(f"daily quote expired, stopping")
             break
 
         validate_response = validate_llm_response(response, GEMMA_MODEL)
@@ -265,7 +263,7 @@ async def launch_gemma():
             continue
 
         ok, bad, partial = LLM_requests.partition_cells(posts, validate_response)
-        logger.info(f"{GEMMA_MODEL} posts ok={len(ok)} partial={len(partial)} bad={len(bad)}")
+        logger.info(f"posts ok={len(ok)} partial={len(partial)} bad={len(bad)}")
         await asyncio.to_thread(route_parts, ok, partial, bad)
 
         # ПАУЗА ПО TPM, а не по числу запросов. Размерность: токены / (токены в

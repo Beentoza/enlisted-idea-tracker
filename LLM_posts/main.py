@@ -95,7 +95,7 @@ def router():
             continue
 
         ok, bad, partial = LLM_requests.partition_cells(posts, validate_response)
-        logger.info(f"{gemini_first_cell} posts ok={len(ok)} partial={len(partial)} bad={len(bad)}")
+        logger.info(f"posts ok={len(ok)} partial={len(partial)} bad={len(bad)}")
         route_cells(ok, partial, bad)
 
 
