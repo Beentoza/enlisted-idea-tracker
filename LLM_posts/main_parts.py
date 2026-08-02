@@ -178,7 +178,19 @@ async def router():
     await asyncio.gather(
         sweep_orphans(),
         launch_gemini(),
-        launch_gemma(),
+        # Гемма идёт в несколько потоков, flash — в один, и это не симметрия ради
+        # симметрии. У flash потолок суточный (RPD 500): сколько запросов ни
+        # запускай разом, за сутки пройдёт 500, и второй воркер только сожжёт
+        # квоту быстрее. У Геммы потолок минутный и меряет ТОЛЬКО вход, то есть
+        # ограничивает, сколько запросов можно НАЧАТЬ в минуту, а не сколько их
+        # может идти одновременно. Ответ она отдаёт ~192 с, за это время в
+        # минутный лимит влезает ещё несколько стартов — они и простаивали.
+        #
+        # Замер 02.08: flash 425 частей/сутки на полосу в 2 246 = 5.3 суток,
+        # Гемма 867 на полосу в 7 272 = 8.4 суток. Критический путь был у Геммы,
+        # а не у flash, как считалось при планировании. Три воркера убирают её
+        # с него (2.8 суток), четвёртый — запас.
+        *[launch_gemma(i) for i in range(constants.GEMMA_WORKERS)],
     )
 
 
@@ -227,34 +239,84 @@ async def launch_gemini():
         # 86 400 / 500 = 173 с, с маржой 0.85 — 203 с. Фиксированные 60 с сожгли
         # бы суточную квоту за 8.3 часа, дальше sys.exit(4) и ручной подъём.
         # Ровный темп держит процесс живым все сутки.
-        budget = 86_400 / (constants.RPD_FLASH * constants.PACE_MARGIN)
-        await asyncio.sleep(max(0.0, budget - (time.monotonic() - started)))
+        await asyncio.sleep(100)
 
 
 
 
-async def launch_gemma():
-    logger.info("Gemma started work")
+# --------------------------------------------------------------------------
+# ОБЩАЯ КАЛИТКА ПО TPM ГЕММЫ
+# --------------------------------------------------------------------------
+# Воркеров у Геммы несколько, а минутный лимит входа на всех ОДИН. Пауза в конце
+# итерации этого не умеет по устройству: она считает бюджет по своему запросу и
+# исходит из того, что весь TPM её. Четверо таких независимо решат, что им можно
+# по 14 500, и в первую же минуту отправят вчетверо больше лимита — три из
+# четырёх поймают 429, а 429 теперь бракует часть, а не просто ждёт.
+#
+# Поэтому темп держит не воркер, а общая лента времени. Запрос бронирует в ней
+# отрезок по СВОЕМУ весу — части разного размера, среднее тут считать не по
+# чему, — и ждёт своей очереди. Сколько воркеров и как они разъехались по
+# длительности ответов, калитке знать не нужно.
+#
+# Лок держится только на арифметику. Спать под локом нельзя: очередь встала бы
+# в пробку за первым же спящим вместо того, чтобы разойтись по своим отрезкам.
+_gemma_gate = asyncio.Lock()
+_gemma_next = 0.0     # monotonic-время, раньше которого следующий запрос не идёт
+
+
+async def gemma_tpm_slot(sent: int) -> float:
+    """Занять минутный бюджет входа под запрос весом sent. Вернуть, сколько ждали.
+
+    Размерность та же, что была у паузы: токены / (токены в минуту) = минуты,
+    ×60 = секунды. Отправил ровно TPM — следующий стартует через минуту.
+
+    14 500 берётся из constants.GEMMA_TPM_INPUT и только оттуда: рядом ходит RPD
+    Геммы = 14 400, числа отличаются на сотню и означают разное.
+    """
+    global _gemma_next
+    async with _gemma_gate:
+        now = time.monotonic()
+        start_at = max(now, _gemma_next)
+        _gemma_next = start_at + sent / (constants.GEMMA_TPM_INPUT * constants.PACE_MARGIN) * 60
+
+    wait = start_at - time.monotonic()
+    if wait > 0:
+        await asyncio.sleep(wait)
+    return max(0.0, wait)
+
+
+async def launch_gemma(worker_no: int = 0):
+    # Номер воркера идёт в каждую строку лога. Без него четыре одинаковые полосы
+    # пишут вперемешку и по логу нельзя сказать, один запрос висит десять минут
+    # или четыре разных отвечают по две с половиной.
+    tag = f"gemma#{worker_no}"
+    logger.info(f"{tag} started work")
     while True:
         cells = await asyncio.to_thread(get_parts_gemma)
 
         if not cells:
+            logger.info(f"{tag}: свободных частей нет, полоса закрыта")
             break
 
         posts = await asyncio.to_thread(get_posts, cells)
         await asyncio.to_thread(release_unsent, cells, posts)
         if not posts:
-            logger.warning(f"got cells, but didn't found posts")
+            logger.warning(f"{tag} got cells, but didn't found posts")
             continue
 
-        # Отсчёт темпа — от момента запроса: TPM меряет токены между отправками,
-        # а не между концами итераций.
-        started = time.monotonic()
+        # Ждём СВОЙ отрезок минутного лимита и только потом отправляем. Раньше
+        # тут стоял отсчёт времени под паузу в конце итерации — теперь темп
+        # держится до запроса, а не после: TPM меряет токены между ОТПРАВКАМИ.
+        sent = sum(p.tokens_input for p in cells)
+        waited = await gemma_tpm_slot(sent)
+        if waited > 1:
+            logger.info(f"{tag}: ждал очереди по TPM {waited:.0f} с, вход {sent} токенов")
+
         try:
             response = await asyncio.to_thread(request_llm, posts, GEMMA_MODEL)
         except SystemExit as e:
             await asyncio.to_thread(release_unsent, cells, [])
-            logger.error(f"daily quote expired, stopping")
+            logger.error(f"{tag}: daily quote expired, stopping")
             break
 
         validate_response = validate_llm_response(response, GEMMA_MODEL)
@@ -263,24 +325,12 @@ async def launch_gemma():
             continue
 
         ok, bad, partial = LLM_requests.partition_cells(posts, validate_response)
-        logger.info(f"posts ok={len(ok)} partial={len(partial)} bad={len(bad)}")
+        logger.info(f"{tag} posts ok={len(ok)} partial={len(partial)} bad={len(bad)}")
         await asyncio.to_thread(route_parts, ok, partial, bad)
 
-        # ПАУЗА ПО TPM, а не по числу запросов. Размерность: токены / (токены в
-        # минуту) = минуты, ×60 = секунды. Отправил ровно TPM — ждёшь минуту.
-        #
-        # 14 500 — это GEMMA_TPM_INPUT. Рядом ходит RPD Геммы = 14 400: числа
-        # отличаются на сотню, означают разное, и подставленное вручную легко
-        # оказывается не тем. Поэтому только из constants, без литералов.
-        #
-        # Вычитаем время самого запроса: Гемма идёт ~35 ток/с и на части при K=2
-        # генерирует ~85 с при бюджете паузы ~45 с. То есть она ограничивает себя
-        # скоростью генерации и до TPM не дотягивается — max(0, ...) даст ноль и
-        # спать не будет. Если модель начнёт отвечать быстрее, пауза включится
-        # сама, без правки кода.
-        sent = sum(p.tokens_input for p in cells)
-        budget = sent / (constants.GEMMA_TPM_INPUT * constants.PACE_MARGIN) * 60
-        await asyncio.sleep(max(0.0, budget - (time.monotonic() - started)))
+        # Паузы в конце итерации больше нет — темп держит gemma_tpm_slot перед
+        # отправкой. Держать его в обоих местах значило бы считать один и тот же
+        # бюджет дважды и тормозить полосу вдвое.
 
 
 
