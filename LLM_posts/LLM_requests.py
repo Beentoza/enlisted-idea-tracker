@@ -30,6 +30,7 @@ TEMPORARY_ERRORS = {
 }
 FULL_ERRORS = {
     'req_per_day': 'GenerateContentRequestsPerModelPerDay-FreeTier',
+    'req_per_day_project': 'GenerateRequestsPerDayPerProjectPerModel-FreeTier',
 }
 
 # Потолок на один HTTP-запрос, МИЛЛИСЕКУНДЫ (HttpOptions.timeout меряет в мс).
@@ -235,7 +236,7 @@ def compress(text: str, llm_model, timeout_ms: int | None = None) -> str|None:
                 if quota_id in TEMPORARY_ERRORS.values():
                     # больше 3 раз - закрываем замер без ничего
                     minute_429 += 1
-                    if minute_429 >= 12:
+                    if minute_429 >= 8: # should not be longer than cycle itself
                         logger.error(
                             f"{llm_model}: минутная квота отбила запрос {minute_429} раза "
                             f"подряд — он не влезает в TPM. Отдаю часть в failed.")
@@ -270,7 +271,7 @@ def compress(text: str, llm_model, timeout_ms: int | None = None) -> str|None:
 
         logger.error(f"3 Model {llm_model} error {finish}, {usage}")
         return ""
-    raise RuntimeError(f"{llm_model} 10 attempts to contact with AI are unsuccessful")
+    raise RuntimeError(f"{llm_model} attempts to contact with AI are unsuccessful")
 
 
 

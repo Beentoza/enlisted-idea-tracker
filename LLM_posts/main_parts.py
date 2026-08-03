@@ -219,12 +219,10 @@ async def launch_gemini():
         try:
             response = await asyncio.to_thread(request_llm, posts, GEMINI_MODEL)
         except SystemExit as e:
-            # compress зовёт sys.exit(RPD_EXHAUSTED=4) прямо из-под запроса.
-            # Через to_thread SystemExit прилетает сюда, а из gather уронил бы
-            # ВЕСЬ процесс — вместе с Геммой, у которой работы ещё на трое суток,
-            # и со сметателем. Гасим на границе полосы: встаёт только flash-lite.
             await asyncio.to_thread(release_unsent, cells, [])
-            logger.error("daily quote expired")
+            logger.error(f"Ddaily quote expired (code: {e.code}), "
+                         f"sleeping for 15 min")
+            await asyncio.sleep(60 * 15)
             break
 
         validate_response = validate_llm_response(response, GEMINI_MODEL)
@@ -349,7 +347,9 @@ async def launch_gemma(worker_no: int = 0):
             response = await asyncio.to_thread(request_llm, posts, GEMMA_MODEL)
         except SystemExit as e:
             await asyncio.to_thread(release_unsent, cells, [])
-            logger.error(f"{tag}: daily quote expired, stopping")
+            logger.error(f"Ddaily quote expired (code: {e.code}), "
+                         f"sleeping for 15 min")
+            await asyncio.sleep(60 * 15)
             break
 
         validate_response = validate_llm_response(response, GEMMA_MODEL)
