@@ -26,7 +26,6 @@ from database.uow import UnitOfWork
 from helpers.logger import internal_logger as logger
 import asyncio
 import time
-from collections import deque
 
 
 # Полосы. Имена моделей — те же строки, что уходят в author_part.model.
@@ -89,12 +88,18 @@ def release_unsent(parts, payload):
     return len(lost)
 
 
-def request_llm(payload, llm_model):
-    """Запрос к модели"""
+def request_llm(payload, llm_model, tokens_input: int = 0):
+    """Запрос к модели.
+
+    tokens_input — плановый вес запроса из author_part.tokens_input. Идёт
+    насквозь в compress, минутной калитке Геммы: та обязана знать вес ДО
+    отправки, чтобы решить, влезает запрос в окно или ждать.
+    """
     response = LLM_requests.compress(
         LLM_requests.serialize(payload),
         llm_model=llm_model,
         timeout_ms=LLM_requests.request_timeout_ms(llm_model),
+        tokens_input=tokens_input,
     )
     logger.info(f"Got response from {llm_model}")
     return response
@@ -243,77 +248,10 @@ async def launch_gemini():
 
 
 
-# --------------------------------------------------------------------------
-# ОБЩАЯ КАЛИТКА ПО TPM ГЕММЫ
-# --------------------------------------------------------------------------
-# Воркеров у Геммы несколько, а минутный лимит входа на всех ОДИН. Пауза в конце
-# итерации этого не умеет по устройству: она считает бюджет по своему запросу и
-# исходит из того, что весь TPM её. Четверо таких независимо решат, что им можно
-# по 14 500, и в первую же минуту отправят вчетверо больше лимита — три из
-# четырёх поймают 429, а 429 теперь бракует часть, а не просто ждёт.
-#
-# СРЕДНИЙ ТЕМП НЕ РАВЕН ОКНУ, И ЭТО ЗАМЕРЕНО. Первая версия калитки разводила
-# запросы по интервалу, пропорциональному весу: после 9 778 токенов следующий
-# слот через 9778/12325*60 = 47.6 с. Среднее выходило ровно под лимит, а бой
-# показал 429 через полторы минуты после старта:
-#     13:54:32  9 778 токенов
-#     13:55:20  7 649 токенов   (48 с спустя — интервал выдержан)
-#     13:55:21  minute quota expired
-# В окне 13:54:32-13:55:32 набежало 17 427 при лимите 14 500. Гугл меряет сумму
-# за 60 секунд, а не среднюю скорость, и два соседних запроса законно попадают
-# в одно окно.
-#
-# Поэтому калитка помнит, СКОЛЬКО УШЛО за последнюю минуту, и пропускает запрос
-# только если он вместе с уже отправленным влезает в лимит. Не влезает — ждёт,
-# пока самая старая отправка выпадет из окна.
-#
-# Здесь спать ПОД ЛОКОМ обязательно, в отличие от версии с интервалами: пока
-# один ждёт освобождения окна, никто другой отправлять не должен — иначе он
-# займёт то самое место, которого ждут. Очередь получается FIFO, и это правильно.
-_gemma_gate = asyncio.Lock()
-_gemma_window: deque[tuple[float, int]] = deque()   # (когда отправили, сколько токенов)
-
-# tokens_input ЗАНИЖЕН, и калитка обязана это учитывать — иначе она считает свой
-# лимит, а Гугл свой. Формула нарезки (char_sum/3.267 + 10.46*post_count + 1624)
-# мерялась 23.07, когда prompt.txt весил меньше; реальный вес промпта 4 338
-# токенов. Замер по логу 02.08 на 195 парах flash (K=1, план и факт сходятся
-# один в один): медиана факт/план 1.114, разброс 0.98-1.32. У Геммы медиана
-# 1.143, но пар меньше и часть из них смазана 504-ми.
-# Берём 1.15 — по медиане с небольшим запасом. Оставлять это на PACE_MARGIN
-# нельзя: 0.85 * 1.15 = 0.98, то есть запаса не остаётся вовсе.
-GEMMA_INPUT_UNDERCOUNT = 1.15
-
-
-async def gemma_tpm_slot(sent: int) -> float:
-    """Пропустить запрос весом sent, не выходя за минутный лимит входа.
-
-    Возвращает, сколько пришлось прождать.
-
-    14 500 берётся из constants.GEMMA_TPM_INPUT и только оттуда: рядом ходит RPD
-    Геммы = 14 400, числа отличаются на сотню и означают разное.
-    """
-    began = time.monotonic()
-    cap = constants.GEMMA_TPM_INPUT * constants.PACE_MARGIN
-    sent = int(sent * GEMMA_INPUT_UNDERCOUNT)
-
-    async with _gemma_gate:
-        while True:
-            now = time.monotonic()
-            while _gemma_window and now - _gemma_window[0][0] >= 60:
-                _gemma_window.popleft()
-
-            used = sum(tok for _, tok in _gemma_window)
-
-            # `not _gemma_window` — предохранитель от вечного ожидания: часть
-            # тяжелее самого лимита (замер 01.08: 180 частей полосы Геммы весят
-            # больше TPM целиком) не влезет в пустое окно никогда. Такую
-            # пропускаем одну и даём ей честно отбиться 429 — это работа
-            # отдельного прохода по проваленным, а не повод повесить полосу.
-            if used + sent <= cap or not _gemma_window:
-                _gemma_window.append((now, sent))
-                return time.monotonic() - began
-
-            await asyncio.sleep(60 - (now - _gemma_window[0][0]))
+# Минутная калитка Геммы переехала в LLM_requests: она обязана стоять вплотную
+# к отправке, а не к вызывающему. Здесь она видела только 460 отправок из 1 458
+# фактических — повторы крутятся внутри цикла compress и мимо этого файла не
+# проходят. Разбор замера — в комментарии над _tpm_reserve.
 
 
 async def launch_gemma(worker_no: int = 0):
@@ -335,16 +273,15 @@ async def launch_gemma(worker_no: int = 0):
             logger.warning(f"{tag} got cells, but didn't found posts")
             continue
 
-        # Ждём СВОЙ отрезок минутного лимита и только потом отправляем. Раньше
-        # тут стоял отсчёт времени под паузу в конце итерации — теперь темп
-        # держится до запроса, а не после: TPM меряет токены между ОТПРАВКАМИ.
+        # Плановый вес запроса. Ждать место в минутном окне будет уже compress —
+        # столько раз, сколько раз реально уйдёт запрос, включая повторы.
+        # Считаем по cells, а не по posts: release_unsent мог что-то вернуть в
+        # пул, но лишний десяток токенов в оценке безопаснее недостачи, а после
+        # ответа окно всё равно поправится фактическим prompt_token_count.
         sent = sum(p.tokens_input for p in cells)
-        waited = await gemma_tpm_slot(sent)
-        if waited > 1:
-            logger.info(f"{tag}: ждал очереди по TPM {waited:.0f} с, вход {sent} токенов")
 
         try:
-            response = await asyncio.to_thread(request_llm, posts, GEMMA_MODEL)
+            response = await asyncio.to_thread(request_llm, posts, GEMMA_MODEL, sent)
         except SystemExit as e:
             await asyncio.to_thread(release_unsent, cells, [])
             logger.error(f"Ddaily quote expired (code: {e.code}), "
@@ -361,9 +298,9 @@ async def launch_gemma(worker_no: int = 0):
         logger.info(f"{tag} posts ok={len(ok)} partial={len(partial)} bad={len(bad)}")
         await asyncio.to_thread(route_parts, ok, partial, bad)
 
-        # Паузы в конце итерации больше нет — темп держит gemma_tpm_slot перед
-        # отправкой. Держать его в обоих местах значило бы считать один и тот же
-        # бюджет дважды и тормозить полосу вдвое.
+        # Паузы в конце итерации нет — темп держит калитка в LLM_requests,
+        # перед каждой отправкой. Держать его в обоих местах значило бы считать
+        # один и тот же бюджет дважды и тормозить полосу вдвое.
 
 
 
