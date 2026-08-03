@@ -235,7 +235,7 @@ def compress(text: str, llm_model, timeout_ms: int | None = None) -> str|None:
                 if quota_id in TEMPORARY_ERRORS.values():
                     # больше 3 раз - закрываем замер без ничего
                     minute_429 += 1
-                    if minute_429 >= 3:
+                    if minute_429 >= 12:
                         logger.error(
                             f"{llm_model}: минутная квота отбила запрос {minute_429} раза "
                             f"подряд — он не влезает в TPM. Отдаю часть в failed.")
