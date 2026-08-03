@@ -265,8 +265,11 @@ def compress(text: str, llm_model, timeout_ms: int | None = None) -> str|None:
             logger.info(f"[USAGE] {llm_model} in={usage.prompt_token_count} out={usage.candidates_token_count} total={usage.total_token_count}")
             return resp_text
 
+        # если ничего не дала - значит произошла одна из ошибок модели. гугл постоянно их обновляет, легче ловить так
+
+
         logger.error(f"3 Model {llm_model} error {finish}, {usage}")
-        raise RuntimeError(f"{llm_model} bad finish_reason {finish}")
+        return ""
     raise RuntimeError(f"{llm_model} 10 attempts to contact with AI are unsuccessful")
 
 
