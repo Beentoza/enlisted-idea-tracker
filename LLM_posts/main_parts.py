@@ -222,7 +222,7 @@ async def launch_gemini():
         ok, bad, partial = LLM_requests.partition_cells(posts, validate_response)
         logger.info(f"posts ok={len(ok)} partial={len(partial)} bad={len(bad)}")
         await asyncio.to_thread(route_parts, ok, partial, bad)
-        await asyncio.sleep(50)
+        await asyncio.sleep(100)
 
 
 
