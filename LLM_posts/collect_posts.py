@@ -1,7 +1,6 @@
 import datetime
 from database.db_functions import db_post_tag
 from database.uow import  UnitOfWork
-from LLM_posts import select_cells
 import constants
 from helpers.logger import internal_logger as logger
 

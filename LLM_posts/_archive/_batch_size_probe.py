@@ -1,7 +1,7 @@
 """Ищем стабильный размер батча для flash-lite: до скольки постов на запрос
 модель отвечает без MAX_TOKENS и без дропа. Пишет результат построчно в файл.
 
-Запуск: python -m LLM_posts._batch_size_probe
+Запуск: python -m LLM_posts._archive._batch_size_probe
 """
 import json, time, sys, random
 import httpx

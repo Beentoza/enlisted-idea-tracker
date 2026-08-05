@@ -1,6 +1,6 @@
 """A/B: что рушит выдачу — число ПОСТОВ или число ЯЧЕЕК в батче?
 Фиксируем посты, меняем число ячеек. Плюс одиночные гиганты.
-Пишет построчно в файл. Запуск: python -m LLM_posts._batch_ab_probe
+Пишет построчно в файл. Запуск: python -m LLM_posts._archive._batch_ab_probe
 """
 import json, time
 import httpx

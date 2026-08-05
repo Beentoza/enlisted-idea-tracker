@@ -109,10 +109,13 @@ def _tone_out():
 # Схема руки = схема её промпта. Если оставить в руке `tone` поле темы (или
 # наоборот), рука будет мерить не «промпт без тона», а «промпт без тона со
 # схемой, которая тон всё равно требует» — то есть не то, что мы разделяем.
+# Все три промпта переехали в LLM_posts/_archive: боевой прогон идёт по
+# prompt.txt, а эти три — материал этого стенда и больше ничей.
+ARCH = PROD / "_archive"
 ARMS = {
-    "full":   (PROD / "prompt_new6.txt",        _themed_out(PostFull),  True,  True),
-    "tone":   (PROD / "prompt_tone.txt",        _tone_out(),            True,  False),
-    "themes": (PROD / "prompt_new6_notone.txt", _themed_out(PostTheme), False, True),
+    "full":   (ARCH / "prompt_new6.txt",        _themed_out(PostFull),  True,  True),
+    "tone":   (ARCH / "prompt_tone.txt",        _tone_out(),            True,  False),
+    "themes": (ARCH / "prompt_new6_notone.txt", _themed_out(PostTheme), False, True),
 }   # путь, схема, есть_тон, есть_темы
 
 

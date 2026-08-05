@@ -13,7 +13,7 @@
 `model` в БД (skip_locked + фильтр `model IS NULL`), одну ячейку заберёт только
 один процесс.
 
-Запуск из корня проекта:  python -m LLM_posts.main_dual
+Запуск из корня проекта:  python -m LLM_posts._archive.main_dual
 Ctrl+C — гасит Gemini и все живые процессы Gemma.
 """
 import os
@@ -25,9 +25,9 @@ import subprocess
 # `import constants` и `from LLM_posts import ...`)
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-GEMINI_MODULE = "LLM_posts.main"
-GEMMA_MODULE = "LLM_posts.main_gemma"
-SUBPROCESS_MODULE = 'LLM_posts.debugs'
+GEMINI_MODULE = "LLM_posts._archive.main"
+GEMMA_MODULE = "LLM_posts._archive.main_gemma"
+SUBPROCESS_MODULE = 'LLM_posts._archive.debugs'
 
 SPAWN_INTERVAL = 60          # сек между запусками нового Gemma-процесса
 GEMMA_NO_CELLS = 3           # код возврата main_gemma: свободных ячеек не осталось

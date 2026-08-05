@@ -1,6 +1,6 @@
 """Спотчек формул токенов против реального count_tokens.
 
-Запуск:  python -m LLM_posts._token_formula_check
+Запуск:  python -m LLM_posts._archive._token_formula_check
 
 Проверяет ВХОД: реальные токены (системный промпт + сериализованные посты, ровно как
 их шлёт пайплайн) против формулы round(char_sum/2.6 + 1036). Отдельно печатает,

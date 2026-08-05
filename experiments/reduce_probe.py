@@ -330,7 +330,9 @@ def phase_reduce(args):
         done = {d["cell_id"]: d for d in json.loads(path.read_text(encoding="utf-8"))}
         print(f"продолжаю: уже готово {len(done)} ячеек")
 
-    prompt = (PROD / "prompt_reduce.txt").read_text(encoding="utf-8")
+    # prompt_reduce переехал в LLM_posts/_archive: боевого прохода по нему ещё
+    # нет, рядом с рабочим кодом ему не место, а стенду он нужен.
+    prompt = (PROD / "_archive" / "prompt_reduce.txt").read_text(encoding="utf-8")
     results = list(done.values())
 
     def flush():

@@ -40,13 +40,13 @@ HERE = Path(__file__).resolve().parent
 PROD = HERE.parent / "LLM_posts"
 PROMPTS = {
     "cur": PROD / "prompt.txt",          # боевой сейчас
-    "new": PROD / "prompt_new.txt",      # кандидат, итерация 1
-    "new2": PROD / "prompt_new2.txt",    # итерация 2: без плохих образцов, тон как в боевом
-    "new3": PROD / "prompt_new3.txt",    # итерация 3: + запрет "и" в имени темы (правило формы)
-    "new4": PROD / "prompt_new4.txt",    # свип планки: цель 5 тем на 100+ постов
-    "new5": PROD / "prompt_new5.txt",    # свип планки: цель 6 тем на 100+ постов
-    "new6": PROD / "prompt_new6.txt",    # new3 с ОДНОЙ изменённой строкой: 100+ -> 6 тем
-    "new7": PROD / "prompt_new7.txt",    # финал: имена и счёт тем мои, привязка боевая
+    "new": PROD / "_archive" / "prompt_new.txt",      # кандидат, итерация 1
+    "new2": PROD / "_archive" / "prompt_new2.txt",    # итерация 2: без плохих образцов, тон как в боевом
+    "new3": PROD / "_archive" / "prompt_new3.txt",    # итерация 3: + запрет "и" в имени темы (правило формы)
+    "new4": PROD / "_archive" / "prompt_new4.txt",    # свип планки: цель 5 тем на 100+ постов
+    "new5": PROD / "_archive" / "prompt_new5.txt",    # свип планки: цель 6 тем на 100+ постов
+    "new6": PROD / "_archive" / "prompt_new6.txt",    # new3 с ОДНОЙ изменённой строкой: 100+ -> 6 тем
+    "new7": PROD / "_archive" / "prompt_new7.txt",    # финал: имена и счёт тем мои, привязка боевая
 }
 MODEL = "models/gemini-3.1-flash-lite"
 MODELS = {                                   # --model: полоса задаётся снаружи

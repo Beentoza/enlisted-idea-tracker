@@ -11,10 +11,10 @@
 одиночку (с предупреждением) — иначе она не обработается никогда.
 
 Запуск из корня проекта:
-    python -m LLM_posts.main_one_author --user _TheLucky                 # flash-lite
-    python -m LLM_posts.main_one_author --user _TheLucky --model gemma   # как в бою для мелких ячеек
-    python -m LLM_posts.main_one_author --user _TheLucky --dry           # только план батчей, без LLM
-    python -m LLM_posts.main_one_author --user _TheLucky --reset         # сбросить прошлый прогон автора и гнать заново
+    python -m LLM_posts._archive.main_one_author --user _TheLucky                 # flash-lite
+    python -m LLM_posts._archive.main_one_author --user _TheLucky --model gemma   # как в бою для мелких ячеек
+    python -m LLM_posts._archive.main_one_author --user _TheLucky --dry           # только план батчей, без LLM
+    python -m LLM_posts._archive.main_one_author --user _TheLucky --reset         # сбросить прошлый прогон автора и гнать заново
 
 Артефакты (папка experiments/):
     report_<ник>.md   — саммари, темы, раскладка тегов по месяцам;

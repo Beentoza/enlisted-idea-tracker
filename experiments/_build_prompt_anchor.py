@@ -29,7 +29,7 @@ HERE = Path(__file__).resolve().parent
 # Источник — ЗАМОРОЖЕННАЯ копия боевого промпта до правки, а не сам prompt.txt:
 # после внедрения 01.08 боевой файл и есть результат этой сборки, и читать его
 # как источник значило бы применять замены поверх уже применённых.
-SRC = HERE.parent / "LLM_posts" / "prompt_pre_anchor.txt"
+SRC = HERE.parent / "LLM_posts" / "_archive" / "prompt_pre_anchor.txt"
 DST = HERE / "prompt_anchor.txt"
 
 # --- 1. заголовок раздела OUTPUT: порядок полей -----------------------------

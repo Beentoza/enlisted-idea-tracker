@@ -10,7 +10,8 @@
     0 — батч обработан (в пуле могут быть ещё ячейки);
     3 — свободных ячеек не осталось (пул исчерпан).
 """
-from LLM_posts import select_cells, collect_posts, LLM_requests
+from LLM_posts import collect_posts, LLM_requests
+from LLM_posts._archive import select_cells
 import constants
 from helpers.logger import internal_logger as logger
 from database.db_functions import db_authormonth, db_post_tag

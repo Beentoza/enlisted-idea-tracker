@@ -5,6 +5,8 @@
 ЧТО ЭТО ЗА ФАЙЛ
     Новый раннер, а не правка main.py. main.py остаётся эталоном старого прохода
     по ячейкам и не трогается — по нему сверяют поведение, когда что-то разъедется.
+    Лежит он теперь в _archive/ вместе с остальным нерабочим: эталон нужен для
+    сверки, но в одной папке с боевым кодом путает, какой раннер настоящий.
 
 ЧТО ЗДЕСЬ ГОТОВО, А ЧТО НЕТ
     Готова вся обвязка: отбор частей, сбор постов, запрос, разбор ответа и запись
@@ -177,25 +179,13 @@ async def sweep_orphans():
         await asyncio.sleep(60 * constants.SWEEPER_TIMER_MIN)
 
 
-# а что если я вызову _write_tags внутри route_parts, а почему нет? А, она уже вызывается, облом xDDDDD
 
 async def router():
     logger.info("Router started work")
     await asyncio.gather(
         sweep_orphans(),
         launch_gemini(),
-        # Гемма идёт в несколько потоков, flash — в один, и это не симметрия ради
-        # симметрии. У flash потолок суточный (RPD 500): сколько запросов ни
-        # запускай разом, за сутки пройдёт 500, и второй воркер только сожжёт
-        # квоту быстрее. У Геммы потолок минутный и меряет ТОЛЬКО вход, то есть
-        # ограничивает, сколько запросов можно НАЧАТЬ в минуту, а не сколько их
-        # может идти одновременно. Ответ она отдаёт ~192 с, за это время в
-        # минутный лимит влезает ещё несколько стартов — они и простаивали.
-        #
-        # Замер 02.08: flash 425 частей/сутки на полосу в 2 246 = 5.3 суток,
-        # Гемма 867 на полосу в 7 272 = 8.4 суток. Критический путь был у Геммы,
-        # а не у flash, как считалось при планировании. Три воркера убирают её
-        # с него (2.8 суток), четвёртый — запас.
+        # because gemma answering slowly (3-4 minutes), we're sending a stream of requests
         *[launch_gemma(i) for i in range(constants.GEMMA_WORKERS)],
     )
 
@@ -203,13 +193,7 @@ async def router():
 async def launch_gemini():
     logger.info("Gemini started work")
     while True:
-        # to_thread обязателен: get_parts_*, get_posts, request_llm и route_parts
-        # синхронные (psycopg + HTTP). Вызванные напрямую из корутины, они держат
-        # весь event loop — Гемма и сметатель стояли бы, пока flash-lite ждёт ответ.
-        cells = await asyncio.to_thread(get_parts_gemini_giant)  # посмотрел как берется, проверка на константу уже в самой функции _colect, мне не нравится, когда такая логика прямо внутри БД
-        # хз, мне нравилось, как выглядело тут все gemini_first_cell, ну ладно, потом разберусь в коде
-        # сейчас вызывать не буду вызов оставшихся частей для гемини
-        # сделаю для гемини, потом для геммы скопирую
+        cells = await asyncio.to_thread(get_parts_gemini_giant)
 
         if not cells:
             break
@@ -238,12 +222,7 @@ async def launch_gemini():
         ok, bad, partial = LLM_requests.partition_cells(posts, validate_response)
         logger.info(f"posts ok={len(ok)} partial={len(partial)} bad={len(bad)}")
         await asyncio.to_thread(route_parts, ok, partial, bad)
-
-        # ТЕМП ПО RPD. Ограничение flash-lite — запросы в сутки, а не токены:
-        # 86 400 / 500 = 173 с, с маржой 0.85 — 203 с. Фиксированные 60 с сожгли
-        # бы суточную квоту за 8.3 часа, дальше sys.exit(4) и ручной подъём.
-        # Ровный темп держит процесс живым все сутки.
-        await asyncio.sleep(100)
+        await asyncio.sleep(50)
 
 
 

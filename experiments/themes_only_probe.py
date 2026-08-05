@@ -164,7 +164,7 @@ def main():
     ap.add_argument("--stand", choices=["gold", "real", "both"], default="both")
     ap.add_argument("--repeats", type=int, default=2)
     args = ap.parse_args()
-    prompt = (PROD / "prompt_new6_notone.txt").read_text(encoding="utf-8")
+    prompt = (PROD / "_archive" / "prompt_new6_notone.txt").read_text(encoding="utf-8")
     print(f"промпт без тона: {len(prompt)} знаков (полный new6: 17215)\n")
 
     if args.stand in ("gold", "both"):

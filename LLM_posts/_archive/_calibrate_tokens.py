@@ -7,7 +7,7 @@
        берём usage_metadata.candidates_token_count. Фитим out ≈ p*posts + b.
        Ячейки с дропом (вернула не все посты) в фит НЕ идут.
 
-Запуск: python -m LLM_posts._calibrate_tokens
+Запуск: python -m LLM_posts._archive._calibrate_tokens
 """
 import json
 from sqlalchemy import select, func

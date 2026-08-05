@@ -33,8 +33,8 @@ sys.stdout.reconfigure(encoding="utf-8")
 
 HERE = Path(__file__).resolve().parent
 PROD = HERE.parent / "LLM_posts"
-PROMPTS = {"cur": PROD / "prompt.txt", "new": PROD / "prompt_new.txt",
-           "new2": PROD / "prompt_new2.txt", "new3": PROD / "prompt_new3.txt"}
+PROMPTS = {"cur": PROD / "prompt.txt", "new": PROD / "_archive" / "prompt_new.txt",
+           "new2": PROD / "_archive" / "prompt_new2.txt", "new3": PROD / "_archive" / "prompt_new3.txt"}
 MODEL = "models/gemini-3.1-flash-lite"
 
 CELLS = [("DracLT000", "2021-10-01", "по чтению честно нейтральная"),
