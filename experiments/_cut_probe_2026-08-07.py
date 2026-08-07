@@ -69,7 +69,7 @@ def norm(s: str) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
 
-def parse(raw: str, body: str):
+def parse(raw: str, body: str, title: str = ""):
     """Текст ответа -> [{idea, anchor, anchor_ok}], + список претензий к формату.
 
     Строку без префикса просто выкидываем: JSON бы здесь падал целиком, а
@@ -80,7 +80,11 @@ def parse(raw: str, body: str):
     if RE_NONE.search(raw):
         return ideas, []
 
-    nbody = norm(body)
+    # Заголовок ТОЖЕ источник цитаты, и это не поблажка: правило 2 промпта прямо
+    # велит считать заголовок просьбой, а модель на коротких темах только оттуда
+    # цитату и берёт. Проверка искала якорь в одном body и штрафовала честные
+    # цитаты — 21 идея из 231 в прогоне gemma v3 помечена ⚠️ по этой причине.
+    nbody = norm(f"{title} {body}")
     cur = None
     junk = 0
     for line in raw.splitlines():
@@ -299,7 +303,7 @@ def score(rows, results, label):
         if res["raw"] is None:
             n_err += 1
             continue
-        ideas, gripes = parse(res["raw"], row["body"])
+        ideas, gripes = parse(res["raw"], row["body"], row["title"])
         gripes_total += len(gripes)
         n_ideas += len(ideas)
         n_anchor_bad += sum(1 for i in ideas if not i["anchor_ok"])
