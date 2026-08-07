@@ -157,7 +157,10 @@ def run_gemma(rows, model_id):
     from LLM_posts.LLM_requests import client          # прокси + таймауты внутри
     from google.genai import types, errors
 
-    cfg = types.GenerateContentConfig(temperature=0.0, max_output_tokens=1024)
+    # 2048, а не 1024: на 1024 тема в 820 символов упёрлась в MAX_TOKENS, и
+    # r.text вернулся None — то есть модель зациклилась, а я это принял за
+    # safety-блок. Потолок должен быть заведомо выше, иначе меряешь свой лимит.
+    cfg = types.GenerateContentConfig(temperature=0.0, max_output_tokens=2048)
     out = []
     for n, row in enumerate(rows, 1):
         # У Gemma на API нет system_instruction — кладём промпт в тело запроса.
@@ -167,13 +170,20 @@ def run_gemma(rows, model_id):
             try:
                 r = client.models.generate_content(model=model_id, contents=payload,
                                                    config=cfg)
-                raw = r.text
+                raw, err = r.text, None      # СБРОС: иначе ошибка прошлой
+                                             # попытки остаётся при удачной этой
                 if raw is None:
                     # Пустой ответ — это НЕ то же, что сетевая ошибка: safety-фильтр
                     # не лечится ретраями, а finish_reason говорит, он ли это.
-                    fr = None
+                    fr, parts = None, []
                     if getattr(r, "candidates", None):
-                        fr = getattr(r.candidates[0], "finish_reason", None)
+                        c = r.candidates[0]
+                        fr = getattr(c, "finish_reason", None)
+                        parts = [p.text for p in getattr(getattr(c, "content", None),
+                                                         "parts", None) or [] if p.text]
+                    # При MAX_TOKENS r.text пуст, а куски текста есть — забираем их,
+                    # иначе не отличить обрыв от зацикливания модели.
+                    raw = "".join(parts) or None
                     err = f"empty finish_reason={fr} feedback={getattr(r, 'prompt_feedback', None)}"
                 break
             except errors.ClientError as e:
@@ -210,7 +220,9 @@ def score(rows, results, label):
 
     for res in results:
         row = by_id[res["topic_id"]]
-        if res.get("err") or res["raw"] is None:
+        # Судим по наличию текста, а не по err: при MAX_TOKENS err выставлен, но
+        # частичный текст есть и его надо разобрать.
+        if res["raw"] is None:
             n_err += 1
             continue
         ideas, gripes = parse(res["raw"], row["body"])
