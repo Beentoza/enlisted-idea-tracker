@@ -117,6 +117,26 @@ def user_text(row) -> str:
     return f"ЗАГОЛОВОК: {row['title']}\n\nТЕКСТ:\n{row['body']}"
 
 
+def json_to_lines(raw):
+    """Ответ Gemma по схеме -> построчный формат локальной модели.
+
+    Приводим к одному виду сразу, чтобы parse() и score() были общими: иначе
+    сравнение моделей поехало бы на разнице разборщиков, а не на разнице
+    нарезки. Кривой/оборванный JSON возвращаем как есть — пусть его увидит
+    построчный разбор и посчитает мусорными строками, а не проглотит молча."""
+    if not raw:
+        return raw
+    try:
+        d = json.loads(raw)
+    except json.JSONDecodeError:
+        return raw
+    items = d.get("ideas") if isinstance(d, dict) else None
+    if not items:
+        return "НЕТ ИДЕЙ"
+    return "\n".join(f"ИДЕЯ: {i.get('ideya','')}\nЦИТАТА: {i.get('citata','')}"
+                     for i in items)
+
+
 # ------------------------------------------------------------------ бэкенды
 
 def run_local(rows, model_id, max_new=512):
@@ -169,13 +189,40 @@ def run_gemma(rows, model_id):
     # Потолок должен быть тесным: 6 идей с цитатами — это ~300 токенов, всё
     # сверху уже брак. Тесный потолок ограничивает цену зацикливания, а
     # finish_reason=MAX_TOKENS честно помечает такие темы как испорченные.
-    # system_instruction, а НЕ склейка промпта с телом. Склейка (v1/v2) давала
-    # 38 тем из 100 в MAX_TOKENS: Gemma переводила правила на английский,
-    # пересказывала их планом и упиралась в потолок, не дойдя до ответа.
-    # Что system_instruction у Gemma работает — видно по боевому раннеру:
-    # LLM_requests.py:280 передаёт его тому же models/gemma-4-31b-it.
-    cfg = types.GenerateContentConfig(temperature=0.0, max_output_tokens=768,
-                                      system_instruction=PROMPT)
+    # ГЛАВНОЕ ПРО GEMMA. Она проговаривает задачу вслух: переводит правила на
+    # английский, пересказывает их планом и только потом отвечает. На шести
+    # правилах преамбула съедает весь бюджет — 38 тем из 100 уходили в
+    # MAX_TOKENS, не дойдя до первой идеи.
+    #
+    # Ни склейка промпта с телом, ни перенос его в system_instruction этого не
+    # лечат — проверено, преамбула остаётся. Лечит response_schema: структурный
+    # вывод не оставляет модели места на рассуждение вслух. Ровно так сделан
+    # боевой раннер (LLM_requests.py:282-283), и там промпт на 4000 токенов
+    # работает.
+    #
+    # Схему держим той же формы, что построчный вывод, и сразу приводим к нему,
+    # чтобы разбор и подсчёт были общими с локальной моделью.
+    from pydantic import BaseModel
+
+    class _Idea(BaseModel):
+        ideya: str
+        citata: str
+
+    class _Cut(BaseModel):
+        ideas: list[_Idea]
+
+    # Правила и пример оставляем те же, что у локальной модели, — иначе сравним
+    # промпты, а не модели. Меняем только строку про формат: со схемой она
+    # противоречила бы ей самой.
+    sys_prompt = re.sub(
+        r"Отвечай только строками.*?правил\.",
+        "Верни JSON по заданной схеме: ideya — формулировка идеи, "
+        "citata — дословная цитата. Если просьб нет, верни пустой список.",
+        PROMPT, flags=re.S)
+
+    cfg = types.GenerateContentConfig(
+        temperature=0.0, max_output_tokens=768, system_instruction=sys_prompt,
+        response_mime_type="application/json", response_schema=_Cut)
     out = []
     for n, row in enumerate(rows, 1):
         payload = user_text(row)
@@ -212,7 +259,8 @@ def run_gemma(rows, model_id):
                 time.sleep(5)
         else:
             err = f"429 не отпустил за 4 попытки"
-        out.append({"topic_id": row["topic_id"], "raw": raw, "err": err,
+        out.append({"topic_id": row["topic_id"], "raw": json_to_lines(raw),
+                    "raw_json": raw, "err": err,
                     "n429": n429, "sec": round(time.time() - t0, 1)})
         print(f"  [{n}/{len(rows)}] {row['topic_id']} {out[-1]['sec']}с"
               f"{f' 429x{n429}' if n429 else ''}"
