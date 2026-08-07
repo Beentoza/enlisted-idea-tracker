@@ -18,6 +18,7 @@ experiments/*
 !experiments/cut_sample_100.json
 !experiments/cut_prompt.txt
 !experiments/cut_prompt_v3.txt
+!experiments/cut_prompt_v4.txt
 LLM_posts/_archive
 # логи локальных/серверных прогонов
 runs/
