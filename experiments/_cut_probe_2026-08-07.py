@@ -162,17 +162,23 @@ def run_gemma(rows, model_id):
     for n, row in enumerate(rows, 1):
         # У Gemma на API нет system_instruction — кладём промпт в тело запроса.
         payload = PROMPT + "\n\n" + user_text(row)
-        raw, err, t0 = None, None, time.time()
+        raw, err, n429, t0 = None, None, 0, time.time()
         for attempt in range(4):
             try:
                 r = client.models.generate_content(model=model_id, contents=payload,
                                                    config=cfg)
                 raw = r.text
-                if raw is None:                       # safety-фильтр
-                    err = f"blocked: {getattr(r, 'prompt_feedback', None)}"
+                if raw is None:
+                    # Пустой ответ — это НЕ то же, что сетевая ошибка: safety-фильтр
+                    # не лечится ретраями, а finish_reason говорит, он ли это.
+                    fr = None
+                    if getattr(r, "candidates", None):
+                        fr = getattr(r.candidates[0], "finish_reason", None)
+                    err = f"empty finish_reason={fr} feedback={getattr(r, 'prompt_feedback', None)}"
                 break
             except errors.ClientError as e:
-                if getattr(e, "code", None) == 429:   # RPM/TPM — ждём и повторяем
+                if getattr(e, "code", None) == 429:
+                    n429 += 1
                     time.sleep(20 * (attempt + 1))
                     continue
                 err = f"{type(e).__name__}: {e}"
@@ -180,11 +186,16 @@ def run_gemma(rows, model_id):
             except Exception as e:
                 err = f"{type(e).__name__}: {e}"
                 time.sleep(5)
+        else:
+            err = f"429 не отпустил за 4 попытки"
         out.append({"topic_id": row["topic_id"], "raw": raw, "err": err,
-                    "sec": round(time.time() - t0, 1)})
+                    "n429": n429, "sec": round(time.time() - t0, 1)})
         print(f"  [{n}/{len(rows)}] {row['topic_id']} {out[-1]['sec']}с"
+              f"{f' 429x{n429}' if n429 else ''}"
               f"{' ОШИБКА ' + str(err) if err else ''}", flush=True)
-        time.sleep(2.2)                               # 30 RPM с запасом
+        # TPM 16000 душит раньше, чем RPM 30: ~500 токенов на запрос * 30 = 15000,
+        # то есть на 30 RPM мы стоим ровно на лимите и ловим 429. 15 RPM — с запасом.
+        time.sleep(4.0)
     return out
 
 
@@ -265,7 +276,7 @@ def main():
         model_id = args.model or "unsloth/Qwen3-4B-Instruct-2507-bnb-4bit"
         res = run_local(todo, model_id)
     else:
-        model_id = args.model or "gemma-3-27b-it"
+        model_id = args.model or "models/gemma-4-31b-it"
         res = run_gemma(todo, model_id)
 
     tag = re.sub(r"[^a-z0-9]+", "_", model_id.lower()).strip("_")
