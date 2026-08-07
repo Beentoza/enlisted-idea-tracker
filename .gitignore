@@ -19,6 +19,11 @@ experiments/*
 !experiments/cut_prompt.txt
 !experiments/cut_prompt_v3.txt
 !experiments/cut_prompt_v4.txt
+# Стенды ветки Архитектора. Код там нужен, но рядом лежат артефакты прогонов:
+# full_map.tsv на 38 МБ, patch_corpus.json на 2.5 МБ. Один `git add .` — и они
+# навсегда в истории. Поэтому папка игнорируется целиком, скрипты добавляются
+# поимённо через `git add -f`.
+architect_probe/
 LLM_posts/_archive
 # логи локальных/серверных прогонов
 runs/
