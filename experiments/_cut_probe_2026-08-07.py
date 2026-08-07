@@ -126,8 +126,16 @@ def json_to_lines(raw):
     построчный разбор и посчитает мусорными строками, а не проглотит молча."""
     if not raw:
         return raw
+    # Gemma отдаёт ВАЛИДНЫЙ JSON, обёрнутый в markdown-заборчик, даже когда
+    # response_mime_type=application/json. Без снятия обёртки json.loads падает,
+    # разбор уезжает на построчный, не находит ИДЕЯ: и ставит теме ноль идей —
+    # так 30 тем из 100 выглядели как отказ модели, а были моим багом.
+    s = raw.strip()
+    if s.startswith("```"):
+        s = re.sub(r"^```[a-zA-Z]*\s*", "", s)
+    s = s.rstrip("`").strip()
     try:
-        d = json.loads(raw)
+        d = json.loads(s)
     except json.JSONDecodeError:
         return raw
     items = d.get("ideas") if isinstance(d, dict) else None
@@ -282,6 +290,10 @@ def score(rows, results, label):
 
     for res in results:
         row = by_id[res["topic_id"]]
+        # Пересобираем построчный вид из сохранённого JSON: правка разборщика
+        # тогда не требует нового прогона по API.
+        if res.get("raw_json"):
+            res = dict(res, raw=json_to_lines(res["raw_json"]))
         # Судим по наличию текста, а не по err: при MAX_TOKENS err выставлен, но
         # частичный текст есть и его надо разобрать.
         if res["raw"] is None:
