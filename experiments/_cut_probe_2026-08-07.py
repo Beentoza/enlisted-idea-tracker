@@ -157,10 +157,15 @@ def run_gemma(rows, model_id):
     from LLM_posts.LLM_requests import client          # прокси + таймауты внутри
     from google.genai import types, errors
 
-    # 2048, а не 1024: на 1024 тема в 820 символов упёрлась в MAX_TOKENS, и
-    # r.text вернулся None — то есть модель зациклилась, а я это принял за
-    # safety-блок. Потолок должен быть заведомо выше, иначе меряешь свой лимит.
-    cfg = types.GenerateContentConfig(temperature=0.0, max_output_tokens=2048)
+    # 768. Сначала стояло 1024, тема упёрлась в MAX_TOKENS и вернула пустой text —
+    # я принял это за safety-блок. Поднял до 2048, и стало видно, что это: модель
+    # ЗАЦИКЛИВАЕТСЯ и мелет до потолка (одна тема — 227 с в одном запросе, без
+    # единого 429). Зацикливается там, где резать нечего: у неё нет удобного
+    # способа сказать НЕТ ИДЕЙ, и она начинает придумывать.
+    # Потолок должен быть тесным: 6 идей с цитатами — это ~300 токенов, всё
+    # сверху уже брак. Тесный потолок ограничивает цену зацикливания, а
+    # finish_reason=MAX_TOKENS честно помечает такие темы как испорченные.
+    cfg = types.GenerateContentConfig(temperature=0.0, max_output_tokens=768)
     out = []
     for n, row in enumerate(rows, 1):
         # У Gemma на API нет system_instruction — кладём промпт в тело запроса.
