@@ -14,6 +14,9 @@ experiments/*
 !experiments/goldset_cells.json
 !experiments/cell_658_2024_02.json
 !experiments/goldset_памятка.txt
+# стенд нарезки (шаг 6): выборка везёт тела тем с собой, на VPS posts пустые
+!experiments/cut_sample_100.json
+!experiments/cut_prompt.txt
 LLM_posts/_archive
 # логи локальных/серверных прогонов
 runs/
