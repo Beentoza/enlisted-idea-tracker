@@ -47,7 +47,11 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SAMPLE = HERE / "cut_sample_100.json"
-PROMPT = (HERE / "cut_prompt.txt").read_text(encoding="utf-8")
+# Файл промпта подменяется ключом --prompt: пример в промпте оказался сильнее
+# правил (см. замер v1/v2/v3 в architect.md), и его надо уметь варьировать,
+# не трогая остальной стенд.
+PROMPT_FILE = os.environ.get("CUT_PROMPT", "cut_prompt.txt")
+PROMPT = ""
 
 RE_IDEA = re.compile(r"^\s*(?:[-*\d.)\s]*)ИДЕЯ\s*:\s*(.+?)\s*$", re.I)
 RE_ANCH = re.compile(r"^\s*(?:[-*\d.)\s]*)ЦИТАТА\s*:\s*(.+?)\s*$", re.I)
@@ -165,11 +169,16 @@ def run_gemma(rows, model_id):
     # Потолок должен быть тесным: 6 идей с цитатами — это ~300 токенов, всё
     # сверху уже брак. Тесный потолок ограничивает цену зацикливания, а
     # finish_reason=MAX_TOKENS честно помечает такие темы как испорченные.
-    cfg = types.GenerateContentConfig(temperature=0.0, max_output_tokens=768)
+    # system_instruction, а НЕ склейка промпта с телом. Склейка (v1/v2) давала
+    # 38 тем из 100 в MAX_TOKENS: Gemma переводила правила на английский,
+    # пересказывала их планом и упиралась в потолок, не дойдя до ответа.
+    # Что system_instruction у Gemma работает — видно по боевому раннеру:
+    # LLM_requests.py:280 передаёт его тому же models/gemma-4-31b-it.
+    cfg = types.GenerateContentConfig(temperature=0.0, max_output_tokens=768,
+                                      system_instruction=PROMPT)
     out = []
     for n, row in enumerate(rows, 1):
-        # У Gemma на API нет system_instruction — кладём промпт в тело запроса.
-        payload = PROMPT + "\n\n" + user_text(row)
+        payload = user_text(row)
         raw, err, n429, t0 = None, None, 0, time.time()
         for attempt in range(4):
             try:
@@ -278,9 +287,13 @@ def main():
     ap.add_argument("--backend", choices=("local", "gemma"))
     ap.add_argument("--model", default=None)
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--prompt", default=PROMPT_FILE, help="файл промпта в experiments/")
+    ap.add_argument("--tag", default="", help="суффикс имени выдачи, чтобы не затирать")
     ap.add_argument("--score", action="store_true", help="только сравнить готовые выдачи")
     args = ap.parse_args()
 
+    global PROMPT
+    PROMPT = (HERE / args.prompt).read_text(encoding="utf-8")
     rows = json.loads(SAMPLE.read_text(encoding="utf-8"))
 
     if args.score:
@@ -297,7 +310,7 @@ def main():
         res = run_gemma(todo, model_id)
 
     tag = re.sub(r"[^a-z0-9]+", "_", model_id.lower()).strip("_")
-    out = HERE / f"cut_out_{args.backend}_{tag}.json"
+    out = HERE / f"cut_out_{args.backend}_{tag}{args.tag}.json"
     out.write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"\nсырьё: {out}")
     score(rows, res, f"{args.backend}: {model_id}")
