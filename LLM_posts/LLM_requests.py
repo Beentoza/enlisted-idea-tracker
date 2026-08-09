@@ -113,6 +113,7 @@ class BatchSummary(BaseModel):
     cells: list[Cell]
 
 load_dotenv()
+_LLM_PROXY = os.getenv("LLM_PROXY") or None
 client = genai.Client(api_key=os.getenv("GOOGLE_API_KEY"))
 SYSTEM_INSTRUCTION = (Path(__file__).resolve().parent / "prompt.txt").read_text(encoding="utf-8")
 
@@ -136,7 +137,11 @@ def _make_config(no_thinking: bool, timeout_ms: int | None = None) -> types.Gene
         response_mime_type="application/json", # making so model will answer in json format
         response_schema=BatchSummary, # making model to take OUR model of json will look
         thinking_config=types.ThinkingConfig(thinking_budget=0) if no_thinking else None,
-        http_options=types.HttpOptions(timeout=timeout_ms) if timeout_ms else None,
+        http_options=types.HttpOptions(
+            timeout=timeout_ms,
+            client_args={"proxy": _LLM_PROXY},
+            async_client_args={"proxy": _LLM_PROXY},
+        ),
     )
 
 
