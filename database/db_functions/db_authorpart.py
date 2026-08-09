@@ -190,7 +190,7 @@ def get_bugged_parts(session, timer):
     cutoff = datetime.now(timezone.utc) - timedelta(minutes=timer)
     rows = session.execute(
         select(AuthorPart.id)
-        .where(AuthorPart.status.is_(None),
+        .where(AuthorPart.status.is_not(True),
                AuthorPart.model.is_not(None),
                AuthorPart.created_at < cutoff)
         .order_by(AuthorPart.id)
