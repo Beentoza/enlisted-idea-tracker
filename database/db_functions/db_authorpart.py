@@ -54,12 +54,13 @@ def _cell_over_gemma(outer):
     )
 
 
-# Свободная часть: не застолблена, не переспрашивалась, не терминальна.
-# Тот же набор, что у db_authormonth, — только по колонкам author_part.
+# Свободная часть: не застолблена, не размечена и не исчерпала попытки.
+# status IS NOT TRUE, а не != True: NULL в сравнении дал бы NULL, и свежая
+# часть выпала бы из отбора.
 _FREE = (
     AuthorPart.model.is_(None),
-    AuthorPart.retries == 0,
-    AuthorPart.status.is_(None),
+    AuthorPart.status.is_not(True),
+    AuthorPart.retries < constants.MAX_PART_RETRIES,
 )
 
 _COLS = (
@@ -237,7 +238,8 @@ def part_failed_status(session, part_id):
     """Часть забракована. retries растёт — по нему её найдёт отдельный проход."""
     result = session.execute(
         update(AuthorPart)
-        .values(status=False, retries=AuthorPart.retries + 1)
+        .values(status=False, model=None, created_at=None,
+                retries=AuthorPart.retries + 1)
         .where(AuthorPart.id == part_id))
     return result.rowcount
 

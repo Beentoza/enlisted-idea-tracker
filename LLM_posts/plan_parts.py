@@ -51,16 +51,14 @@ import constants
 # критического пути, а замера потерь на нём нет (замерено W=300 и W=400).
 PART_SIZE = 300
 
-# Лимиты моделей — llm-requests/limits.md §5-6. Переехали в constants.py, когда
-# раннер начал держать по ним темп: одно значение на план и на бой, иначе оценка
-# срока и реальная пауза разъезжаются молча. Здесь только псевдонимы.
-RPD_FLASH = constants.RPD_FLASH        # суточный лимит flash-lite, критический путь
-TPM_GEMMA = constants.GEMMA_TPM_INPUT  # TPM Геммы; меряет ТОЛЬКО вход (limits.md §6)
+# TPM Геммы; меряет ТОЛЬКО вход (limits.md §6). Одно значение на план и на бой:
+# из него же считается cap в _tpm_reserve.
+TPM_GEMMA = constants.GEMMA_TPM_INPUT
 
 # Формула бюджета — дословно из recalc_author_month_tokens.sql (замер 07-23).
-#   char/3.267 — чистый текст, +10.46/пост — маркеры [post_id], +1624 — вес промпта
+#   char/3.267 — чистый текст, +10.46/пост — маркеры [post_id]
 #   28.6/пост  — выход; НЕ трогать вниз, замер только на мелочи занижает вдвое
-TOKENS_INPUT_SQL = "round(coalesce(sum(n_chars), 0) / 3.267 + 10.46 * count(*) + 1624)::int"
+TOKENS_INPUT_SQL = "round(coalesce(sum(n_chars), 0) / 3.267 + 10.46 * count(*))::int"
 TOKENS_OUTPUT_SQL = "round(28.6 * count(*) + 172)::int"
 
 # Полоса: что не влезает в бюджет Геммы — идёт flash-lite.
@@ -322,8 +320,7 @@ def report(conn, part_rel):
     if "flash" in bands:
         n = bands["flash"][1]
         req = -(-n // constants.GEMINI_CELLS_PER_REQUEST)
-        print(f"  flash-lite: {req} запросов при K={constants.GEMINI_CELLS_PER_REQUEST}, "
-              f"{req / RPD_FLASH:.2f} суток при RPD {RPD_FLASH}")
+        print(f"  flash-lite: {req} запросов при K={constants.GEMINI_CELLS_PER_REQUEST}")
     if "gemma" in bands:
         n, tin = bands["gemma"][1], bands["gemma"][3]
         req = -(-n // constants.GEMMA_CELLS_PER_REQUEST)

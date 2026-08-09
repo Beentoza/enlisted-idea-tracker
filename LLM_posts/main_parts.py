@@ -203,8 +203,6 @@ async def launch_gemini():
         if not posts:
             logger.warning("got cells, but didn't found posts")
             continue
-
-        started = time.monotonic()
         try:
             response = await asyncio.to_thread(request_llm, posts, GEMINI_MODEL)
         except SystemExit as e:
@@ -227,16 +225,9 @@ async def launch_gemini():
 
 
 
-# Минутная калитка Геммы переехала в LLM_requests: она обязана стоять вплотную
-# к отправке, а не к вызывающему. Здесь она видела только 460 отправок из 1 458
-# фактических — повторы крутятся внутри цикла compress и мимо этого файла не
-# проходят. Разбор замера — в комментарии над _tpm_reserve.
 
 
 async def launch_gemma(worker_no: int = 0):
-    # Номер воркера идёт в каждую строку лога. Без него четыре одинаковые полосы
-    # пишут вперемешку и по логу нельзя сказать, один запрос висит десять минут
-    # или четыре разных отвечают по две с половиной.
     tag = f"gemma#{worker_no}"
     logger.info(f"{tag} started work")
     while True:
@@ -251,13 +242,7 @@ async def launch_gemma(worker_no: int = 0):
         if not posts:
             logger.warning(f"{tag} got cells, but didn't found posts")
             continue
-
-        # Плановый вес запроса. Ждать место в минутном окне будет уже compress —
-        # столько раз, сколько раз реально уйдёт запрос, включая повторы.
-        # Считаем по cells, а не по posts: release_unsent мог что-то вернуть в
-        # пул, но лишний десяток токенов в оценке безопаснее недостачи, а после
-        # ответа окно всё равно поправится фактическим prompt_token_count.
-        sent = sum(p.tokens_input for p in cells)
+        sent = sum(p.tokens_input for p in cells) # count total tokens_input for 1 request
 
         try:
             response = await asyncio.to_thread(request_llm, posts, GEMMA_MODEL, sent)
@@ -277,13 +262,8 @@ async def launch_gemma(worker_no: int = 0):
         logger.info(f"{tag} posts ok={len(ok)} partial={len(partial)} bad={len(bad)}")
         await asyncio.to_thread(route_parts, ok, partial, bad)
 
-        # Паузы в конце итерации нет — темп держит калитка в LLM_requests,
-        # перед каждой отправкой. Держать его в обоих местах значило бы считать
-        # один и тот же бюджет дважды и тормозить полосу вдвое.
 
 
 
-
-
-if __name__ == "__main__":   # иначе любой импорт модуля запустил бы боевой прогон
+if __name__ == "__main__":
     asyncio.run(router())

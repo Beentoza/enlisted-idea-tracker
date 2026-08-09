@@ -16,7 +16,7 @@ import httpx
 import constants
 
 
-Tone = Literal[ # список тегов, которые ЛЛМ применяет к каждому посту
+Tone = Literal[ # one tag per post, model picks exactly one of these
     "neutral",
     "friendly",
     "deescalate",
@@ -35,375 +35,252 @@ FULL_ERRORS = {
     'req_per_day_project': 'GenerateRequestsPerDayPerProjectPerModel-FreeTier',
 }
 
-# Потолок на один HTTP-запрос, МИЛЛИСЕКУНДЫ (HttpOptions.timeout меряет в мс).
-# Без него google-genai ждёт буквально бесконечно: _api_client.py:845 —
-# `float('inf') if self._http_options.timeout is None`. Оборванный коннект тогда
-# держит застолблённую ячейку сколько угодно, и сметатель сирот отдаст её второму
-# процессу, пока первый ещё висит.
-# 15 минут: покрывают разгон Геммы (~13 мин на 16k токенов при 35 ток/с), для
-# flash-lite с запасом (9 000 токенов выхода при 486 ток/с — около 18 секунд).
-REQUEST_TIMEOUT_MS = 15 * 60 * 1000
-
-
+small_model = 'gemma'
+large_model = 'gemini'
 def request_timeout_ms(llm_model: str) -> int:
-    """Потолок на один запрос — ВРОЗЬ по моделям (решение фазы 4).
-
-    Общие 15 минут — это потолок «чтобы не висело вечно», а не рабочий срок.
-    Для flash-lite он в 7.5 раз больше её худшего честного ответа, то есть
-    оборванный коннект держит часть застолблённой лишние 13 минут впустую.
-
-        flash-lite  120 с   — 9 000 токенов выхода при 486 ток/с ≈ 18 с
-        Гемма       600 с   — ~35 ток/с, полная часть законно идёт минуты
-
-    Модуль-константа REQUEST_TIMEOUT_MS оставлена как есть: на ней стоит
-    клиент, которым работает main.py (эталон старого прохода). Новый раннер
-    передаёт таймаут запросом, через GenerateContentConfig.http_options.
-    """
-    if "gemma" in llm_model:
+    if small_model in llm_model:
         return constants.REQUEST_TIMEOUT_MS_GEMMA
     return constants.REQUEST_TIMEOUT_MS_FLASH
 
-# Код возврата процесса, когда исчерпана ДНЕВНАЯ квота модели.
-# 3 занят main_gemma (пул ячеек пуст), поэтому 4.
 RPD_EXHAUSTED = 4
 
-
-# --------------------------------------------------------------------------
-# КАЛИТКА ПО МИНУТНОМУ ЛИМИТУ ВХОДА (TPM)
-# --------------------------------------------------------------------------
-# Воркеров у Геммы несколько, а минутный лимит входа на всех ОДИН. Калитка
-# помнит, сколько токенов ушло за последнюю минуту, и пропускает запрос только
-# если он вместе с уже отправленным влезает в лимит. Не влезает — ждёт, пока
-# самая старая отправка выпадет из окна.
-#
-# СРЕДНИЙ ТЕМП НЕ РАВЕН ОКНУ, И ЭТО ЗАМЕРЕНО. Первая версия калитки разводила
-# запросы по интервалу, пропорциональному весу: после 9 778 токенов следующий
-# слот через 9778/12325*60 = 47.6 с. Среднее выходило ровно под лимит, а бой
-# показал 429 через полторы минуты после старта:
-#     13:54:32  9 778 токенов
-#     13:55:20  7 649 токенов   (48 с спустя — интервал выдержан)
-#     13:55:21  minute quota expired
-# В окне 13:54:32-13:55:32 набежало 17 427 при лимите 14 500. Гугл меряет сумму
-# за 60 секунд, а не среднюю скорость, и два соседних запроса законно попадают
-# в одно окно.
-#
-# ПОЧЕМУ КАЛИТКА ЖИВЁТ ЗДЕСЬ, А НЕ У ВЫЗЫВАЮЩЕГО. Вторая версия — уже с окном —
-# стояла в main_parts.launch_gemma, по одному проходу на итерацию цикла. Замер
-# по логу 03.08 за 17 часов:
-#     успешных ответов Геммы          577
-#     повторов внутри compress        881   (258 из них DEADLINE_EXCEEDED)
-#     итераций launch_gemma           460   <- столько отправок видела калитка
-#     раз калитка кого-то придержала    0
-#     429 «минутная квота»            396
-# Калитка считала 460 отправок = 4 500 токенов в минуту при пороге 12 325 и
-# честно не тормозила никого ни разу. Гугл при этом видел 577 + 881 = 1 458
-# отправок = 14 300 токенов в минуту при лимите 14 500 — то есть упор в потолок.
-# Расхождение ровно в повторах: они крутятся внутри цикла compress и мимо
-# вызывающего не проходят. Причём это самоподдерживается — 429 по минутной
-# квоте отправляет ТЕ ЖЕ токены заново и снова забивает окно; 34 части так
-# добрались до порога minute_429 и ушли в failed ни за что.
-#
-# Правило простое: калитка обязана стоять вплотную к отправке. Отсюда и поток
-# вместо корутины — compress зовут через asyncio.to_thread, и синхронизировать
-# потоки надо потоковым локом.
-#
-# Спать ПОД ЛОКОМ обязательно: пока один ждёт освобождения окна, никто другой
-# отправлять не должен — иначе он займёт то самое место, которого ждут.
 _tpm_lock = threading.Lock()
-_tpm_window: deque[list] = deque()      # [когда отправили, сколько токенов]
+_tpm_window: deque[list] = deque() # deque works faster than usual list for deleting first elements ([[X,Y], [Z,W] ....])
+# [Time when was created, tokens_count]
 
-# tokens_input ЗАНИЖЕН, и калитка обязана это учитывать — иначе она считает свой
-# лимит, а Гугл свой. Формула нарезки (char_sum/3.267 + 10.46*post_count + 1624)
-# мерялась 23.07, когда prompt.txt весил меньше. Замер по логу 02.08 на 195
-# парах flash: медиана факт/план 1.114, разброс 0.98-1.32; у Геммы медиана 1.143.
-# Берём 1.15 — по медиане с небольшим запасом. Оставлять это на PACE_MARGIN
-# нельзя: 0.85 * 1.15 = 0.98, то есть запаса не остаётся вовсе.
-# Поправка нужна только на ПЕРВУЮ отправку: как только пришёл usage, оценка в
-# окне заменяется фактическим prompt_token_count (_tpm_correct).
-TPM_UNDERCOUNT = 1.15
-
-# Реальный вес prompt.txt, замер 02.08. Нужен запасному счёту веса запроса,
-# когда вызывающий не передал tokens_input (main.py).
-PROMPT_TOKENS = 4_338
 
 
 def _tpm_reserve(sent: int) -> tuple[list, float]:
-    """Занять место в минутном окне под запрос весом sent токенов.
+    """Taking a place in minute window for request with weight of input_tokens"""
+    began = time.monotonic() # better that time.time for intervals
+    cap = constants.GEMMA_TPM_INPUT * constants.PACE_MARGIN # sometimes we has less input tokens then 16k, so we dividing it
+    sent = sent + constants.PROMPT_TOKENS # adding prompt tokens, so we know how many input tokens we sent
 
-    Возвращает (запись в окне, сколько прождали). Запись отдаётся наружу живой:
-    когда придёт usage, оценку в ней меняют на факт.
 
-    14 500 берётся из constants.GEMMA_TPM_INPUT и только оттуда: рядом ходит RPD
-    Геммы = 14 400, числа отличаются на сотню и означают разное.
-    """
-    began = time.monotonic()
-    cap = constants.GEMMA_TPM_INPUT * constants.PACE_MARGIN
-    sent = int(sent * TPM_UNDERCOUNT)
+    with _tpm_lock: # because we have few workers working simultaneously, there's a "lock" to prevent a few
+        # workers going inside at once, so they're going 1 by 1
 
-    with _tpm_lock:
         while True:
             now = time.monotonic()
             while _tpm_window and now - _tpm_window[0][0] >= 60:
                 _tpm_window.popleft()
 
-            used = sum(tok for _, tok in _tpm_window)
+            used = sum(tok for _, tok in _tpm_window) # getting tokens which was sent within 1 minute
 
-            # `not _tpm_window` — предохранитель от вечного ожидания: часть
-            # тяжелее самого лимита (замер 01.08: 180 частей полосы Геммы весят
-            # больше TPM целиком) не влезет в пустое окно никогда. Такую
-            # пропускаем одну и даём ей честно отбиться 429 — это работа
-            # отдельного прохода по проваленным, а не повод повесить полосу.
-            if used + sent <= cap or not _tpm_window:
+            if used + sent <= cap or not _tpm_window: # if new request is under limit, we're making him through
+                # empty window - part is heavier than cap itself, it will never fit,
+                # so we send it anyway and let it catch 429 on its own
                 entry = [now, sent]
                 _tpm_window.append(entry)
                 return entry, time.monotonic() - began
 
-            time.sleep(60 - (now - _tpm_window[0][0]))
+            time.sleep(60 - (now - _tpm_window[0][0])) # seconds before first list will be deleted
 
 
 def _tpm_correct(entry: list, actual: int) -> None:
-    """Заменить оценку веса в окне фактическим prompt_token_count.
-
-    Запись могла уже выпасть из окна — тогда правка просто ни на что не влияет.
-    Под локом, потому что рядом это же окно суммируют.
+    """
+    Function exist to change input tokens before and after request:
+    - doesn't work in real code, because gemma works too long (200 seconds approximately)
+    and 60 limit disappear faster
     """
     with _tpm_lock:
         entry[1] = actual
 
 
-# none <=> theme == 0 (правило в промпте; схемой не выразить)
+# none - theme.id =  0
 Fit = Literal["core", "related", "none"]
 
 
 class ThemeItem(BaseModel):
-    id: int                                # 1..N, локально для ячейки; 0 не бывает
-    # anchor ПЕРЕД name: имя строится из цитаты, а не наоборот. Замер A/B 01.08
-    # (experiments/themes_ab.py, 6 ячеек, обе модели): родовых имён 4 из 20
-    # против 0 из 22. У родового имени цитаты не существует — «японское
-    # вооружение в игре» никто не писал, а «перебалансировка винтовки тип хей»
-    # вычитывается из постов дословно.
-    anchor: str
-    name: str
+    id: int  # going from 1
+    anchor: str # a quote from message. With this parameter LLM|SLM making less mistakes
+    name: str # name of theme by AI
 
 
 class PostTone(BaseModel):
     post_id: int
     tone: Tone
-    theme: int                             # 0 = ни к одной теме ячейки
+    theme: int
     fit: Fit
 
 class Cell(BaseModel):
     cell_id: int
-    # порядок полей = порядок генерации: summary -> темы -> посты со ссылками на темы.
-    # Раньше темы шли первыми и выходили родовыми: на этом шаге модель ещё
-    # ничего конкретного не выложила, и дешёвый ответ — категория. Саммари при
-    # том же промпте всегда было конкретным, то есть специфика у модели есть,
-    # просто появлялась позже, чем нужна. Порядок здесь обязан совпадать с
-    # порядком в prompt.txt — иначе модель читает две противоречащие инструкции.
     summary: str
-    # нижней границы НЕТ: месяц из «+1» и «согласен» честно не имеет тем,
-    # а вынужденная тема — это выдуманная тема (ложная привязка)
     themes: list[ThemeItem] = Field(max_length=8)
     posts: list[PostTone]
 
 class BatchSummary(BaseModel):
-    cells: list[Cell]          # список ячеек из слоя 2
-
+    cells: list[Cell]
 
 load_dotenv()
-_LLM_PROXY = os.getenv("LLM_PROXY") or None
-_http_options = (
-    types.HttpOptions(
-        timeout=REQUEST_TIMEOUT_MS,
-        client_args={"proxy": _LLM_PROXY},
-        async_client_args={"proxy": _LLM_PROXY},
-    )
-) # нашли способ через mihomo, обновить
-
-client = genai.Client(api_key=os.getenv("GOOGLE_API_KEY"), http_options=_http_options)
-
-
-
-
-
-# промпт лежит рядом обычным текстом: правится без синтаксиса Python и без риска
-# сломать импорт, а diff в git читается как текст, а не как код
+client = genai.Client(api_key=os.getenv("GOOGLE_API_KEY"))
 SYSTEM_INSTRUCTION = (Path(__file__).resolve().parent / "prompt.txt").read_text(encoding="utf-8")
 
 
 def serialize(cells) -> str:
-    """cells -> текст запроса для модели.
-
-    На каждую ячейку — строка-маркер `===== CELL <cell_id> =====`, под ней
-    каждый пост своей строкой `[<post_id>] <text>`. Всё склеено через \\n.
-
-    ВАЖНО: маркер обязан байт-в-байт совпадать с тем, что описан в промпте, —
-    по нему модель находит границы ячеек.
-    """
+    """Making from json usual text, so it will be cheaper to AI to read"""
     lines = []
     for cell in cells:
         lines.append(f"===== CELL {cell['cell_id']} =====")
         for post in cell["posts"]:
-            # схлопываем переносы внутри поста: один пост = одна строка.
-            # `or ""` — страховка от NULL text_clean из БД.
             text = " ".join((post["text"] or "").split())
             lines.append(f"[{post['post_id']}] {text}")
     return "\n".join(lines)
 
 
-def compress(text: str, llm_model, timeout_ms: int | None = None,
-             tokens_input: int = 0) -> str|None:
-    """
-    Делаем запрос к LLM, получаем ответ
+def _make_config(no_thinking: bool, timeout_ms: int | None = None) -> types.GenerateContentConfig:
+    """Making config for AI - settings"""
+    return types.GenerateContentConfig(
+        system_instruction=SYSTEM_INSTRUCTION,
+        temperature=0,
+        response_mime_type="application/json", # making so model will answer in json format
+        response_schema=BatchSummary, # making model to take OUR model of json will look
+        thinking_config=types.ThinkingConfig(thinking_budget=0) if no_thinking else None,
+        http_options=types.HttpOptions(timeout=timeout_ms) if timeout_ms else None,
+    )
 
-    timeout_ms — потолок на ЭТОТ запрос. None = как было: таймаут берётся с
-    клиента (REQUEST_TIMEOUT_MS, 15 мин). Параметр добавлен ради раннера по
-    частям, которому нужны разные потолки для flash-lite и Геммы
-    (см. request_timeout_ms); main.py зовёт compress без него и работает
-    ровно как работал.
 
-    tokens_input — плановый вес запроса, для минутной калитки Геммы. 0 = не
-    сказали: тогда вес прикидываем по длине текста, чтобы калитка не считала
-    отправку бесплатной.
-    """
+def _pause_after_error(error, llm_model, minute_429: int) -> int | None:
+    """Identify error"""
+    if isinstance(error, httpx.HTTPError):
+        logger.warning(f"{llm_model} http error, waiting 20 sec {error}")
+        time.sleep(20)
+        logger.info(f"{llm_model} resume work")
+        return minute_429
+
+    if error.code in (500, 503, 504):
+        logger.warning(f"{llm_model} API error, waiting 20 sec {error}")
+        time.sleep(20)
+        logger.info(f"{llm_model} resume work")
+        return minute_429
+
+    if error.code != 429:
+        logger.exception(f"{llm_model} UNKOWN API error {error}")
+        raise error
+
+    quota_id = None
+    for d in error.details["error"]["details"]:
+        if d.get("@type", "").endswith("QuotaFailure"):
+            quota_id = d["violations"][0]["quotaId"]
+
+    # minute quote
+    if quota_id in TEMPORARY_ERRORS.values():
+        minute_429 += 1
+        if minute_429 >= 8: # should not be longer than cycle itself
+            logger.error(
+                f"{llm_model}: минутная квота отбила запрос {minute_429} раза "
+                f"подряд — он не влезает в TPM. Отдаю часть в failed.")
+            return None
+        logger.warning(f"{llm_model} minute quota expired, waiting 60 sec")
+        time.sleep(60)
+        logger.info(f"{llm_model} resume work")
+        return minute_429
+
+    # daily quote
+    if quota_id in FULL_ERRORS.values():
+        logger.warning(f"{llm_model} daily quota expired, exit code {RPD_EXHAUSTED}")
+        sys.exit(RPD_EXHAUSTED)
+
+    logger.exception(f"{llm_model} 429 error but quota_id not in anything {quota_id}")
+    raise error
+
+
+def compress_LLM(text: str, llm_model, timeout_ms: int | None = None) -> str|None:
     logger.info(f"Request to LLM from model {llm_model}")
 
     minute_429 = 0
-    # Калитка только у Геммы: её TPM (14 500) на порядок ниже, чем у flash-lite,
-    # а flash упирается не в минуту, а в сутки — её темп держит пауза в раннере.
-    paced = "gemma" in llm_model
-    if paced and tokens_input <= 0:
-        tokens_input = int(len(text) / 3.267) + PROMPT_TOKENS
+    config = _make_config(no_thinking=True, timeout_ms=timeout_ms)
 
-    for i in range(10):
-        config_kwargs = dict(
-            system_instruction=SYSTEM_INSTRUCTION,
-            temperature=0,
-            response_mime_type="application/json", # делаем так, чтобы модель отвечала в формате json
-            response_schema=BatchSummary, # заставляем модель иметь конкретную форму json
-        )
-        if timeout_ms is not None:
-            config_kwargs["http_options"] = types.HttpOptions(
-                timeout=timeout_ms,
-                client_args={"proxy": _LLM_PROXY},
-                async_client_args={"proxy": _LLM_PROXY},
-            )
-
-        # Gemma не поддерживает thinking_config
-        if "gemma" not in llm_model:
-            config_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
-        config = types.GenerateContentConfig(**config_kwargs)
-
-        # Ждём своё место в минутном окне и только потом отправляем. Это ВНУТРИ
-        # цикла намеренно: каждая попытка — отдельная отправка, и Гугл считает
-        # её вход заново. Повтор после 429 или после DEADLINE_EXCEEDED стоит
-        # ровно столько же токенов, сколько первая попытка.
-        slot = None
-        if paced:
-            slot, waited = _tpm_reserve(tokens_input)
-            if waited > 1:
-                logger.info(f"{llm_model} ждал минутного окна {waited:.0f} с, "
-                            f"попытка {i + 1}, вход ~{tokens_input} токенов")
-
+    for i in range(10): # 10 times making a request before turning off
         try:
-            if "gemma" in llm_model:
-                # Гемма медленная (~35 ток/с); не-стрим коннект висит без байтов
-                # минуты и его рвёт промежуточный узел
-                # Стрим гонит байты непрерывно, обрывов нет
-                parts, usage, finish = [], None, None
+            response = client.models.generate_content(
+                model=llm_model,
+                contents=text,
+                config=config,
+            )
+            resp_text = response.text
+            usage = response.usage_metadata
 
-                for ch in client.models.generate_content_stream(model=llm_model, contents=text, config=config):
-                    if ch.text:
-                        parts.append(ch.text)
-                    if ch.usage_metadata:
-                        usage = ch.usage_metadata
-                    if ch.candidates and ch.candidates[0].finish_reason:
-                        finish = ch.candidates[0].finish_reason
-                resp_text = "".join(parts)
+            if not response.candidates:
+                reason = getattr(response.prompt_feedback, "block_reason", None)
+                logger.error(f"{llm_model} content denied ({reason})")
+                return ""
+            finish = response.candidates[0].finish_reason
 
-                # Факт вместо оценки: теперь окно считает по тем же числам, что
-                # и Гугл. Оценка нужна была только чтобы занять место до ответа.
-                if slot is not None and usage is not None:
-                    _tpm_correct(slot, usage.prompt_token_count)
-            else:
-
-
-                response = client.models.generate_content(
-                    model=llm_model,
-                    contents=text,
-                    config=config,
-                )
-                resp_text = response.text
-                usage = response.usage_metadata
-                if not response.candidates:
-                    reason = getattr(response.prompt_feedback, "block_reason", None)
-                    logger.error(f"{llm_model} content denied ({reason})")
-                    return ""
-                    # иногда ЛЛМ может забраковать оценивать то, что ей дали
-                    # и выдает такой ответ, который будет постоянным для данной ячейки
-                    return None
-                finish = response.candidates[0].finish_reason
-
-        except httpx.HTTPError as error:
-            logger.warning(f"{llm_model} http error, waiting 20 sec {error}")
-            time.sleep(20)
-            logger.info(f"{llm_model} resume work")
+        except (httpx.HTTPError, errors.APIError) as error:
+            minute_429 = _pause_after_error(error, llm_model, minute_429)
+            if minute_429 is None:
+                return ""
             continue
-
-        except errors.APIError as error:
-            if 500 == error.code or 503 == error.code or 504 == error.code:
-                logger.warning(f"{llm_model} API error, waiting 20 sec {error}")
-                time.sleep(20)
-                logger.info(f"{llm_model} resume work")
-                continue
-
-
-            # если произошла проблема с квотой
-            if error.code == 429:
-                quota_id = None
-                for d in error.details["error"]["details"]:
-                    if d.get("@type", "").endswith("QuotaFailure"):
-                        quota_id = d["violations"][0]["quotaId"]
-                # если вышли за минутные лимиты
-                if quota_id in TEMPORARY_ERRORS.values():
-                    # больше 3 раз - закрываем замер без ничего
-                    minute_429 += 1
-                    if minute_429 >= 8: # should not be longer than cycle itself
-                        logger.error(
-                            f"{llm_model}: минутная квота отбила запрос {minute_429} раза "
-                            f"подряд — он не влезает в TPM. Отдаю часть в failed.")
-                        return ""
-                    logger.warning(f"{llm_model} minute quota expired, waiting 60 sec")
-                    time.sleep(60)
-                    logger.info(f"{llm_model} resume work")
-                    continue
-                if quota_id in FULL_ERRORS.values():
-                    logger.warning(f"{llm_model} daily quota expired, exit code {RPD_EXHAUSTED}")
-                    sys.exit(RPD_EXHAUSTED)
-
-                else:
-                    logger.exception(f"{llm_model} 429 error but quota_id not in anything {quota_id}")
-                    raise
-
-            else:
-                logger.exception(f"{llm_model} UNKOWN API error {error}")
-                raise
 
         except Exception as error:
             logger.exception(f"{llm_model} UNKOWN error {error}")
             raise
 
-        # успешно завершилось
         if finish == types.FinishReason.STOP:
             logger.info(f"[USAGE] {llm_model} in={usage.prompt_token_count} out={usage.candidates_token_count} total={usage.total_token_count}")
             return resp_text
 
-        # если ничего не дала - значит произошла одна из ошибок модели. гугл постоянно их обновляет, легче ловить так
-
-
+        # if didn't gather the error, then just sending "", it will make cell as "bad"
         logger.error(f"3 Model {llm_model} error {finish}, {usage}")
         return ""
     raise RuntimeError(f"{llm_model} attempts to contact with AI are unsuccessful")
+
+
+def compress_SLM(text: str, llm_model, timeout_ms: int | None = None,
+                 tokens_input: int = 0) -> str|None:
+    logger.info(f"Request to LLM from model {llm_model}")
+
+    if tokens_input <= 0:
+        raise ValueError(f"{llm_model}: need tokens_input, got {tokens_input}")
+
+    minute_429 = 0
+    config = _make_config(no_thinking=False, timeout_ms=timeout_ms)
+
+    for i in range(10): # 10 times making a request before turning off
+        slot, waited = _tpm_reserve(tokens_input)
+        # slot, waited do not functional in this code, but they were designed for _tpm_correct function
+        if waited > 1:
+            logger.info(f"{llm_model} waited for minute window {waited:.0f} c, "
+                        f"attempt {i + 1}, input tokens ~{tokens_input}")
+
+        try:
+            chunks, usage, finish = [], None, None
+
+            for ch in client.models.generate_content_stream(model=llm_model, contents=text, config=config):
+                if ch.text:
+                    chunks.append(ch.text)
+                if ch.usage_metadata:
+                    usage = ch.usage_metadata
+                if ch.candidates and ch.candidates[0].finish_reason:
+                    finish = ch.candidates[0].finish_reason
+            resp_text = "".join(chunks)
+
+        except (httpx.HTTPError, errors.APIError) as error:
+            minute_429 = _pause_after_error(error, llm_model, minute_429)
+            if minute_429 is None:
+                return ""
+            continue
+
+        except Exception as error:
+            logger.exception(f"{llm_model} UNKOWN error {error}")
+            raise
+
+        if finish == types.FinishReason.STOP:
+            logger.info(f"[USAGE] {llm_model} in={usage.prompt_token_count} out={usage.candidates_token_count} total={usage.total_token_count}")
+            return resp_text
+
+        # if didn't gather the error, then just sending "", it will make cell as "bad"
+        logger.error(f"3 Model {llm_model} error {finish}, {usage}")
+        return ""
+    raise RuntimeError(f"{llm_model} attempts to contact with AI are unsuccessful")
+
+
+def compress(text: str, llm_model, timeout_ms: int | None = None,
+             tokens_input: int = 0) -> str|None:
+    if small_model in llm_model:
+        return compress_SLM(text, llm_model, timeout_ms, tokens_input)
+    return compress_LLM(text, llm_model, timeout_ms)
 
 
 
@@ -417,22 +294,22 @@ def _check_cells(cells):
         ids = {t["id"] for t in (cell.get("themes") or []) if isinstance(t, dict) and "id" in t}
         for post in cell.get("posts") or []:
             try:
-                theme = int(post.get("theme") or 0) # если тема пришла не числом (без ИД)_
+                theme = int(post.get("theme") or 0) # if there's theme without id
             except (TypeError, ValueError):
                 theme = 0
-            if theme not in ids: # не может найти тему просто - 0
+            if theme not in ids: # if didn't find theme with such id = making theme 0
                 theme = 0
             fit = post.get("fit")
             if theme == 0:
                 fit = "none"
-            elif fit not in ("core", "related"): # если у поста стоит привязанность к теме, но при этом фит = none, то ставим related
+            elif fit not in ("core", "related"):
                 fit = "related"
             post["theme"], post["fit"] = theme, fit
     return cells
 
 
 def format_answer(response):
-    """Переводим ответ в корректный JSON, а не просто как текст"""
+    """Transforming answer into JSON"""
 
     try:
         parsed = json.loads(response)
@@ -443,24 +320,21 @@ def format_answer(response):
     return _check_cells(parsed["cells"])
 
 def partition_cells(cells, parsed):
-    """Разбирает ответ модели по ячейкам: какие вернулись целыми, какие — в добор.
-
-    cells - было отправлено LLM: [{'cell_id': int, 'posts': [{'post_id', 'text'}]}]
-    parsed — отдала LLM (из format_answer):
+    """Decides, which cells are ok, bad, partial
+    cells - was sent to AI: [{'cell_id': int, 'posts': [{'post_id', 'text'}]}]
+    parsed — got from AI:
              [{'cell_id': int, 'themes': [{'id','name'}], 'summary',
                'posts': [{'post_id', 'tone', 'theme', 'fit'}]}]
 
-    Возвращает (ok, bad, partial):
-      ok  — различие ячейкой отправленной и вернувшейся меньше
-            constants.LOST_POSTS_PERCENT, пропавшие посты мы выкидываем из ячейки.
-      bad — если ячейка не вернулась.
-      partial - сама ячейка -, но теги постов закидываем в БД anyway
+    Returns (ok, bad, partial):
+      ok  — AI lost less than constants.LOST_POSTS_PERCENT posts in total
+      bad — when cell wasn't returned
+      partial - AI lost more than constants.LOST_POSTS_PERCENT posts in total
     """
     by_id = {}
     dupes = []
     for pc in parsed:
         cid = pc.get("cell_id")
-        # если модель вернула один cell_id дважды — оставляем первый
         if cid in by_id:
             dupes.append(cid)
             continue
@@ -477,22 +351,22 @@ def partition_cells(cells, parsed):
                        f"взят первый ответ на каждый")
 
     ok, bad, partial = [], [], []
-    for cell in cells: # проходим по каждой ячейке
+    for cell in cells:
         sent_ids = {p["post_id"] for p in cell["posts"]}
 
         got = by_id.get(cell["cell_id"])
         if got is None:
-            bad.append(cell)                       # ячейка не вернулась вообще
+            bad.append(cell)   # AI didn't return this cell
             continue
 
         got_posts = got.get("posts", [])
         got_ids = {p["post_id"] for p in got_posts}
 
         if got_ids == sent_ids and len(got_posts) == len(sent_ids):
-            ok.append(got)                         # пришла целой — принимаем ответную
+            ok.append(got)
         else:
 
-            got_valid_ids = sent_ids & got_ids # берем только те посты, которые есть в обоих списках (пришедшем и отдавшем)
+            got_valid_ids = sent_ids & got_ids # taking only posts, which exist only in 2 lists
             forgotten = sent_ids - got_valid_ids
             percents = len(forgotten)/ len(sent_ids) * 100
 
@@ -505,16 +379,14 @@ def partition_cells(cells, parsed):
                     seen.add(pid)
                     valid_posts.append(p)
 
-            # Порог из constants, а не числом в коде: добор уменьшенным окном
-            # иначе померил бы другой порог, и связать расхождение с этой строкой
-            # было бы нечем. Значение не меняется — 6 (_run_2026-07-31.md §3.6).
+
             if percents >= constants.LOST_POSTS_PERCENT:
                 logger.warning(f"Got {percents} lose "
                                f"(порог {constants.LOST_POSTS_PERCENT}%)")
                 got["posts"] = valid_posts
                 partial.append(got)
 
-            else: # меньше 6% берем только валидные посты
+            else: # if less than constants.LOST_POSTS_PERCENT taking only tones for posts, but cell marking as failed
 
                 got["posts"] = valid_posts
                 ok.append(got)

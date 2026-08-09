@@ -102,7 +102,7 @@ def load_parts(part_ids):
                 SELECT ap.id, ap.post_count, ap.tokens_input, am.author_id, am.year_month,
                        EXISTS (SELECT 1 FROM author_part s
                                WHERE s.author_month_id = ap.author_month_id
-                                 AND (s.tokens_output > 6000 OR s.tokens_input > 13000)) AS flash
+                                 AND (s.tokens_output > 6000 OR s.tokens_input > 11376)) AS flash
                 FROM author_part ap JOIN author_month am ON am.id = ap.author_month_id
                 WHERE ap.id = :i"""), {"i": pid}).one()
             posts = uow.session.execute(text("""

@@ -354,6 +354,10 @@ def main():
     ap.add_argument("--prompt", default=PROMPT_FILE, help="файл промпта в experiments/")
     ap.add_argument("--tag", default="", help="суффикс имени выдачи, чтобы не затирать")
     ap.add_argument("--score", action="store_true", help="только сравнить готовые выдачи")
+    # Итерация промпта идёт по горстке трудных тем, а не по всей сотне: полный
+    # прогон стоит 20 минут и упирается в 429, а проверять надо ровно то, что
+    # сломалось. Список — architect_probe/cut_hard_cases.tsv.
+    ap.add_argument("--ids", default="", help="только эти topic_id: 1,2,3 или путь к tsv")
     args = ap.parse_args()
 
     global PROMPT
@@ -365,7 +369,18 @@ def main():
             score(rows, json.loads(f.read_text(encoding="utf-8")), f.stem)
         return
 
-    todo = rows[:args.limit] if args.limit else rows
+    if args.ids:
+        if os.path.exists(args.ids):
+            want = {int(ln.split("\t")[0]) for ln in open(args.ids, encoding="utf-8")
+                    if ln.strip() and not ln.startswith("#")}
+        else:
+            want = {int(x) for x in args.ids.replace(" ", "").split(",") if x}
+        todo = [r for r in rows if r["topic_id"] in want]
+        missing = want - {r["topic_id"] for r in todo}
+        if missing:
+            print(f"нет в выборке: {sorted(missing)}", flush=True)
+    else:
+        todo = rows[:args.limit] if args.limit else rows
     if args.backend == "local":
         model_id = args.model or "unsloth/Qwen3-4B-Instruct-2507-bnb-4bit"
         res = run_local(todo, model_id)

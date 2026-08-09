@@ -19,7 +19,7 @@ from sqlalchemy import text
 
 from database.factory import engine
 import constants
-from LLM_posts.plan_parts import build_plan, SQL_PREVIEW_PART, RPD_FLASH, BAND_FLASH
+from LLM_posts.plan_parts import build_plan, SQL_PREVIEW_PART, BAND_FLASH
 
 # Полоса ПО ЯЧЕЙКЕ: хоть одна часть не влезла в Гемму — вся ячейка на flash-lite.
 # Оконный bool_or, а не GROUP BY: полоса нужна на каждой строке-части.
@@ -71,7 +71,7 @@ def main():
                     GROUP BY 1 HAVING count(DISTINCT {col}) > 1) q""")).scalar()
             req = -(-f_n // constants.GEMINI_CELLS_PER_REQUEST)
             print(f"{label:<22} {f_n:>13} {g_n:>13} "
-                  f"{req / RPD_FLASH:>10.2f}с {mixed:>12}")
+                  f"{req / 500:>10.2f}с {mixed:>12}")
 
         # Что именно вариант 3 переносит на flash-lite: части, которые сами по
         # себе в Гемму влезали, но их ячейка — нет.

@@ -88,7 +88,7 @@ def get_small_for_gemma(session):
     AuthorMonth.model.is_(None),
     AuthorMonth.retries == 0,
     AuthorMonth.status.is_(None),
-    AuthorMonth.tokens_input < 13000)
+    AuthorMonth.tokens_input < 11376)
     .limit(1)
     .with_for_update(skip_locked=True))
     result = session.execute(stmt)
