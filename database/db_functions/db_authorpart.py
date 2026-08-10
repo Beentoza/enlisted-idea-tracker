@@ -38,7 +38,7 @@ from helpers.logger import internal_logger as logger
 # предикаты
 # --------------------------------------------------------------------------
 
-def _cell_over_gemma(outer):
+def _cell_over_slm(outer):
     """EXISTS-предикат «в ячейке этой части есть часть, не влезающая в Гемму».
 
     outer — алиас author_part, для которого считаем полосу. Коррелированный
@@ -48,8 +48,8 @@ def _cell_over_gemma(outer):
     return exists(
         select(1).select_from(sibling).where(and_(
             sibling.c.author_month_id == outer.author_month_id,
-            (sibling.c.tokens_output > constants.GEMMA_TOKENS_OUTPUT)
-            | (sibling.c.tokens_input > constants.GEMMA_TOKENS_INPUT),
+            (sibling.c.tokens_output > constants.SLM_TOKENS_OUTPUT)
+            | (sibling.c.tokens_input > constants.SLM_TOKENS_INPUT),
         ))
     )
 
@@ -87,15 +87,15 @@ def get_initial_giant_part(session):
     logger.debug("Called function")
     stmt = (select(*_COLS)
             .where(*_FREE,
-                   AuthorPart.tokens_input < constants.GEMINI_TOKENS_INPUT,
-                   AuthorPart.tokens_output < constants.GEMINI_TOKENS_OUTPUT)
+                   AuthorPart.tokens_input < constants.LLM_TOKENS_INPUT,
+                   AuthorPart.tokens_output < constants.LLM_TOKENS_OUTPUT)
             .order_by(AuthorPart.tokens_input.desc())
             .limit(1)
             .with_for_update(skip_locked=True))
     return session.execute(stmt).first()
 
 
-def get_small_for_gemini_part(session):
+def get_small_for_llm_part(session):
     """Сид flash-lite без ограничения сверху — забирает всё, что осталось.
 
     Нужна как хвост прохода: после того как Гемма разобрала свою полосу,
@@ -110,7 +110,7 @@ def get_small_for_gemini_part(session):
     return session.execute(stmt).first()
 
 
-def get_small_for_gemma_part(session):
+def get_small_for_slm_part(session):
     """Сид полосы Геммы: самая лёгкая свободная часть, ЧЬЯ ЯЧЕЙКА ЦЕЛИКОМ влезает.
 
     Предикат по ячейке (вариант 3) — см. докстринг модуля. Проверка бюджета
@@ -119,17 +119,17 @@ def get_small_for_gemma_part(session):
     """
     logger.debug("Called function")
     stmt = (select(*_COLS)
-            .where(*_FREE, ~_cell_over_gemma(AuthorPart))
+            .where(*_FREE, ~_cell_over_slm(AuthorPart))
             .order_by(AuthorPart.tokens_input.asc())
             .limit(1)
             .with_for_update(skip_locked=True))
     return session.execute(stmt).first()
 
 
-def get_remains_part_for_gemini(session, tokens_input, tokens_output):
+def get_remains_part_for_llm(session, tokens_input, tokens_output):
     """Добор в тот же запрос: часть, влезающая в ОСТАТОК бюджета.
 
-    Зовётся только пока набрано меньше GEMINI_CELLS_PER_REQUEST частей.
+    Зовётся только пока набрано меньше LLM_CELLS_PER_REQUEST частей.
     При K=1 не зовётся ни разу.
     """
     logger.debug("Called function")
@@ -143,7 +143,7 @@ def get_remains_part_for_gemini(session, tokens_input, tokens_output):
     return session.execute(stmt).first()
 
 
-def get_remains_part_for_gemma(session, tokens_input, tokens_output):
+def get_remains_part_for_slm(session, tokens_input, tokens_output):
     """Добор для Геммы. Полоса по ячейке держится и здесь.
 
     Без этого условия добор затащил бы в запрос Геммы часть из ячейки,
@@ -153,7 +153,7 @@ def get_remains_part_for_gemma(session, tokens_input, tokens_output):
     logger.debug("Called function")
     stmt = (select(*_COLS)
             .where(*_FREE,
-                   ~_cell_over_gemma(AuthorPart),
+                   ~_cell_over_slm(AuthorPart),
                    AuthorPart.tokens_input <= tokens_input,
                    AuthorPart.tokens_output <= tokens_output)
             .order_by((AuthorPart.tokens_input / AuthorPart.tokens_output).asc())

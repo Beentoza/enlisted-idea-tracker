@@ -90,28 +90,3 @@ class Topic(Base):
         nullable=True,
     )
     pinned_at = Column(DateTime(timezone=True), nullable=True)  # data['pinned_at]; NULL = не пинилась
-
-    # --- нарезка на предложения (шаг 6 «архитектора») -----------------------
-    # Состояние запроса к модели, у которого единица работы — ТЕМА, а результат
-    # лежит в suggestions. Здесь, а не в suggestions, потому что у провалившейся
-    # темы идей нет вовсе, и записать её состояние было бы некуда; заодно это
-    # единственный способ отличить «разобрана, просьб не нашлось» (cut_status
-    # True, строк ноль) от «ещё не бралась».
-    #
-    # Отдельного значения in_progress НЕТ и не нужно: три состояния собираются
-    # из пары колонок, как у author_part —
-    #   свободна  cut_model IS NULL AND cut_status IS NULL AND cut_retries = 0
-    #   в работе  cut_model IS NOT NULL AND cut_status IS NULL
-    #   закрыта   cut_status IS NOT NULL
-    # плюс cut_started_at даёт сметателю четвёртое: «в работе дольше таймаута».
-    # Статус-строкой этого не выразить — она не отличает живой запрос от
-    # процесса, который умер посреди него.
-    #
-    # Перекраул темы эти колонки НЕ трогает: db_topic.add_topic перечисляет поля
-    # явно, и cut_* нет ни в values, ни в set_ ON CONFLICT.
-    cut_model = Column(Text, nullable=True)                        # он же признак застолбления
-    cut_started_at = Column(DateTime(timezone=True), nullable=True)  # когда ушла в модель; created_at занят
-    cut_status = Column(Boolean, nullable=True)
-    # NOT NULL DEFAULT 0: отбор идёт предикатом cut_retries = 0, NULL молча
-    # выкинул бы тему из отбора.
-    cut_retries = Column(SmallInteger, nullable=False, server_default=text("0"))

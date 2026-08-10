@@ -8,6 +8,7 @@ from database.models.AuthorMonth import AuthorMonth
 from database.models.AuthorPart import AuthorPart
 from database.models.ThemeSource import ThemeSource
 from database.models.Suggestions import Suggestion
+from database.models.CutTopics import CutTopic
 
 __all__ = ["Topic", "Post", "User", "PostHostility", "AuthorMonth", "PostTag",
-           "AuthorPart", "ThemeSource", "Suggestion"]
+           "AuthorPart", "ThemeSource", "Suggestion", "CutTopic"]

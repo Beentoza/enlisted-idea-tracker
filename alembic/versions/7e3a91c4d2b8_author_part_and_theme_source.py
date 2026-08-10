@@ -6,7 +6,7 @@
 
 Данные ревизия НЕ трогает: author_part и theme_source создаются пустыми,
 post_tag.part_id добавляется как NULL у всех 818 306 строк. Заполняет их
-одноразовый планировщик LLM_posts/plan_parts.py.
+одноразовый планировщик annotation/pre_run.py.
 
 Revision ID: 7e3a91c4d2b8
 Revises: cf2d07c40187

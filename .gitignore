@@ -5,31 +5,8 @@ venv
 __pycache__/
 *.pyc
 combined.log
-# В experiments лежит 11 МБ артефактов прогонов (tsv/json/логи) — они не нужны в
-# репозитории. Но сами стенды и фикстуры нужны: тесты гоняются на VPS, куда код
-# попадает только через git.
 experiments/*
 !experiments/*.py
-!experiments/goldset_manual.tsv
-!experiments/goldset_cells.json
-!experiments/cell_658_2024_02.json
-!experiments/goldset_памятка.txt
-# стенд нарезки (шаг 6): выборка везёт тела тем с собой, на VPS posts пустые
-!experiments/cut_sample_100.json
-!experiments/cut_prompt.txt
-!experiments/cut_prompt_v3.txt
-!experiments/cut_prompt_v4.txt
-# Стенды ветки Архитектора. Код там нужен, но рядом лежат артефакты прогонов:
-# full_map.tsv на 38 МБ, patch_corpus.json на 2.5 МБ. Один `git add .` — и они
-# навсегда в истории. Поэтому папка игнорируется целиком, скрипты добавляются
-# поимённо через `git add -f`.
 architect_probe/
-LLM_posts/_archive
-# логи локальных/серверных прогонов
 runs/
-
-# базовый снимок author_month перед прогоном по частям (_prep_run.py, шаг A4).
-# Датированный CSV на 8 622 строки: артефакт конкретного прогона, не код. Нужен
-# только чтобы после прогона доказать, что раннер по частям не тронул ни одной
-# строки author_month, — и сверяется по md5, который скрипт печатает в лог.
 _baseline_author_month_*.csv

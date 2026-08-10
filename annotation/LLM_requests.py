@@ -35,12 +35,10 @@ FULL_ERRORS = {
     'req_per_day_project': 'GenerateRequestsPerDayPerProjectPerModel-FreeTier',
 }
 
-small_model = 'gemma'
-large_model = 'gemini'
 def request_timeout_ms(llm_model: str) -> int:
-    if small_model in llm_model:
-        return constants.REQUEST_TIMEOUT_MS_GEMMA
-    return constants.REQUEST_TIMEOUT_MS_FLASH
+    if llm_model == constants.SLM_MODEL:
+        return constants.REQUEST_TIMEOUT_MS_SLM
+    return constants.REQUEST_TIMEOUT_MS_LLM
 
 RPD_EXHAUSTED = 4
 
@@ -53,7 +51,7 @@ _tpm_window: deque[list] = deque() # deque works faster than usual list for dele
 def _tpm_reserve(sent: int) -> tuple[list, float]:
     """Taking a place in minute window for request with weight of input_tokens"""
     began = time.monotonic() # better that time.time for intervals
-    cap = constants.GEMMA_TPM_INPUT * constants.PACE_MARGIN # sometimes we has less input tokens then 16k, so we dividing it
+    cap = constants.SLM_TPM_INPUT * constants.PACE_MARGIN # sometimes we has less input tokens then 16k, so we dividing it
     sent = sent + constants.PROMPT_TOKENS # adding prompt tokens, so we know how many input tokens we sent
 
 
@@ -80,7 +78,7 @@ def _tpm_reserve(sent: int) -> tuple[list, float]:
 def _tpm_correct(entry: list, actual: int) -> None:
     """
     Function exist to change input tokens before and after request:
-    - doesn't work in real code, because gemma works too long (200 seconds approximately)
+    - doesn't work in real code, because SLM works too long (200 seconds approximately)
     and 60 limit disappear faster
     """
     with _tpm_lock:
@@ -174,8 +172,8 @@ def _pause_after_error(error, llm_model, minute_429: int) -> int | None:
         minute_429 += 1
         if minute_429 >= 8: # should not be longer than cycle itself
             logger.error(
-                f"{llm_model}: минутная квота отбила запрос {minute_429} раза "
-                f"подряд — он не влезает в TPM. Отдаю часть в failed.")
+                f"{llm_model}: minute quota rejected the request {minute_429} times "
+                f"in a row, it doesn't fit into TPM. Marking the part as failed.")
             return None
         logger.warning(f"{llm_model} minute quota expired, waiting 60 sec")
         time.sleep(60)
@@ -284,7 +282,7 @@ def compress_SLM(text: str, llm_model, timeout_ms: int | None = None,
 
 def compress(text: str, llm_model, timeout_ms: int | None = None,
              tokens_input: int = 0) -> str|None:
-    if small_model in llm_model:
+    if llm_model == constants.SLM_MODEL:
         return compress_SLM(text, llm_model, timeout_ms, tokens_input)
     return compress_LLM(text, llm_model, timeout_ms)
 
@@ -320,9 +318,9 @@ def format_answer(response):
     try:
         parsed = json.loads(response)
     except json.JSONDecodeError:
-        return None  # validate увидит None и забракует ячейку
+        return None
     if not isinstance(parsed, dict) or "cells" not in parsed:
-        return None  # ответ без cells: тот же случай, что битый JSON
+        return None
     return _check_cells(parsed["cells"])
 
 def partition_cells(cells, parsed):
@@ -349,12 +347,12 @@ def partition_cells(cells, parsed):
     sent_cell_ids = {c["cell_id"] for c in cells}
     foreign = set(by_id) - sent_cell_ids
     if foreign:
-        logger.warning(f"LLM вернула {len(foreign)} чужих cell_id, не отправлявшихся "
-                       f"в этом запросе: {sorted(foreign)} (отправлено "
+        logger.warning(f"LLM returned {len(foreign)} foreign cell_id not sent "
+                       f"in this request: {sorted(foreign)} (sent "
                        f"{sorted(sent_cell_ids)})")
     if dupes:
-        logger.warning(f"LLM вернула повторные cell_id {sorted(set(dupes))}, "
-                       f"взят первый ответ на каждый")
+        logger.warning(f"LLM returned duplicate cell_id {sorted(set(dupes))}, "
+                       f"keeping the first answer for each")
 
     ok, bad, partial = [], [], []
     for cell in cells:
@@ -388,7 +386,7 @@ def partition_cells(cells, parsed):
 
             if percents >= constants.LOST_POSTS_PERCENT:
                 logger.warning(f"Got {percents} lose "
-                               f"(порог {constants.LOST_POSTS_PERCENT}%)")
+                               f"(threshold {constants.LOST_POSTS_PERCENT}%)")
                 got["posts"] = valid_posts
                 partial.append(got)
 

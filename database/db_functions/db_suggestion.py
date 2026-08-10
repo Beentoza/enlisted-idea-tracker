@@ -1,21 +1,26 @@
 """Слой БД для нарезки тем на предложения (шаг 6 «архитектора»).
 
 ЕДИНИЦА РАБОТЫ — ТЕМА, ЕДИНИЦА ХРАНЕНИЯ — ИДЕЯ
-    Один запрос к модели = одна тема = от нуля до N строк suggestions. Поэтому
-    состояние запроса живёт на теме (topics.cut_*), а не в suggestions: у
-    провалившейся темы идей нет, записать её провал в таблицу идей некуда.
+    Одна тема = один запрос к модели = от нуля до N строк suggestions. Поэтому
+    состояние запроса живёт в cut_topics, а не в suggestions: у провалившейся
+    темы идей нет, записать её провал в таблицу идей некуда.
 
 ГРАНИЦА ВЛАДЕНИЯ
-    Этот модуль — единственный, кто пишет topics.cut_* и suggestions. Остальные
-    колонки topics принадлежат краулу (db_topic.add_topic), и ни одна функция
-    отсюда их не трогает.
+    Этот модуль — единственный, кто пишет cut_topics и suggestions. Колонки
+    самой темы принадлежат краулу (db_topic.add_topic), и ни одна функция
+    отсюда к topics не прикасается вовсе.
+
+ПОЧЕМУ СЕЛЕКТОР НЕ ФИЛЬТРУЕТ ПО КАТЕГОРИИ
+    Строка cut_topics заводится только для тем constants.SUG_CATS, поэтому сам
+    факт наличия строки уже и есть «эту тему надо резать». JOIN с topics ради
+    category_id был бы вторым местом, где живёт то же правило.
 
 ЗАСТОЛБЛЕНИЕ
     От двух раннеров на одной теме спасает не значение статуса, а захват:
-    with_for_update(skip_locked=True) на отборе + UPDATE cut_model в той же
-    транзакции (см. get_topic_for_cut). Второй процесс заблокированную строку
-    пропустит, а когда лок снимется — у неё уже cut_model IS NOT NULL, и в
-    отбор она не попадёт. Отдельного значения in_progress для этого не нужно.
+    with_for_update(skip_locked=True) на отборе + UPDATE model в той же
+    транзакции (getter + update_topic внутри одной UnitOfWork). Второй процесс
+    заблокированную строку пропустит, а когда лок снимется — у неё уже
+    model IS NOT NULL, и в отбор она не попадёт.
 
 КОММИТ — ЗА UnitOfWork
     Функции делают только execute (контракт database/uow.py:3). Захват и запись
@@ -27,79 +32,117 @@ from datetime import datetime, timezone, timedelta
 from sqlalchemy import select, update, delete
 
 import constants
-from database.models.Topics import Topic
+from database.models.CutTopics import CutTopic
 from database.models.Suggestions import Suggestion
 from helpers.logger import internal_logger as logger
 
 
-# Свободная тема: не застолблена, не переспрашивалась, не терминальна.
-# Тот же набор, что _FREE у db_authorpart, — только по колонкам cut_*.
+# Свободная тема: не застолблена, не разобрана и не исчерпала попытки.
+# status IS NOT TRUE, а не != True: NULL в сравнении дал бы NULL, и свежая
+# тема выпала бы из отбора. Тот же набор, что _FREE у db_authorpart.
 _FREE = (
-    Topic.cut_model.is_(None),
-    Topic.cut_status.is_(None),
-    Topic.cut_retries == 0,
+    CutTopic.model.is_(None),
+    CutTopic.status.is_not(True),
+    CutTopic.retries < constants.MAX_CUT_RETRIES,
+)
+
+_COLS = (
+    CutTopic.topic_id,
+    CutTopic.tokens_input,
+    CutTopic.tokens_output,
 )
 
 
 # --------------------------------------------------------------------------
-# GETTER — отбор и застолбление
+# GETTERS — отбор и застолбление
 # --------------------------------------------------------------------------
 
-def get_topic_for_cut(session, model):
-    """Подобрать свободную тему раздела предложений и сразу застолбить её.
+def get_topic_for_cut(session, tokens_input, tokens_output):
+    """Свободная тема, влезающая в бюджет модели. Одна тема = один запрос.
 
-    Отбор и застолбление ОДНОЙ функцией, в отличие от db_authorpart, где они
-    разведены (get_* + update_part). Там разведены не из принципа: селектор
-    добирает в один запрос несколько частей и между добором считает остаток
-    бюджета. Здесь одна тема = один запрос, добора нет, а слитая пара не
-    оставляет окна между SELECT и UPDATE.
+    Добора нет и быть не должно: батч складывает ответы нескольких тем в один
+    JSON, и обрезка по потолку вывода срезала бы хвост — темы, которые модель
+    уже разобрала.
 
-    ORDER BY topic_id, а не по размеру: у темы нет посчитанного бюджета
-    (tokens_input у author_part взялся из нарезки, здесь его никто не считал),
-    поэтому сортировать по «тяжести» нечем, а стабильный порядок делает прогон
-    воспроизводимым.
+    ORDER BY topic_id, а не по тяжести: полос здесь нет — резать всё равно
+    одной Геммой, — а стабильный порядок делает прогон воспроизводимым.
 
-    Возвращает (topic_id, title) или None, если свободных тем не осталось.
-    ТЕЛО первого поста этот модуль не отдаёт: посты живут в posts, их собирает
-    отдельный коллектор — по той же границе, по которой collect_posts отделён
-    от select_parts.
+    Строгое «меньше», как у get_initial_giant_part: тема ровно в потолок не
+    оставляет места промпту.
+
+    Возвращает (topic_id, tokens_input, tokens_output) или None, если свободных
+    тем не осталось. ТЕЛО темы этот модуль не отдаёт: посты живут в posts, их
+    собирает отдельный коллектор — по той же границе, по которой collect_posts
+    отделён от select_parts.
     """
     logger.debug("Called function")
-    row = session.execute(
-        select(Topic.topic_id, Topic.title)
-        .where(*_FREE, Topic.category_id.in_(constants.SUG_CATS))
-        .order_by(Topic.topic_id)
-        .limit(1)
+    stmt = (select(*_COLS)
+            .where(*_FREE,
+                   CutTopic.tokens_input < tokens_input,
+                   CutTopic.tokens_output < tokens_output)
+            .order_by(CutTopic.topic_id)
+            .limit(1)
+            .with_for_update(skip_locked=True))
+    return session.execute(stmt).first()
+
+
+def get_bugged_topics(session, timer):
+    """Сироты: тема застолблена (model проставлен), но статус так и не пришёл.
+
+    Тот же предикат, что у get_bugged_parts: status IS NOT TRUE AND model IS
+    NOT NULL AND created_at < cutoff. created_at ставит update_topic в момент
+    запроса, поэтому «висит дольше timer минут» считается именно от запроса.
+
+    with_for_update(skip_locked=True) — не копия из селекторов, а защита от
+    гонки сметателя с ЖИВЫМ раннером: без блокировки между SELECT и UPDATE
+    есть окно, в котором тему можно отпустить, раннер тут же застолбит её
+    заново, а второй сметатель со устаревшим списком снимет свежее
+    застолбление — и одна тема уедет в модель дважды.
+    """
+    logger.debug("Called function")
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=timer)
+    rows = session.execute(
+        select(CutTopic.topic_id)
+        .where(CutTopic.status.is_not(True),
+               CutTopic.model.is_not(None),
+               CutTopic.created_at < cutoff)
+        .order_by(CutTopic.topic_id)
         .with_for_update(skip_locked=True)
-    ).first()
+    ).all()
+    return rows
 
-    if row is None:
-        return None
 
-    # cut_started_at ставит ТОТ ЖЕ UPDATE, что и cut_model: между ними иначе
-    # есть окно, в котором тема застолблена, но невидима сметателю сирот.
-    session.execute(
-        update(Topic)
-        .where(Topic.topic_id == row.topic_id)
-        .values(cut_model=model, cut_started_at=datetime.now(timezone.utc))
+# --------------------------------------------------------------------------
+# SETTERS
+# --------------------------------------------------------------------------
+
+def update_topic(session, topic_id, model):
+    """Застолбить тему: проставить model и время запроса.
+
+    created_at — не «когда создана строка», а «когда тема ушла в модель». По
+    нему сметатель считает, что тема зависла, поэтому ставить его обязан тот же
+    UPDATE, что проставляет model, — иначе между ними есть окно, в котором тема
+    застолблена и невидима сметателю.
+    """
+    logger.debug("Called function")
+    result = session.execute(
+        update(CutTopic)
+        .where(CutTopic.topic_id == topic_id)
+        .values(model=model, created_at=datetime.now(timezone.utc))
     )
-    return row
+    return result.rowcount
 
-
-# --------------------------------------------------------------------------
-# SETTERS — хорошая ячейка и плохая
-# --------------------------------------------------------------------------
 
 def cut_success(session, topic_id, ideas):
-    """Хорошая ячейка: записать идеи темы и закрыть её — cut_status=True.
+    """Тема разобрана: записать идеи и закрыть её — status=True.
 
     ideas — последовательность пар (suggestion, anchor) В ПОРЯДКЕ ОТВЕТА
     модели. num проставляется здесь, 1..N, чтобы нумерация была одна на весь
     проход, а не у каждого вызывающего своя.
 
     ПУСТОЙ СПИСОК — ЗАКОННЫЙ ИСХОД, А НЕ ПРОВАЛ. Ответ «НЕТ ИДЕЙ» значит, что
-    тема разобрана и просьб в ней нет: строк ноль, cut_status=True. Отличить её
-    от неразобранной можно только по теме — ради этого состояние там и лежит.
+    тема разобрана и просьб в ней нет: строк ноль, status=True. Отличить её от
+    неразобранной можно только по cut_topics — ради этого состояние там и лежит.
 
     DELETE ПЕРЕД ВСТАВКОЙ — не перестраховка. При перевыводе темы (сметатель
     вернул её в пул, проход второй раз) старые строки остались бы на месте, и
@@ -119,19 +162,19 @@ def cut_success(session, topic_id, ideas):
         session.execute(Suggestion.__table__.insert(), rows)
 
     session.execute(
-        update(Topic)
-        .where(Topic.topic_id == topic_id)
-        .values(cut_status=True)
+        update(CutTopic)
+        .where(CutTopic.topic_id == topic_id)
+        .values(status=True)
     )
     return len(rows)
 
 
 def cut_failed(session, topic_id):
-    """Плохая ячейка: запрос забракован, тема ждёт отдельного прохода.
+    """Тема забракована: снять застолбление и нарастить счётчик попыток.
 
-    cut_retries растёт — по нему тему найдёт проход перевывода, и он же упрётся
-    в constants.MAX_CUT_RETRIES. cut_model НЕ снимается: он и время запроса —
-    улика, какой моделью и когда тема была испорчена.
+    model и created_at обнуляются, поэтому тема сразу возвращается в пул и её
+    подберёт тот же раннер — отдельный проход перевывода не нужен. Упирается
+    она в constants.MAX_CUT_RETRIES внутри _FREE.
 
     Строки suggestions тут не трогаются намеренно. Провал бывает частичным
     (модель вернула часть идей и оборвалась), и стирать уже записанное решает
@@ -141,8 +184,29 @@ def cut_failed(session, topic_id):
     """
     logger.debug("Called function")
     result = session.execute(
-        update(Topic)
-        .where(Topic.topic_id == topic_id)
-        .values(cut_status=False, cut_retries=Topic.cut_retries + 1)
+        update(CutTopic)
+        .where(CutTopic.topic_id == topic_id)
+        .values(status=False, model=None, created_at=None,
+                retries=CutTopic.retries + 1)
+    )
+    return result.rowcount
+
+
+def release_topic(session, topic_id):
+    """Вернуть тему в пул: снять застолбление, статус не выставлять.
+
+    retries сознательно НЕ трогается: освобождение — не отмена попытки.
+    Сметатель возвращает тему в пул после зависшего запроса, и если бы он
+    заодно обнулял счётчик, тема с битым текстом крутилась бы вечно.
+
+    Идеи не удаляются: зависший запрос ничего не записал, а если тема
+    возвращается после частичной записи — старые строки снимет DELETE
+    в cut_success при следующем удачном проходе.
+    """
+    logger.debug("Called function")
+    result = session.execute(
+        update(CutTopic)
+        .where(CutTopic.topic_id == topic_id)
+        .values(model=None, status=None, created_at=None)
     )
     return result.rowcount

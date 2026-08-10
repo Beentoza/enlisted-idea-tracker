@@ -16,8 +16,8 @@ def get_failed_cell(session):
     AuthorMonth.retries >= 1,
         AuthorMonth.retries < 5,
     AuthorMonth.status.is_(False),
-    AuthorMonth.tokens_input < constants.GEMINI_TOKENS_INPUT,
-    AuthorMonth.tokens_output < constants.GEMINI_TOKENS_OUTPUT)
+    AuthorMonth.tokens_input < constants.LLM_TOKENS_INPUT,
+    AuthorMonth.tokens_output < constants.LLM_TOKENS_OUTPUT)
     .limit(1)
     .with_for_update(skip_locked=True))
     result = session.execute(stmt)
@@ -55,8 +55,8 @@ def get_initial_giant(session):
     AuthorMonth.model.is_(None),
     AuthorMonth.retries == 0,
     AuthorMonth.status.is_(None),
-    AuthorMonth.tokens_input < constants.GEMINI_TOKENS_INPUT,
-    AuthorMonth.tokens_output < constants.GEMINI_TOKENS_OUTPUT)
+    AuthorMonth.tokens_input < constants.LLM_TOKENS_INPUT,
+    AuthorMonth.tokens_output < constants.LLM_TOKENS_OUTPUT)
     .limit(1)
     .with_for_update(skip_locked=True))
     result = session.execute(stmt)
@@ -64,9 +64,9 @@ def get_initial_giant(session):
     return status
 
 
-def get_small_for_gemini(session):
+def get_small_for_llm(session):
     logger.debug("Called function")
-    """Getting first small for gemini"""
+    """Getting first small for LLM"""
     stmt = (select(AuthorMonth.id, AuthorMonth.author_id, AuthorMonth.year_month, AuthorMonth.tokens_input, AuthorMonth.tokens_output)
             .order_by(AuthorMonth.tokens_input.desc())
             .where(
@@ -79,9 +79,9 @@ def get_small_for_gemini(session):
     status = result.first()
     return status
 
-def get_small_for_gemma(session):
+def get_small_for_slm(session):
     logger.debug("Called function")
-    """Getting first small for gemma"""
+    """Getting first small for SLM"""
     stmt = (select(AuthorMonth.id, AuthorMonth.author_id, AuthorMonth.year_month, AuthorMonth.tokens_input, AuthorMonth.tokens_output)
             .order_by(AuthorMonth.tokens_input.asc())
             .where(
@@ -105,7 +105,7 @@ def update_cell(session, cell_id, model):
     )
     session.commit()
 
-def get_remains_cell_for_gemini(session, tokens_input, tokens_output):
+def get_remains_cell_for_llm(session, tokens_input, tokens_output):
     logger.debug("Called function")
     result = session.execute(
         select(AuthorMonth.id, AuthorMonth.author_id, AuthorMonth.year_month, AuthorMonth.tokens_input, AuthorMonth.tokens_output)
@@ -121,7 +121,7 @@ def get_remains_cell_for_gemini(session, tokens_input, tokens_output):
     return status
 
 
-def get_remains_cell_for_gemma(session, tokens_input, tokens_output):
+def get_remains_cell_for_slm(session, tokens_input, tokens_output):
     logger.debug("Called function")
     result = session.execute(
         select(AuthorMonth.id, AuthorMonth.author_id, AuthorMonth.year_month, AuthorMonth.tokens_input, AuthorMonth.tokens_output)
