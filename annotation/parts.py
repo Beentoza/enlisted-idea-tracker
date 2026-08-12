@@ -1,5 +1,5 @@
 import constants
-from annotation import select_parts, collect_posts, LLM_requests
+from annotation import select_parts, collect_posts, AI_request
 from annotation.request_parts import request_llm, validate_llm_response
 from annotation.route_parts import mark_failed_parts, route_parts
 from database.db_functions import db_authorpart
@@ -51,7 +51,7 @@ async def launch_llm() -> None:
             await asyncio.to_thread(mark_failed_parts, payload)
             continue
 
-        ok, bad, partial = LLM_requests.partition_cells(payload, validate_response)
+        ok, bad, partial = AI_request.partition_cells(payload, validate_response)
         logger.info(f"posts ok={len(ok)} partial={len(partial)} bad={len(bad)}")
         await asyncio.to_thread(route_parts, ok, partial, bad)
         await asyncio.sleep(100)
@@ -89,7 +89,7 @@ async def launch_slm(worker_no: int = 0) -> None:
             await asyncio.to_thread(mark_failed_parts, payload)
             continue
 
-        ok, bad, partial = LLM_requests.partition_cells(payload, validate_response)
+        ok, bad, partial = AI_request.partition_cells(payload, validate_response)
         logger.info(f"{tag} posts ok={len(ok)} partial={len(partial)} bad={len(bad)}")
         await asyncio.to_thread(route_parts, ok, partial, bad)
 

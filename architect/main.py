@@ -1,0 +1,75 @@
+import asyncio
+
+import constants
+from architect import AI_request, select_cut_topic
+from architect.route_cut_topics import route_topic, release_topic
+from architect.validate_AI_response import format_answer
+from database.db_functions import db_suggestion
+from database.uow import UnitOfWork
+from helpers.logger import internal_logger as logger
+
+
+async def sweep_orphans() -> None:
+    """If bug happened and topic didn't get a status within
+    constants.CUT_DEADLINE_MIN minutes, we're clearing it: removing model and status"""
+    logger.info("Cleaner started work")
+    while True:
+
+        with UnitOfWork() as uow:
+            rows = db_suggestion.get_bugged_topics(uow.session, constants.CUT_DEADLINE_MIN)
+            for (topic_id,) in rows:
+                db_suggestion.release_topic(uow.session, topic_id)
+
+        await asyncio.sleep(60 * constants.CUT_DEADLINE_MIN)
+
+
+async def launch_cut(worker_no: int = 0) -> None:
+    """Main function of the cut, working for a few workers at once.
+
+    Workers don't speed the run up - it's held by the quota, _tpm_reserve paces
+    them. They are here against the tail: median answer is 2.9 sec, but one
+    request hung for 909 sec
+    """
+    tag = f"{constants.SLM_MODEL}#{worker_no}"
+    logger.info(f"{tag} started work")
+    while True:
+        topic = await asyncio.to_thread(
+            select_cut_topic.cut_topic,
+            [constants.CUT_TOKENS_INPUT, constants.CUT_TOKENS_OUTPUT, constants.SLM_MODEL])
+
+        if topic is None:
+            logger.info(f"{tag}: no free topics left, band is closed")
+            break
+
+        payload = await asyncio.to_thread(select_cut_topic.body_by_topic, topic.topic_id)
+        if payload is None:
+            await asyncio.to_thread(release_topic, topic.topic_id)
+            continue
+
+        try:
+            response = await asyncio.to_thread(
+                AI_request.cut, AI_request.serialize(payload),
+                constants.SLM_MODEL, topic.tokens_input)
+        except SystemExit as e:
+            # releasing BEFORE the sleep, unlike annotation: sleep is 15 minutes and
+            # CUT_DEADLINE_MIN is 15 too, so the sweeper would be freeing the topic
+            # right when this worker wakes up on it
+            logger.error(f"Daily quote expired (code: {e.code}), sleeping for 15 min")
+            await asyncio.to_thread(release_topic, topic.topic_id)
+            await asyncio.sleep(60 * 15)
+            continue
+
+        ideas = format_answer(response)
+        await asyncio.to_thread(route_topic, topic.topic_id, ideas)
+
+
+async def router() -> None:
+    logger.info("Router started work")
+    await asyncio.gather(
+        sweep_orphans(),
+        *[launch_cut(i) for i in range(constants.CUT_WORKERS)],
+    )
+
+
+if __name__ == "__main__":
+    asyncio.run(router())

@@ -86,6 +86,22 @@ def get_topic_for_cut(session, tokens_input, tokens_output):
     return session.execute(stmt).first()
 
 
+def get_topic_body(session, topic_id):
+    """Тело захваченной темы: заголовок и первый пост — то, что уйдёт в модель.
+
+    Отдельным запросом, а не колонками в get_topic_for_cut: тот отбор держит
+    блокировку до конца транзакции застолбления, и таскать в ней два Text-поля
+    незачем — при пяти воркерах она обязана быть лёгкой.
+
+    Предикаты _FREE тут не повторяются: тему уже застолбил вызывающий, по ним
+    она бы и не нашлась. Возвращает (title, text_clean) или None.
+    """
+    logger.debug("Called function")
+    stmt = (select(CutTopic.title, CutTopic.text_clean)
+            .where(CutTopic.topic_id == topic_id))
+    return session.execute(stmt).first()
+
+
 def get_bugged_topics(session, timer):
     """Сироты: тема застолблена (model проставлен), но статус так и не пришёл.
 
