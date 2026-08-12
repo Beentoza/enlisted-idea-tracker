@@ -20,7 +20,7 @@ async def sweep_orphans() -> None:
             for (topic_id,) in rows:
                 db_suggestion.release_topic(uow.session, topic_id)
 
-        await asyncio.sleep(60 * constants.CUT_DEADLINE_MIN)
+        await asyncio.sleep(constants.CUT_SWEEPER_POLL_SEC)
 
 
 async def launch_cut(worker_no: int = 0) -> None:

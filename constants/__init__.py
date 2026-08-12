@@ -38,6 +38,7 @@ from constants.cut import (
     SUG_CATS,
     MAX_CUT_RETRIES,
     CUT_DEADLINE_MIN,
+    CUT_SWEEPER_POLL_SEC,
     CUT_TOKENS_INPUT,
     CUT_TOKENS_OUTPUT,
     CUT_WORKERS,
