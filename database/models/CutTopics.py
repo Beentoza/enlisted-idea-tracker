@@ -1,6 +1,6 @@
 from sqlalchemy import (
     Column, Integer, BigInteger, SmallInteger, Text, DateTime, Boolean,
-    ForeignKey, text
+    text
 )
 
 from database.factory import Base
@@ -20,6 +20,16 @@ class CutTopic(Base):
         отвечает на вопрос «что там на форуме». Состояние нашего прогона такого
         вопроса не задаёт и живёт по своему циклу — его сбрасывает сметатель,
         обнуляет перевывод, а перекраул темы не должен его касаться вообще.
+
+    ПОЧЕМУ КОПИЯ ТЕМЫ, А НЕ FK НА topics
+        Тот же приём, что у post_tag: там лежит forum_post_id БЕЗ ссылки на
+        posts и своя копия text_clean. Там его выбрала цена — тащить на прогон
+        posts целиком это лишние 2.4 ГБ, — а здесь тем всего тысячи и такой
+        проблемы нет. Приём всё равно повторён, чтобы у «таблиц прогона» был
+        один вид: строка самодостаточна, раннеру хватает её одной и он не
+        зависит от того, лежит ли рядом зеркало форума. Побочно это отвязывает
+        нарезку от перекраула: правка заголовка в topics копию не двигает, и
+        разобранная тема не начинает молча расходиться с тем, что ушло в модель.
 
     ПОЧЕМУ topic_id — ПЕРВИЧНЫЙ КЛЮЧ, А НЕ СВОЙ id
         У author_part свой id нужен: частей у ячейки много, и именно id уходит
@@ -44,9 +54,19 @@ class CutTopic(Base):
 
     __tablename__ = "cut_topics"
 
-    topic_id = Column(BigInteger,
-                      ForeignKey("topics.topic_id", name="fk_cut_topics_topic"),
-                      primary_key=True, autoincrement=False)
+    # ФОРУМНЫЙ id темы, без FK на topics — как post_tag.forum_post_id.
+    # Он же первичный ключ: у post_tag id свой, потому что на него ссылаются
+    # (part_id/theme), а сюда ссылаться нечем — тема одна и строка одна.
+    topic_id = Column(BigInteger, primary_key=True, autoincrement=False)
+
+    # Копия самой темы: то, что уходит в модель. Заголовок и тело первого поста
+    # — ровно то, из чего считается tokens_input, и ровно то, из чего резались
+    # идеи на замерах. Оба NOT NULL: тему без текста резать нечем, и заводить
+    # ей строку незачем — отбирает их шаг заведения строк, а не раннер.
+    title = Column(Text, nullable=False)
+    # text_clean, а не cooked: имя и содержимое те же, что у posts.text_clean и
+    # post_tag.text_clean — cooked без чужих цитат.
+    text_clean = Column(Text, nullable=False)
 
     # бюджет темы — по нему селектор набирает батч, не вытаскивая тела из posts.
     # Считается один раз до прогона (заголовок + тело первого поста), в отличие
