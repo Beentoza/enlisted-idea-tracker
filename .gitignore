@@ -5,8 +5,7 @@ venv
 __pycache__/
 *.pyc
 combined.log
-experiments/*
-!experiments/*.py
-architect_probe/
-runs/
+experiments
+architect_probe
+runs
 _baseline_author_month_*.csv
