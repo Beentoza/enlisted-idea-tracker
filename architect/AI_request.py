@@ -161,13 +161,24 @@ def cut(text: str, llm_model, tokens_input: int = 0) -> str|None:
         raise ValueError(f"{llm_model}: need tokens_input, got {tokens_input}")
 
     minute_429 = 0
+    last_error = None
     config = _make_config()
 
-    for i in range(10): # 10 times making a request before turning off
+    i = 0
+    while True: # making a request until it goes through, sleeping every 10 fails.
+        # Sleep is on EVERY 10th fail, not only on the first one: the topic is still
+        # taken, so the same cycle takes it to the api again after waking up
+        i += 1
+        if i % constants.CUT_FAILS_BEFORE_SLEEP == 0:
+            logger.warning(f"{llm_model} worker sleeping {constants.CUT_SLEEP_AFTER_FAILS_SEC // 60} min "
+                           f"after {i} failed attempts, last error: {last_error}")
+            time.sleep(constants.CUT_SLEEP_AFTER_FAILS_SEC)
+            logger.info(f"{llm_model} resume work")
+
         slot, waited = _tpm_reserve(tokens_input)
         if waited > 1:
             logger.info(f"{llm_model} waited for minute window {waited:.0f} c, "
-                        f"attempt {i + 1}, input tokens ~{tokens_input}")
+                        f"attempt {i}, input tokens ~{tokens_input}")
 
         try:
             chunks, usage, finish = [], None, None
@@ -182,6 +193,7 @@ def cut(text: str, llm_model, tokens_input: int = 0) -> str|None:
             resp_text = "".join(chunks)
 
         except (httpx.HTTPError, errors.APIError) as error:
+            last_error = error # only for the log of the sleep, nothing decides on it
             minute_429 = _pause_after_error(error, llm_model, minute_429)
             if minute_429 is None:
                 return ""
@@ -202,4 +214,3 @@ def cut(text: str, llm_model, tokens_input: int = 0) -> str|None:
         # JSON is cut in the middle. Sending "" makes the topic failed
         logger.error(f"3 Model {llm_model} error {finish}, {usage}")
         return ""
-    raise RuntimeError(f"{llm_model} attempts to contact with AI are unsuccessful")

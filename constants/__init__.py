@@ -27,6 +27,8 @@ from constants.posts import (
     PART_DEADLINE_MIN_SLM,
     SWEEPER_TIMER_MIN,
     SWEEPER_POLL_SEC,
+    FAILS_BEFORE_SLEEP,
+    SLEEP_AFTER_FAILS_SEC,
 )
 from constants.general import (
     GEMMA_MODEL,
@@ -40,6 +42,8 @@ from constants.cut import (
     MAX_CUT_RETRIES,
     CUT_DEADLINE_MIN,
     CUT_SWEEPER_POLL_SEC,
+    CUT_FAILS_BEFORE_SLEEP,
+    CUT_SLEEP_AFTER_FAILS_SEC,
     CUT_TOKENS_INPUT,
     CUT_TOKENS_OUTPUT,
     CUT_WORKERS,

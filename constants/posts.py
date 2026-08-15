@@ -36,5 +36,10 @@ PART_DEADLINE_MIN_LLM = 10
 PART_DEADLINE_MIN_SLM = 30
 
 
+FAILS_BEFORE_SLEEP = 10 # how many failed requests in a row mean the api is down and
+# not just busy. Before that the cycle raised and killed the whole run, now it sleeps
+SLEEP_AFTER_FAILS_SEC = 60 * 30 # a http error costs 20 sec of waiting, so ten of them
+# in a row is 200 sec: a proxy blinking for 4 minutes was enough to lose the night
+
 SWEEPER_TIMER_MIN = 60 # after how much time we should empty a cell if it didn't get any status
 SWEEPER_POLL_SEC = 5 * 60 # how often we should check for cells which didn't get status

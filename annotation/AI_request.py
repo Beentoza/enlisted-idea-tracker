@@ -193,9 +193,20 @@ def compress_LLM(text: str, llm_model, timeout_ms: int | None = None) -> str|Non
     logger.info(f"Request to LLM from model {llm_model}")
 
     minute_429 = 0
+    last_error = None
     config = _make_config(no_thinking=True, timeout_ms=timeout_ms)
 
-    for i in range(10): # 10 times making a request before turning off
+    i = 0
+    while True: # making a request until it goes through, sleeping every 10 fails.
+        # Sleep is on EVERY 10th fail, not only on the first one: the cell is still
+        # taken, so the same cycle takes it to the api again after waking up
+        i += 1
+        if i % constants.FAILS_BEFORE_SLEEP == 0:
+            logger.warning(f"{llm_model} worker sleeping {constants.SLEEP_AFTER_FAILS_SEC // 60} min "
+                           f"after {i} failed attempts, last error: {last_error}")
+            time.sleep(constants.SLEEP_AFTER_FAILS_SEC)
+            logger.info(f"{llm_model} resume work")
+
         try:
             response = client.models.generate_content(
                 model=llm_model,
@@ -212,6 +223,7 @@ def compress_LLM(text: str, llm_model, timeout_ms: int | None = None) -> str|Non
             finish = response.candidates[0].finish_reason
 
         except (httpx.HTTPError, errors.APIError) as error:
+            last_error = error # only for the log of the sleep, nothing decides on it
             minute_429 = _pause_after_error(error, llm_model, minute_429)
             if minute_429 is None:
                 return ""
@@ -228,7 +240,6 @@ def compress_LLM(text: str, llm_model, timeout_ms: int | None = None) -> str|Non
         # if didn't gather the error, then just sending "", it will make cell as "bad"
         logger.error(f"3 Model {llm_model} error {finish}, {usage}")
         return ""
-    raise RuntimeError(f"{llm_model} attempts to contact with AI are unsuccessful")
 
 
 def compress_SLM(text: str, llm_model, timeout_ms: int | None = None,
@@ -239,14 +250,25 @@ def compress_SLM(text: str, llm_model, timeout_ms: int | None = None,
         raise ValueError(f"{llm_model}: need tokens_input, got {tokens_input}")
 
     minute_429 = 0
+    last_error = None
     config = _make_config(no_thinking=False, timeout_ms=timeout_ms)
 
-    for i in range(10): # 10 times making a request before turning off
+    i = 0
+    while True: # making a request until it goes through, sleeping every 10 fails.
+        # Sleep is on EVERY 10th fail, not only on the first one: the cell is still
+        # taken, so the same cycle takes it to the api again after waking up
+        i += 1
+        if i % constants.FAILS_BEFORE_SLEEP == 0:
+            logger.warning(f"{llm_model} worker sleeping {constants.SLEEP_AFTER_FAILS_SEC // 60} min "
+                           f"after {i} failed attempts, last error: {last_error}")
+            time.sleep(constants.SLEEP_AFTER_FAILS_SEC)
+            logger.info(f"{llm_model} resume work")
+
         slot, waited = _tpm_reserve(tokens_input)
         # slot, waited do not functional in this code, but they were designed for _tpm_correct function
         if waited > 1:
             logger.info(f"{llm_model} waited for minute window {waited:.0f} c, "
-                        f"attempt {i + 1}, input tokens ~{tokens_input}")
+                        f"attempt {i}, input tokens ~{tokens_input}")
 
         try:
             chunks, usage, finish = [], None, None
@@ -261,6 +283,7 @@ def compress_SLM(text: str, llm_model, timeout_ms: int | None = None,
             resp_text = "".join(chunks)
 
         except (httpx.HTTPError, errors.APIError) as error:
+            last_error = error # only for the log of the sleep, nothing decides on it
             minute_429 = _pause_after_error(error, llm_model, minute_429)
             if minute_429 is None:
                 return ""
@@ -277,7 +300,6 @@ def compress_SLM(text: str, llm_model, timeout_ms: int | None = None,
         # if didn't gather the error, then just sending "", it will make cell as "bad"
         logger.error(f"3 Model {llm_model} error {finish}, {usage}")
         return ""
-    raise RuntimeError(f"{llm_model} attempts to contact with AI are unsuccessful")
 
 
 def compress(text: str, llm_model, timeout_ms: int | None = None,
