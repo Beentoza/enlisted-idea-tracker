@@ -1,7 +1,8 @@
 """Реэкспорт, чтобы `import constants; constants.X` работал как раньше.
 
 general.py — общее (лимиты ключа, символы в токены), posts.py — проход по
-постам, cut.py — нарезка тем на предложения.
+постам, cut.py — нарезка тем на предложения, news.py — краул новостей сайта
+и отбор их в корпус правок.
 Имена перечислены явно: по grep видно, в каком файле живёт константа.
 """
 from constants.posts import (
@@ -46,4 +47,28 @@ from constants.cut import (
     CUT_PROMPT_TOKENS,
     CUT_OUTPUT_BASE,
     CUT_OUTPUT_PER_CHAR,
+)
+from constants.news import (
+    NEWS_SITE,
+    NEWS_LIST_PATH,
+    NEWS_PAGE_PATH,
+    NEWS_ARTICLE_PATH,
+    NEWS_PAUSE_SEC,
+    NEWS_TIMEOUT,
+    NEWS_TRIES,
+    NEWS_MAX_PAGES,
+    NEWS_UA,
+    NEWS_SEL_TITLE,
+    NEWS_SEL_TAG,
+    NEWS_SEL_DATE,
+    NEWS_SEL_BODY,
+    NEWS_SEL_BLOCKS,
+    NEWS_SEL_DROP,
+    NEWS_DROP_LINES,
+    NEWS_MONTHS,
+    NEWS_PATCH_TAGS,
+    NEWS_DRAFT_TAGS,
+    NEWS_TITLE_UPDATE,
+    NEWS_TITLE_VERSION_RE,
+    NEWS_TITLE_DEL,
 )
