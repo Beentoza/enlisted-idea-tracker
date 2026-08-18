@@ -25,6 +25,10 @@ FULL_ERRORS = {
 
 RPD_EXHAUSTED = 4
 
+
+class AnswerTooLong(Exception):
+    """MAX_TOKENS: the answer didn't fit the ceiling, a retry gives the same one"""
+
 _tpm_lock = threading.Lock()
 _tpm_window: deque[list] = deque() # own window, not the one from annotation: there
 # _tpm_reserve adds constants.PROMPT_TOKENS (4450), here the prompt weighs 800
@@ -210,7 +214,12 @@ def cut(text: str, llm_model, tokens_input: int = 0) -> str|None:
             logger.info(f"[USAGE] {llm_model} in={usage.prompt_token_count} out={usage.candidates_token_count} total={usage.total_token_count}")
             return resp_text
 
-        # MAX_TOKENS lands here too: it's not a long topic, it's a loop, and its
-        # JSON is cut in the middle. Sending "" makes the topic failed
+        if finish == types.FinishReason.MAX_TOKENS:
+            logger.error(f"Model {llm_model} hit the output ceiling, {usage}")
+            raise AnswerTooLong
+
+        # MAX_TOKENS is gone above: it gets its own status and no retries. What
+        # is left here is SAFETY, RECITATION and the rest - sending "" makes the
+        # topic failed and it goes back to the pool
         logger.error(f"3 Model {llm_model} error {finish}, {usage}")
         return ""

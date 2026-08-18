@@ -149,7 +149,7 @@ def update_topic(session, topic_id, model):
     return result.rowcount
 
 
-def cut_success(session, topic_id, ideas):
+def cut_success(session, topic_id, ideas, dropped=0):
     """Тема разобрана: записать идеи и закрыть её — status=True.
 
     ideas — последовательность пар (suggestion, anchor) В ПОРЯДКЕ ОТВЕТА
@@ -180,12 +180,12 @@ def cut_success(session, topic_id, ideas):
     session.execute(
         update(CutTopic)
         .where(CutTopic.topic_id == topic_id)
-        .values(status=True)
+        .values(status=True, fail_reason=None, dropped_ideas=dropped)
     )
     return len(rows)
 
 
-def cut_failed(session, topic_id):
+def cut_failed(session, topic_id, reason):
     """Тема забракована: снять застолбление и нарастить счётчик попыток.
 
     model и created_at обнуляются, поэтому тема сразу возвращается в пул и её
@@ -203,7 +203,29 @@ def cut_failed(session, topic_id):
         update(CutTopic)
         .where(CutTopic.topic_id == topic_id)
         .values(status=False, model=None, created_at=None,
-                retries=CutTopic.retries + 1)
+                retries=CutTopic.retries + 1, fail_reason=reason)
+    )
+    return result.rowcount
+
+
+def cut_oversized(session, topic_id):
+    """Ответ не влез в потолок вывода: закрыть тему БЕЗ попыток.
+
+    Отличается от cut_failed именно этим. Сеть и 429 повторить стоит — они про
+    канал, а не про тему; MAX_TOKENS про саму тему, и повтор при temperature=0
+    даёт тот же обрыв: у 131236 три повтора из трёх дали пустоту.
+
+    Попытки сжигаются сразу (retries = MAX_CUT_RETRIES), потому что из пула тему
+    выводит только _FREE, а он смотрит на retries и model. Зачем она выведена,
+    видно по fail_reason, иначе такая тема была бы неотличима от сгоревшей
+    честно за четыре провала.
+    """
+    logger.debug("Called function")
+    result = session.execute(
+        update(CutTopic)
+        .where(CutTopic.topic_id == topic_id)
+        .values(status=False, model=None, created_at=None,
+                retries=constants.MAX_CUT_RETRIES, fail_reason="max_tokens")
     )
     return result.rowcount
 

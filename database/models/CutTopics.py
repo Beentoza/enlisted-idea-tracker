@@ -90,3 +90,15 @@ class CutTopic(Base):
     # NOT NULL DEFAULT 0: раннер отбирает темы предикатом retries = 0,
     # и NULL в этой колонке молча выкинул бы тему из отбора.
     retries = Column(SmallInteger, nullable=False, server_default=text("0"))
+    # Почему тема закрыта неразобранной: max_tokens, no_answer, broken_answer.
+    # В отбор не входит — из пула тему выводят retries и model, — но без неё
+    # тема, чей ответ не влез в потолок, неотличима от честно сгоревшей за
+    # четыре провала: у обеих status=False и retries на максимуме.
+    fail_reason = Column(Text, nullable=True)
+    # Сколько строк ответа выброшено при разборе: пустые, дубли, не-объекты.
+    # В suggestions они следа не оставляют — num там сплошной, его проставляет
+    # cut_success по выжившим, — и без этой колонки тема, потерявшая идею,
+    # неотличима от темы, у которой её и не было.
+    # NOT NULL DEFAULT 0: у тем прогона до этой правки потерь и не могло быть,
+    # старый валидатор на первой же плохой строке валил тему целиком.
+    dropped_ideas = Column(SmallInteger, nullable=False, server_default=text("0"))

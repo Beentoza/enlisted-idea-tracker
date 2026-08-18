@@ -2,7 +2,7 @@ import asyncio
 
 import constants
 from architect import AI_request, select_cut_topic
-from architect.route_cut_topics import route_topic, release_topic
+from architect.route_cut_topics import route_topic, release_topic, mark_oversized
 from architect.validate_AI_response import format_answer
 from database.db_functions import db_suggestion
 from database.uow import UnitOfWork
@@ -58,9 +58,13 @@ async def launch_cut(worker_no: int = 0) -> None:
             await asyncio.to_thread(release_topic, topic.topic_id)
             await asyncio.sleep(60 * 15)
             continue
+        except AI_request.AnswerTooLong:
+            await asyncio.to_thread(mark_oversized, topic.topic_id)
+            continue
 
-        ideas = format_answer(response)
-        await asyncio.to_thread(route_topic, topic.topic_id, ideas)
+        ideas, dropped = format_answer(response, f"{payload['title']} {payload['text_clean']}")
+        await asyncio.to_thread(route_topic, topic.topic_id, ideas,
+                                "broken_answer" if response else "no_answer", dropped)
 
 
 async def router() -> None:
