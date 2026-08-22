@@ -1,4 +1,5 @@
 from sqlalchemy import Column, Integer, Text, Date, CheckConstraint
+from sqlalchemy import text as sa_text   # имя text в классе занято колонкой
 from sqlalchemy.dialects.postgresql import JSONB
 
 from database.factory import Base
@@ -162,9 +163,10 @@ class Update(Base):
     # НАШ тег; NULL = не разбирали или ни один ярлык не подошёл
     our_tag = Column(Text, nullable=True)
     # [{"url": абсолютный, "caption": подпись или null}], порядок = порядок в статье
-    # server_default строкой, а не text(): имя text в этом классе занято колонкой
+    # server_default именно sa_text(): голая строка рендерится ЛИТЕРАЛОМ, и
+    # "'[]'::jsonb" уезжает в DDL как '[]''::jsonb' — Postgres роняет ALTER
     images = Column(JSONB, nullable=False, default=list,
-                    server_default="'[]'::jsonb")
+                    server_default=sa_text("'[]'::jsonb"))
     published_at = Column(Date, nullable=False)
 
     __table_args__ = (
