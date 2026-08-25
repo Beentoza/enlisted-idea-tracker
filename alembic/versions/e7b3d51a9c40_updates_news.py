@@ -4,7 +4,7 @@ Revision ID: e7b3d51a9c40
 Revises: b144852f2f4e
 Create Date: 2026-08-14 00:00:00.000000
 
-Таблица создаётся ПУСТОЙ, данные в неё кладёт краул (news.py). Ревизия ничего
+Таблица создаётся ПУСТОЙ, данные в неё кладёт краул (gather_news.py). Ревизия ничего
 существующего не трогает — ни колонок, ни ограничений, ни данных, — поэтому
 на боевой базе безопасна. Порядок раскатки: сначала проверочная база, потом
 краул на ней, и только после сверки — боевая.
@@ -69,7 +69,7 @@ depends_on = None
 def upgrade() -> None:
     op.create_table(
         'updates',
-        # id новости с сайта: /ru/news/show/<news_id>-<slug>-ru/
+        # id новости с сайта: /ru/gather_news/show/<news_id>-<slug>-ru/
         sa.Column('news_id', sa.Integer(), autoincrement=False, nullable=False),
         sa.Column('title', sa.Text(), nullable=False),
         # плоский текст статьи, абзацы разделены "\n" (в патчнотах абзац = <li>)

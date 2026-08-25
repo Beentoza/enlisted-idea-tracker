@@ -7,10 +7,6 @@ from helpers.logger import internal_logger as logger
 # categories of suggestions section. Tuple repr breaks SQL on one element: "(12,)"
 sug_cats = ", ".join(str(c) for c in constants.SUG_CATS)
 
-chars_per_token = constants.CHARS_PER_TOKEN      # how many symbols for 1 token
-output_base = constants.CUT_OUTPUT_BASE          # fixed part of the answer
-output_per_char = constants.CUT_OUTPUT_PER_CHAR  # output tokens per 1 symbol of body
-
 
 # moving topics of these categories: title + body of the first post (= the request)
 # - LATERAL with LIMIT 1: (topic_id, post_number) is not unique, order makes it repeatable
@@ -33,24 +29,11 @@ WHERE t.category_id IN ({sug_cats})
 ON CONFLICT (topic_id) DO NOTHING
 """
 
-# input: all symbols of the request = title + body. Prompt tax is paid on select, not here
-sql_tokens_input = f"""
-UPDATE cut_topics
-SET tokens_input = round((char_length(title) + char_length(text_clean))
-                             / {chars_per_token})::int
-"""
 
-# output: from body only, ideas are cut from it. Was tested without title
-sql_tokens_output = f"""
-UPDATE cut_topics
-SET tokens_output = round({output_base} + {output_per_char} * char_length(text_clean))::int
-"""
 
 
 steps = [
-    ("cut_topics", sql_load_cut_topics),
-    ("cut_topics.tokens_input", sql_tokens_input),
-    ("cut_topics.tokens_output", sql_tokens_output),
+    ("cut_topics", sql_load_cut_topics)
 ]
 
 

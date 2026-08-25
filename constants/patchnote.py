@@ -1,0 +1,3 @@
+PATCH_CATS = (34, 35)
+
+PATCH_WORKERS = 1

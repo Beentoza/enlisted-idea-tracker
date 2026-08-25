@@ -15,14 +15,14 @@
 NEWS_SITE = "https://enlisted.net"
 # Первая страница списка — БЕЗ /page/1/, дальше /page/N/. Замер: N=1..66,
 # page/67 отдаёт 404 (он же признак конца), 15 новостей на странице, 986 всего.
-NEWS_LIST_PATH = "/ru/news/"
-NEWS_PAGE_PATH = "/ru/news/page/{page}/"
+NEWS_LIST_PATH = "/ru/gather_news/"
+NEWS_PAGE_PATH = "/ru/gather_news/page/{page}/"
 # Адрес статьи собирается из news_id: слаг сервер не проверяет, обязателен
 # только суффикс -ru (/show/1099/ → 404, /show/1099-x-ru/ → 200). Поэтому url
 # в таблице не хранится.
-NEWS_ARTICLE_PATH = "/ru/news/show/{news_id}-x-ru/"
+NEWS_ARTICLE_PATH = "/ru/gather_news/show/{news_id}-x-ru/"
 
-# ⚠️ Фильтр /ru/news/?tags=<tag> НЕ ИСПОЛЬЗУЕТСЯ: он не отдаёт 129 новостей
+# ⚠️ Фильтр /ru/gather_news/?tags=<tag> НЕ ИСПОЛЬЗУЕТСЯ: он не отдаёт 129 новостей
 # без тега, а среди них патчноты 2016-2024. Ходим по общему списку.
 
 # Вежливость к чужому сайту, не оптимизация. 986 статей + 66 страниц списка
@@ -36,9 +36,9 @@ NEWS_UA = "forum_statistic_gathering"
 
 # Селекторы статьи (замер на news_id 11 и 1099). Тег МОЖЕТ ОТСУТСТВОВАТЬ.
 NEWS_SEL_TITLE = "h1.en-article__title"
-NEWS_SEL_TAG = "div.en-article__info > a.en-news-tag"
+NEWS_SEL_TAG = "div.en-article__info > a.en-gather_news-tag"
 NEWS_SEL_DATE = "time.en-article__date"
-NEWS_SEL_BODY = "div.en-news-item__content"
+NEWS_SEL_BODY = "div.en-gather_news-item__content"
 # Абзацы тела. Патчнот — это <li>, старые новости — <p>; заголовки разделов
 # внутри тела встречаются как <h2>/<h3>.
 NEWS_SEL_BLOCKS = "p, li, h2, h3, h4, blockquote"

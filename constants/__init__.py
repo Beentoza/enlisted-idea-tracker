@@ -1,7 +1,7 @@
 """Реэкспорт, чтобы `import constants; constants.X` работал как раньше.
 
 general.py — общее (лимиты ключа, символы в токены), posts.py — проход по
-постам, cut.py — нарезка тем на предложения, news.py — краул новостей сайта
+постам, cut.py — нарезка тем на предложения, gather_news.py — краул новостей сайта
 и отбор их в корпус правок.
 Имена перечислены явно: по grep видно, в каком файле живёт константа.
 """
@@ -36,6 +36,8 @@ from constants.general import (
     GEMMA_RPD,
     GEMMA_RPM,
     CHARS_PER_TOKEN,
+    AI_FAILS_BEFORE_SLEEP,
+    AI_SLEEP_AFTER_FAILS_SEC,
 )
 from constants.cut import (
     SUG_CATS,
@@ -51,6 +53,10 @@ from constants.cut import (
     CUT_PROMPT_TOKENS,
     CUT_OUTPUT_BASE,
     CUT_OUTPUT_PER_CHAR,
+)
+from constants.patchnote import (
+    PATCH_CATS,
+    PATCH_WORKERS
 )
 from constants.news import (
     NEWS_SITE,

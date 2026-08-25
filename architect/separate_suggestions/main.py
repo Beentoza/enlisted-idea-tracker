@@ -1,9 +1,9 @@
 import asyncio
 
 import constants
-from architect import AI_request, select_cut_topic
-from architect.route_cut_topics import route_topic, release_topic, mark_oversized
-from architect.validate_AI_response import format_answer
+from architect.separate_suggestions import select_cut_topic, AI_request
+from architect.separate_suggestions.route_cut_topics import route_topic, release_topic, mark_oversized
+from architect.separate_suggestions.validate_AI_response import format_answer
 from database.db_functions import db_suggestion
 from database.uow import UnitOfWork
 from helpers.logger import internal_logger as logger
@@ -49,7 +49,7 @@ async def launch_cut(worker_no: int = 0) -> None:
         try:
             response = await asyncio.to_thread(
                 AI_request.cut, AI_request.serialize(payload),
-                constants.SLM_MODEL, topic.tokens_input)
+                topic.tokens_input)
         except SystemExit as e:
             # releasing BEFORE the sleep, unlike annotation: sleep is 15 minutes and
             # CUT_DEADLINE_MIN is 15 too, so the sweeper would be freeing the topic

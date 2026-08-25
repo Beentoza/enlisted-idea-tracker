@@ -16,3 +16,6 @@ GEMMA_RPM = 30
 
 # Символов на токен у русского текста.
 CHARS_PER_TOKEN = 3.2
+
+AI_FAILS_BEFORE_SLEEP = 10
+AI_SLEEP_AFTER_FAILS_SEC = 60 * 30
