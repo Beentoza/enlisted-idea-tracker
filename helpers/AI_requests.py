@@ -258,15 +258,15 @@ def SLM_request(text: str, *, prompt: str, schema: type[BaseModel],
                 correct_tpm=correct_tpm)
 
 
-def LLM_request(text: str, *, prompt: str, schema: type[BaseModel], timeout_ms: int,
-                max_output_tokens: int | None = None) -> str:
+def LLM_request(text: str | list, *, prompt: str | list, schema: type[BaseModel], timeout_ms: int,
+                max_output_tokens: int | None = None, thinking: bool = False) -> str:
     config = types.GenerateContentConfig(
         system_instruction=prompt,
         temperature=0,
         response_mime_type="application/json", # making so model will answer in json format
-        response_schema=schema, # making model to take OUR model of json will look
+        response_schema=schema, # making model to take OUR model of json
         max_output_tokens=max_output_tokens,
-        thinking_config=types.ThinkingConfig(thinking_budget=0),
+        thinking_config=None if thinking else types.ThinkingConfig(thinking_budget=0),
         http_options=types.HttpOptions(timeout=timeout_ms),
     )
     return _run(text, model=constants.LLM_MODEL, config=config, stream=False)

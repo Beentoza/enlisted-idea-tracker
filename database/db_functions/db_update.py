@@ -14,7 +14,7 @@ from database.models.Updates import Update
 from helpers.logger import internal_logger as logger
 
 
-def add_update(session, news_id, title, text, published_at, site_tag=None):
+def add_update(session, news_id, title, text, published_at, site_tag=None, images=None):
     """Кладёт/обновляет новость в ПЕРЕДАННУЮ сессию через PG UPSERT.
     Только execute — commit/rollback за UnitOfWork (тот же контракт, что add_topic).
 
@@ -30,7 +30,8 @@ def add_update(session, news_id, title, text, published_at, site_tag=None):
     site_tag НЕ пропускается через set_ по-особому: он тоже зеркало сайта, и
     если редактор снял тег, перекраул обязан снять его и у нас.
     """
-    values = dict(title=title, text=text, site_tag=site_tag, published_at=published_at)
+    values = dict(title=title, text=text, site_tag=site_tag,
+                  images=list(images or []), published_at=published_at)
     stmt = insert(Update).values(news_id=news_id, **values).on_conflict_do_update(
         index_elements=["news_id"],   # PK новости
         set_=values,

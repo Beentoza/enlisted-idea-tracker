@@ -56,7 +56,9 @@ from constants.cut import (
 )
 from constants.patchnote import (
     PATCH_CATS,
-    PATCH_WORKERS
+    PATCH_WORKERS,
+    PATCH_REQUEST_TIMEOUT_MS,
+    MAX_UPDATE_RETRIES
 )
 from constants.news import (
     NEWS_SITE,
@@ -68,12 +70,15 @@ from constants.news import (
     NEWS_TRIES,
     NEWS_MAX_PAGES,
     NEWS_UA,
+    NEWS_STATIC,
     NEWS_SEL_TITLE,
     NEWS_SEL_TAG,
     NEWS_SEL_DATE,
     NEWS_SEL_BODY,
     NEWS_SEL_BLOCKS,
     NEWS_SEL_DROP,
+    NEWS_SEL_IMG,
+    NEWS_SEL_CAPTION,
     NEWS_DROP_LINES,
     NEWS_MONTHS,
     NEWS_PATCH_TAGS,
