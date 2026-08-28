@@ -330,6 +330,17 @@ def validate_dupes(text_edits, image_edits):
     return edits, dropped
 
 
+def collect_blocks(rows, blocks: dict[str, str], source: str, note_field: str) -> list[dict]:
+    by_id = {row["id"]: row for row in rows}
+    return [
+        {"source": source, "source_id": block_id,
+         "verdict": by_id[block_id]["verdict"],
+         "note": by_id[block_id].get(note_field),
+         "body": body}
+        for block_id, body in blocks.items() if block_id in by_id
+    ]
+
+
 def format_answer(response: str | None, text_blocks: dict[str, str],
                   image_blocks: dict[str, str]):
     """Transforming answer into a list of edits.
@@ -343,23 +354,31 @@ def format_answer(response: str | None, text_blocks: dict[str, str],
     """
     parsed = parse(response)
     if parsed is None:
-        return None, 0
+        return None, None, "broken_answer"
 
     text_content, images_rows, missing = validate_rows_ids(text_blocks, image_blocks, parsed)
     if missing:
-        return None, 0
+        return None, None, "missing_ids"
 
     text_rows, text_skipped, text_dropped = validate_text_columns(text_content)
+    if text_dropped:
+        return None, None, "empty_field"
 
-    text_edits, dropped = collect_text_edits(text_rows, text_blocks)
-    image_edits = []
-    if images_rows:
-        image_content, image_decor, image_dropped = validate_image_columns(images_rows)
-        image_edits  = collect_image_edits(image_content)
+    image_content, image_decor, image_dropped = validate_image_columns(images_rows)
+    if image_dropped:
+        return None, None, "empty_field"
 
+    text_edits, no_anchor = collect_text_edits(text_rows, text_blocks)
+    if no_anchor:
+        return None, None, "no_anchor"
+
+    image_edits = collect_image_edits(image_content)
 
     edits, dropped = validate_dupes(text_edits, image_edits)
+    if edits is None:
+        return None, None, "looping"
 
+    stored = (collect_blocks(text_rows + text_skipped, text_blocks, "text", "reason")
+              + collect_blocks(image_content + image_decor, image_blocks, "img", "desc"))
 
-    return edits
-
+    return edits, stored, None

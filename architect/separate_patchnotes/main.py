@@ -8,6 +8,7 @@ from google.genai import types
 from architect.gather_news import fetch
 from helpers.AI_requests import LLM_request
 from architect.separate_patchnotes import AI_request
+from architect.separate_patchnotes import validate_response
 
 def take_update():
     """Taking update topic which is not taken yet or failed"""
@@ -68,16 +69,32 @@ def serialize(data):
     return final_text, sent_blocks, sent_images
 
 
-def ask_gemini(payload):
-    return ""
+def validate_answer(response, sent_blocks, sent_images):
+    return validate_response.format_answer(response, sent_blocks, sent_images)
 
 
-def validate_answer(response):
-    return None
+def store_patchnotes(note_id, blocks, patchnotes):
+    with UnitOfWork() as uow:
+        return db_patchnote.successful_patchnote(uow.session, note_id, blocks, patchnotes)
 
 
-def store_patchnotes(update, patchnotes):
-    return 0
+def drop_patchnote(note_id):
+    with UnitOfWork() as uow:
+        db_patchnote.failed_patchnote(uow.session, note_id)
+
+
+async def sweep_orphans() -> None:
+    """If bug happened and update didn't get a status within
+    constants.PATCH_DEADLINE_MIN minutes, we're clearing it: removing took_at and status"""
+    logger.info("Cleaner started work")
+    while True:
+
+        with UnitOfWork() as uow:
+            rows = db_patchnote.get_bugged_updates(uow.session, constants.PATCH_DEADLINE_MIN)
+            for (news_id,) in rows:
+                db_patchnote.release_patchnote(uow.session, news_id)
+
+        await asyncio.sleep(constants.PATCH_SWEEPER_POLL_SEC)
 
 
 async def launch_patchnotes(worker_no: int = 0) -> None:
@@ -92,26 +109,29 @@ async def launch_patchnotes(worker_no: int = 0) -> None:
         request_text, sent_blocks, sent_images = serialize(data)
         logger.info(f"{tag}: update {data['id']} serialized into {len(request_text)} parts")
 
-        ai_response = AI_request.cut(request_text)
+        ai_response = AI_request.separate(request_text)
 
+        edits, blocks, fail_reason = await asyncio.to_thread(
+            validate_answer, ai_response, sent_blocks, sent_images)
 
+        if edits is None:
+            logger.warning(f"{tag}: update {data['id']} dropped: {fail_reason}")
+            await asyncio.to_thread(drop_patchnote, data['id'])
+        else:
+            stored = await asyncio.to_thread(store_patchnotes, data['id'], blocks, edits)
+            logger.info(f"{tag}: update {data['id']} stored {stored} patchnotes "
+                        f"from {len(blocks)} blocks")
 
-        # validate TODO
-        # send into DB TODO
-
-        # response = await asyncio.to_thread(ask_gemini, payload)
-        #
-        # patchnotes = await asyncio.to_thread(validate_answer, response)
-        #
-        # await asyncio.to_thread(store_patchnotes, update, patchnotes)
+        await asyncio.sleep(constants.PATCH_SLEEP_SEC)
 
 
 async def router() -> None:
     logger.info("Router started work")
     await asyncio.gather(
         *[launch_patchnotes(i) for i in range(constants.PATCH_WORKERS)],
+        sweep_orphans(),
     )
 
-#
-# if __name__ == "__main__":
-#     asyncio.run(router())
+
+if __name__ == "__main__":
+    asyncio.run(router())

@@ -1,19 +1,21 @@
 
 from datetime import datetime, timezone, timedelta
 
-from sqlalchemy import select, update, delete
+from sqlalchemy import select, update, delete, func
 
 import constants
 from database.models.PatchNotes import PatchNote
+from database.models.PatchBlocks import PatchBlock
 from database.models.Updates import Update
 from helpers.logger import internal_logger as logger
 
 
 
 _FREE = (
+    Update.our_tag == constants.PATCH_TAG,
     Update.status.is_not(True),
     Update.took_at.is_(None),
-    Update.retries < constants.MAX_UPDATE_RETRIES,
+    func.coalesce(Update.retries, 0) < constants.MAX_UPDATE_RETRIES,
 )
 
 
@@ -31,6 +33,20 @@ def get_topic(session):
 
 
 
+def get_bugged_updates(session, timer):
+    logger.debug("Called function")
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=timer)
+    rows = session.execute(
+        select(Update.news_id)
+        .where(Update.status.is_not(True),
+               Update.took_at.is_not(None),
+               Update.took_at < cutoff)
+        .order_by(Update.news_id)
+        .with_for_update(skip_locked=True)
+    ).all()
+    return rows
+
+
 def update_topic(session, note_id):
     logger.debug("Called function")
     result = session.execute(
@@ -41,30 +57,44 @@ def update_topic(session, note_id):
     return result.rowcount
 
 
-def successful_patchnote(session, note_id, notes):
-    rows = [
-            {"patchnote_topic_id": note_id, "num": num, "patchnote": patchnote, "anchor": anchor}
-            for num, (patchnote, anchor) in enumerate(notes, start=1)
-        ]
-    if rows:
-        session.execute(PatchNote.__table__.insert(), rows)
+def successful_patchnote(session, note_id, blocks, notes):
+    logger.debug("Called function")
+    session.execute(delete(PatchNote).where(PatchNote.patchnote_topic_id == note_id))
+    session.execute(delete(PatchBlock).where(PatchBlock.news_id == note_id))
+
+    block_rows = [
+        {"news_id": note_id, "source": block["source"], "source_id": block["source_id"],
+         "verdict": block["verdict"], "note": block["note"], "body": block["body"]}
+        for block in blocks
+    ]
+    if block_rows:
+        session.execute(PatchBlock.__table__.insert(), block_rows)
+
+    note_rows = [
+        {"patchnote_topic_id": note_id, "num": num, "source": note["source"],
+         "source_id": note["source_id"], "proof": note["proof"], "type": note["type"],
+         "scope": note["scope"], "change": note["change"], "patchnote": note["text"],
+         "flag": note["flag"]}
+        for num, note in enumerate(notes, start=1)
+    ]
+    if note_rows:
+        session.execute(PatchNote.__table__.insert(), note_rows)
 
     session.execute(
         update(Update)
         .where(Update.news_id == note_id)
         .values(status=True)
     )
-    return len(rows)
+    return len(note_rows)
 
 
 def failed_patchnote(session, note_id):
-
+    logger.debug("Called function")
     session.execute(
         update(Update)
         .where(Update.news_id == note_id)
-        .values(status=False, retries=Update.retries + 1)
+        .values(status=False, took_at=None, retries=Update.retries + 1)
     )
-
 
 
 def release_patchnote(session, note_id):

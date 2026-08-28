@@ -11,6 +11,7 @@ from database.models.Suggestions import Suggestion
 from database.models.CutTopics import CutTopic
 from database.models.Updates import Update
 from database.models.PatchNotes import PatchNote
+from database.models.PatchBlocks import PatchBlock
 
 __all__ = ["Topic", "Post", "User", "PostHostility", "AuthorMonth", "PostTag",
-           "AuthorPart", "ThemeSource", "Suggestion", "CutTopic", "Update", "PatchNote"]
+           "AuthorPart", "ThemeSource", "Suggestion", "CutTopic", "Update", "PatchNote", "PatchBlock"]

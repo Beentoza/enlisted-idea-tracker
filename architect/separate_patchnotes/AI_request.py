@@ -47,7 +47,7 @@ class Cut(BaseModel):
 SYSTEM_INSTRUCTION = (Path(__file__).resolve().parent / "patch_prompt_ru.txt").read_text(encoding="utf-8")
 
 
-def cut(payload: list) -> str:
+def separate(payload: list) -> str:
     """Asking AI for:
     check every paragraph,
     if there's no updates, return skip, and give short reason, why.
