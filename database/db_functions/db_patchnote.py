@@ -93,7 +93,7 @@ def failed_patchnote(session, note_id):
     session.execute(
         update(Update)
         .where(Update.news_id == note_id)
-        .values(status=False, took_at=None, retries=Update.retries + 1)
+        .values(status=False, took_at=None, retries=func.coalesce(Update.retries, 0) + 1)
     )
 
 

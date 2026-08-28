@@ -94,17 +94,18 @@ def _validate_row_ids(sent_ids, returned_ids):
 
     ok = [by_id[i] for i in sent_ids if i in by_id]
 
-    return ok, missing
+    return ok, missing, foreign
 
-def validate_rows_ids(sent_text_ids: dict[str, str], sent_image_ids: dict[str, str], rows) -> tuple[list, list, set]:
+def validate_rows_ids(sent_text_ids: dict[str, str], sent_image_ids: dict[str, str], rows) -> tuple[list, list, set, set]:
     """Checking for correct ids to text and images separately
     unite missed ones, because if 1 id is missed, we will abandon answer from AI, so matters only count
     """
-    ok_text, missed_text = _validate_row_ids(sent_text_ids, rows["blocks"])
-    ok_images, missed_images = _validate_row_ids(sent_image_ids, rows["images"])
+    ok_text, missed_text, foreign_text = _validate_row_ids(sent_text_ids, rows["blocks"])
+    ok_images, missed_images, foreign_images = _validate_row_ids(sent_image_ids, rows["images"])
     missed = missed_text | missed_images
+    foreign = foreign_text | foreign_images
 
-    return ok_text, ok_images, missed
+    return ok_text, ok_images, missed, foreign
 
 
 def image_dupes(image_rows) -> set:
@@ -356,9 +357,11 @@ def format_answer(response: str | None, text_blocks: dict[str, str],
     if parsed is None:
         return None, None, "broken_answer"
 
-    text_content, images_rows, missing = validate_rows_ids(text_blocks, image_blocks, parsed)
+    text_content, images_rows, missing, foreign = validate_rows_ids(text_blocks, image_blocks, parsed)
     if missing:
         return None, None, "missing_ids"
+    if foreign:
+        return None, None, "foreign_ids"
 
     text_rows, text_skipped, text_dropped = validate_text_columns(text_content)
     if text_dropped:

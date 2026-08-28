@@ -45,7 +45,7 @@ def serialize(data):
     """
     final_text = []
     sent_blocks, sent_images = {}, {}
-    final_text.append(f"#TITLE: {data['title']}")
+    final_text.append(f"[title] {data['title']}")
     paragraphs = data['text'].split('\n')
     images = data['images']
     if isinstance(images, str):
@@ -119,8 +119,8 @@ async def launch_patchnotes(worker_no: int = 0) -> None:
             await asyncio.to_thread(drop_patchnote, data['id'])
         else:
             stored = await asyncio.to_thread(store_patchnotes, data['id'], blocks, edits)
-            logger.info(f"{tag}: update {data['id']} stored {stored} patchnotes "
-                        f"from {len(blocks)} blocks")
+            logger.success(f"{tag}: update {data['id']} stored {stored} patchnotes "
+                           f"from {len(blocks)} blocks")
 
         await asyncio.sleep(constants.PATCH_SLEEP_SEC)
 
