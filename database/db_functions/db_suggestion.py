@@ -29,11 +29,14 @@
 """
 from datetime import datetime, timezone, timedelta
 
-from sqlalchemy import select, update, delete
+from sqlalchemy import select, update, delete, func
 
 import constants
 from database.models.CutTopics import CutTopic
 from database.models.Suggestions import Suggestion
+from database.models.SuggestionPatchnote import SuggestionPatchnote
+from database.models.PatchNotes import PatchNote
+from database.models.Updates import Update
 from helpers.logger import internal_logger as logger
 
 
@@ -50,6 +53,14 @@ _COLS = (
     CutTopic.topic_id,
     CutTopic.tokens_input,
     CutTopic.tokens_output,
+)
+
+_JUDGE_FREE = (
+    Suggestion.judge_status.is_not(True),
+    Suggestion.judge_created_at.is_(None),
+    Suggestion.judge_candidate_ids.is_not(None),
+    func.cardinality(Suggestion.judge_candidate_ids) > 0,
+    Suggestion.judge_retries < constants.MAX_JUDGE_RETRIES,
 )
 
 
@@ -248,3 +259,102 @@ def release_topic(session, topic_id):
         .values(model=None, status=None, created_at=None)
     )
     return result.rowcount
+
+
+def get_unembedded(session, limit):
+    logger.debug("Called function")
+    stmt = (select(Suggestion.id, Suggestion.suggestion)
+            .where(Suggestion.embedding.is_(None))
+            .order_by(Suggestion.id)
+            .limit(limit))
+    return session.execute(stmt).all()
+
+
+def set_embeddings(session, rows):
+    logger.debug("Called function")
+    session.execute(update(Suggestion), rows)
+    return len(rows)
+
+
+def get_suggestion_for_judge(session):
+    logger.debug("Called function")
+    stmt = (select(Suggestion.id, Suggestion.topic_id, Suggestion.suggestion, Suggestion.judge_candidate_ids)
+            .where(*_JUDGE_FREE)
+            .order_by(Suggestion.id)
+            .limit(1)
+            .with_for_update(skip_locked=True))
+    return session.execute(stmt).first()
+
+
+def get_judge_candidates(session, patchnote_ids):
+    logger.debug("Called function")
+    stmt = (select(PatchNote.id, PatchNote.type, PatchNote.scope, PatchNote.proof,
+                   PatchNote.patchnote, Update.published_at)
+            .join(Update, Update.news_id == PatchNote.patchnote_topic_id)
+            .where(PatchNote.id.in_(patchnote_ids)))
+    return session.execute(stmt).all()
+
+
+def update_suggestion_judge(session, suggestion_id, model):
+    logger.debug("Called function")
+    result = session.execute(
+        update(Suggestion)
+        .where(Suggestion.id == suggestion_id)
+        .values(judge_model=model, judge_created_at=datetime.now(timezone.utc))
+    )
+    return result.rowcount
+
+
+def judge_success(session, suggestion_id, verdicts):
+    logger.debug("Called function")
+    session.execute(delete(SuggestionPatchnote).where(SuggestionPatchnote.suggestion_id == suggestion_id))
+
+    rows = [
+        {"suggestion_id": suggestion_id, "patchnote_id": patchnote_id,
+         "relation": relation, "scope": scope, "judge_expl": judge_expl}
+        for patchnote_id, relation, scope, judge_expl in verdicts
+    ]
+    if rows:
+        session.execute(SuggestionPatchnote.__table__.insert(), rows)
+
+    session.execute(
+        update(Suggestion)
+        .where(Suggestion.id == suggestion_id)
+        .values(judge_status=True, judge_fail_reason=None)
+    )
+    return len(rows)
+
+
+def judge_failed(session, suggestion_id, reason):
+    logger.debug("Called function")
+    result = session.execute(
+        update(Suggestion)
+        .where(Suggestion.id == suggestion_id)
+        .values(judge_status=False, judge_model=None, judge_created_at=None,
+                judge_retries=Suggestion.judge_retries + 1, judge_fail_reason=reason)
+    )
+    return result.rowcount
+
+
+def release_suggestion_judge(session, suggestion_id):
+    logger.debug("Called function")
+    result = session.execute(
+        update(Suggestion)
+        .where(Suggestion.id == suggestion_id)
+        .values(judge_model=None, judge_status=None, judge_created_at=None)
+    )
+    return result.rowcount
+
+
+def get_bugged_judges(session, timer):
+    logger.debug("Called function")
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=timer)
+    rows = session.execute(
+        select(Suggestion.id)
+        .where(Suggestion.judge_status.is_not(True),
+               Suggestion.judge_model.is_not(None),
+               Suggestion.judge_created_at < cutoff)
+        .order_by(Suggestion.id)
+        .with_for_update(skip_locked=True)
+    ).all()
+    return rows

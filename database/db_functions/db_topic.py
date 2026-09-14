@@ -66,6 +66,13 @@ def add_topic(
     logger.debug(f"Upserted topic {topic_id}: {title}")
 
 
+def get_title_created(session, topic_id):
+    logger.debug("Called function")
+    return session.execute(
+        select(Topic.title, Topic.created_at).where(Topic.topic_id == topic_id)
+    ).first()
+
+
 def get_topics_missing_highest_post_number(session):
     """(topic_id, slug) тех тем, где highest_post_number ещё не забэкфиллен —
     для backfill_highest_post_number.py. Только select, транзакцией владеет UnitOfWork.

@@ -54,6 +54,14 @@ from constants.cut import (
     CUT_OUTPUT_BASE,
     CUT_OUTPUT_PER_CHAR,
 )
+from constants.judge import (
+    MAX_JUDGE_RETRIES,
+    JUDGE_DEADLINE_MIN,
+    JUDGE_SWEEPER_POLL_SEC,
+    JUDGE_WORKERS,
+    JUDGE_REQUEST_TIMEOUT_MS,
+    JUDGE_PROMPT_TOKENS,
+)
 from constants.patchnote import (
     PATCH_CATS,
     PATCH_TAG,

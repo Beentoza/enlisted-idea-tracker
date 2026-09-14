@@ -1,7 +1,9 @@
 from sqlalchemy import (
-    Column, Integer, SmallInteger, Text,
+    Column, Integer, SmallInteger, Text, REAL,
     ForeignKey, ForeignKeyConstraint, UniqueConstraint
 )
+
+from sqlalchemy.dialects.postgresql import ARRAY
 
 from database.factory import Base
 
@@ -22,6 +24,7 @@ class PatchNote(Base):
     change = Column(Text, nullable=False)
     patchnote = Column(Text, nullable=False)
     flag = Column(Text, nullable=True)
+    embedding = Column(ARRAY(REAL), nullable=True)
 
     __table_args__ = (
         UniqueConstraint("patchnote_topic_id", "num",

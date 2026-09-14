@@ -1,6 +1,6 @@
 from sqlalchemy import (
-    Column, Integer, BigInteger, SmallInteger, Text,
-    ForeignKey, UniqueConstraint
+    Column, Integer, BigInteger, SmallInteger, Text, REAL, DateTime, Boolean,
+    ForeignKey, UniqueConstraint, Index, text
 )
 from sqlalchemy.dialects.postgresql import ARRAY
 
@@ -28,7 +28,16 @@ class Suggestion(Base):
     suggestion = Column(Text, nullable=False)
     patchnote_ids = Column(ARRAY(Integer), nullable=True)
     anchor = Column(Text, nullable=True)
+    embedding = Column(ARRAY(REAL), nullable=True)
+
+    judge_candidate_ids = Column(ARRAY(Integer), nullable=True)
+    judge_created_at = Column(DateTime(timezone=True), nullable=True)
+    judge_model = Column(Text, nullable=True)
+    judge_status = Column(Boolean, nullable=True)
+    judge_retries = Column(SmallInteger, nullable=False, server_default=text("0"))
+    judge_fail_reason = Column(Text, nullable=True)
 
     __table_args__ = (
         UniqueConstraint("topic_id", "num", name="uq_suggestions_topic_num"),
+        Index("ix_suggestions_judge_model_status", "judge_model", "judge_status"),
     )

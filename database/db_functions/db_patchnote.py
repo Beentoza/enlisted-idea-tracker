@@ -105,3 +105,18 @@ def release_patchnote(session, note_id):
         .values(status=None, took_at=None)
     )
     return result.rowcount
+
+
+def get_unembedded(session, limit):
+    logger.debug("Called function")
+    stmt = (select(PatchNote.id, PatchNote.patchnote)
+            .where(PatchNote.embedding.is_(None))
+            .order_by(PatchNote.id)
+            .limit(limit))
+    return session.execute(stmt).all()
+
+
+def set_embeddings(session, rows):
+    logger.debug("Called function")
+    session.execute(update(PatchNote), rows)
+    return len(rows)
