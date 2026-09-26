@@ -1,5 +1,5 @@
 from sqlalchemy import (
-    Column, Integer, SmallInteger, BigInteger, Text, Boolean, DateTime,
+    Column, Integer, SmallInteger, BigInteger, Text, Boolean, DateTime, Float,
 )
 from sqlalchemy.orm import relationship
 
@@ -62,6 +62,19 @@ class User(Base):
     # По какому срезу данных вынесен вердикт: без даты снимок не проверить —
     # не видно, гоняли отбор до последнего краула или после.
     wrapped_checked_at = Column(DateTime(timezone=True), nullable=True)
+    harsh_share = Column(Float, nullable=True)
+    friendly_share = Column(Float, nullable=True)
+    harsh_score = Column(SmallInteger, nullable=True)
+    friendly_score = Column(SmallInteger, nullable=True)
+    topic_count = Column(Integer, nullable=True)
+    post_count = Column(Integer, nullable=True)
+    likes_per_post = Column(Float, nullable=True)
+    topic_score = Column(SmallInteger, nullable=True)
+    post_score = Column(SmallInteger, nullable=True)
+    like_score = Column(SmallInteger, nullable=True)
+    idea_count = Column(Integer, nullable=True)
+    idea_uniqueness = Column(Float, nullable=True)
+    creativity_score = Column(SmallInteger, nullable=True)
 
     # --- игровые id (из user_custom_fields) --------------------------------
     gaijin_id = Column(Text, nullable=True, index=True)  # ['gaijin_id'] — durable id, есть у всех, по нему ищем

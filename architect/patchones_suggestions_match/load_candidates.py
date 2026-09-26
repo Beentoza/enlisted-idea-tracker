@@ -7,17 +7,24 @@ from database.models.Suggestions import Suggestion
 from database.uow import UnitOfWork
 from helpers.logger import internal_logger as logger
 
-SRC = Path(__file__).resolve().parent.parent.parent / "architect_probe" / "judge_tasks_all.jsonl"
+PROBE = Path(__file__).resolve().parent.parent.parent / "architect_probe"
+SRC = PROBE / "judge_tasks_all.jsonl"
+SHARDS = PROBE / "shards"
+
+
+def _tasks():
+    if SRC.exists():
+        with SRC.open(encoding="utf-8") as fh:
+            for line in fh:
+                if line.strip():
+                    yield json.loads(line)
+        return
+    for shard in sorted(SHARDS.glob("judge_tasks_all_*.json")):
+        yield from json.loads(shard.read_text(encoding="utf-8"))
 
 
 def load_candidates():
-    rows = []
-    with SRC.open(encoding="utf-8") as fh:
-        for line in fh:
-            if not line.strip():
-                continue
-            t = json.loads(line)
-            rows.append((t["topic_id"], t["num"], [int(c["id"]) for c in t["cand"]]))
+    rows = [(t["topic_id"], t["num"], [int(c["id"]) for c in t["cand"]]) for t in _tasks()]
 
     written = 0
     with UnitOfWork() as uow:

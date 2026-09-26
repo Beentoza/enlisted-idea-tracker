@@ -61,6 +61,7 @@ from constants.judge import (
     JUDGE_WORKERS,
     JUDGE_REQUEST_TIMEOUT_MS,
     JUDGE_PROMPT_TOKENS,
+    JUDGE_TOKENS_OUTPUT,
 )
 from constants.patchnote import (
     PATCH_CATS,

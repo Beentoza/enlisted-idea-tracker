@@ -46,6 +46,7 @@ def ask(text: str) -> list:
         prompt_tokens=constants.JUDGE_PROMPT_TOKENS,
         tokens_input=max(len(text) // 3, 1),
         timeout_ms=constants.JUDGE_REQUEST_TIMEOUT_MS,
+        max_output_tokens=constants.JUDGE_TOKENS_OUTPUT,
         correct_tpm=True)
     if not raw:
         raise RuntimeError("SLM_request вернул пусто")

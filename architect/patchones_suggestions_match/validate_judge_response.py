@@ -1,6 +1,9 @@
+import re
+
 from helpers.logger import internal_logger as logger
 
 _VERDICTS = {"done", "near", "same", "no"}
+_ID_RE = re.compile(r"\d+")
 
 
 def format_answer(items: list, candidate_ids) -> list[tuple[int, str, str, str]] | None:
@@ -15,16 +18,20 @@ def format_answer(items: list, candidate_ids) -> list[tuple[int, str, str, str]]
     """
     candidate_ids = {int(c) for c in candidate_ids}
     verdicts = []
+    seen = set()
     for item in items:
         if not isinstance(item, dict):
             continue
-        try:
-            pid = int(item.get("id"))
-        except (TypeError, ValueError):
+        match = _ID_RE.search(str(item.get("id") or ""))
+        if not match:
             logger.warning(f"judge item with a bad id: {item.get('id')!r}")
             continue
+        pid = int(match.group())
         if pid not in candidate_ids:
             logger.warning(f"judge returned patchnote {pid}, not among sent candidates")
+            continue
+        if pid in seen:
+            logger.warning(f"judge repeated patchnote {pid}, dropping the repeat")
             continue
         verdict = item.get("verdict")
         if verdict not in _VERDICTS:
@@ -35,6 +42,7 @@ def format_answer(items: list, candidate_ids) -> list[tuple[int, str, str, str]]
             logger.warning(f"judge item {pid}: empty why")
             continue
         scope = str(item.get("scope") or "").strip()
+        seen.add(pid)
         verdicts.append((pid, verdict, scope, why))
 
     if not verdicts:

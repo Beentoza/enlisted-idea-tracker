@@ -184,13 +184,15 @@ def _run(text: str, *, model: str, config, stream: bool, prompt_tokens: int = 0,
     last_error = None
 
     i = 0
+    fails = 0
     while True: # making a request until it goes through, sleeping every 10 fails.
         # Sleep is on EVERY 10th fail, not only on the first one: the cell is still
         # taken, so the same cycle takes it to the api again after waking up
         i += 1
-        if i % constants.AI_FAILS_BEFORE_SLEEP == 0:
+        if fails == constants.AI_FAILS_BEFORE_SLEEP:
+            fails = 0
             logger.warning(f"{model} worker sleeping {constants.AI_SLEEP_AFTER_FAILS_SEC // 60} min "
-                           f"after {i} failed attempts, last error: {last_error}")
+                           f"after {i - 1} attempts, last error: {last_error}")
             time.sleep(constants.AI_SLEEP_AFTER_FAILS_SEC)
             logger.info(f"{model} resume work")
 
@@ -206,6 +208,8 @@ def _run(text: str, *, model: str, config, stream: bool, prompt_tokens: int = 0,
 
         except (httpx.HTTPError, errors.APIError) as error:
             last_error = error # only for the log of the sleep, nothing decides on it
+            if not (isinstance(error, errors.APIError) and error.code in (500, 503, 504)):
+                fails += 1
             minute_429 = _pause_after_error(error, model, minute_429)
             if minute_429 is None:
                 return ""
