@@ -8,6 +8,7 @@ general.py — общее (лимиты ключа, символы в токен
 from constants.posts import (
     LLM_MODEL,
     SLM_MODEL,
+    OR_MODEL,
     LLM_TOKENS_INPUT,
     LLM_TOKENS_OUTPUT,
     SLM_TOKENS_INPUT,
@@ -62,6 +63,10 @@ from constants.judge import (
     JUDGE_REQUEST_TIMEOUT_MS,
     JUDGE_PROMPT_TOKENS,
     JUDGE_TOKENS_OUTPUT,
+    OR_JUDGE_WORKERS,
+    OR_TOKENS_OUTPUT,
+    OR_REQUEST_TIMEOUT_SEC,
+    OR_RETRY_BUDGET_SEC,
 )
 from constants.patchnote import (
     PATCH_CATS,

@@ -1,4 +1,5 @@
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 
 import constants
 from architect.patchones_suggestions_match import select_suggestion, AI_request
@@ -23,12 +24,12 @@ async def sweep_orphans() -> None:
         await asyncio.sleep(constants.JUDGE_SWEEPER_POLL_SEC)
 
 
-async def launch_judge(worker_no: int = 0) -> None:
+async def launch_judge(worker_no: int = 0, model: str = constants.SLM_MODEL) -> None:
     """Main function of the judge, working for a few workers at once."""
-    tag = f"{constants.SLM_MODEL}#{worker_no}"
+    tag = f"{model}#{worker_no}"
     logger.info(f"{tag} started work")
     while True:
-        suggestion = await asyncio.to_thread(select_suggestion.take_suggestion, constants.SLM_MODEL)
+        suggestion = await asyncio.to_thread(select_suggestion.take_suggestion, model)
         if suggestion is None:
             logger.info(f"{tag}: no free suggestions left, band is closed")
             break
@@ -47,7 +48,7 @@ async def launch_judge(worker_no: int = 0) -> None:
         try:
             items, err = await asyncio.to_thread(
                 AI_request.judge, suggestion.suggestion,
-                topic["topic_title"], topic["created_at"], candidates)
+                topic["topic_title"], topic["created_at"], candidates, model)
         except SystemExit as e:
             logger.error(f"Daily quote expired (code: {e.code}), sleeping for 15 min")
             await asyncio.to_thread(release_suggestion, suggestion.id)
@@ -61,9 +62,12 @@ async def launch_judge(worker_no: int = 0) -> None:
 
 async def router() -> None:
     logger.info("Router started work")
+    workers = constants.JUDGE_WORKERS + constants.OR_JUDGE_WORKERS
+    asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(max_workers=workers + 4))
     await asyncio.gather(
         sweep_orphans(),
         *[launch_judge(i) for i in range(constants.JUDGE_WORKERS)],
+        *[launch_judge(i, constants.OR_MODEL) for i in range(constants.OR_JUDGE_WORKERS)],
     )
 
 

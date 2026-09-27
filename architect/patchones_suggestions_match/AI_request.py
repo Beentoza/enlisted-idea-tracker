@@ -53,8 +53,24 @@ def ask(text: str) -> list:
     return _items_of(raw)
 
 
-def judge(suggestion: str, topic_title: str, created_at: str, cand: list[dict]) -> tuple[list, str | None]:
+def ask_or(text: str) -> list:
+    raw = AI_requests.OR_request(
+        text, prompt=SYSTEM_INSTRUCTION, schema=Answer,
+        timeout_sec=constants.OR_REQUEST_TIMEOUT_SEC,
+        max_output_tokens=constants.OR_TOKENS_OUTPUT)
+    if not raw:
+        raise RuntimeError("OR_request вернул пусто")
+    return _items_of(raw)
+
+
+def judge(suggestion: str, topic_title: str, created_at: str, cand: list[dict],
+          model: str = constants.SLM_MODEL) -> tuple[list, str | None]:
     """Whole candidate list in one request; on failure, one candidate at a time."""
+    if model == constants.OR_MODEL:
+        try:
+            return ask_or(task_text(suggestion, topic_title, created_at, cand)), None
+        except Exception as exc:
+            return [], f"{type(exc).__name__}: {exc}"
     try:
         return ask(task_text(suggestion, topic_title, created_at, cand)), None
     except Exception:
