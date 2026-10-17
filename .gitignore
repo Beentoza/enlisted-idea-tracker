@@ -10,3 +10,4 @@ architect_probe
 runs
 _baseline_author_month_*.csv
 architect/gather_news/*
+_archive
