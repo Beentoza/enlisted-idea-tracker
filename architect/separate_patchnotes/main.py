@@ -127,10 +127,10 @@ async def launch_patchnotes(worker_no: int = 0) -> None:
 
 async def router() -> None:
     logger.info("Router started work")
-    await asyncio.gather(
-        *[launch_patchnotes(i) for i in range(constants.PATCH_WORKERS)],
-        sweep_orphans(),
-    )
+    sweeper = asyncio.create_task(sweep_orphans())
+    await asyncio.gather(*[launch_patchnotes(i) for i in range(constants.PATCH_WORKERS)])
+    sweeper.cancel()
+    logger.info("All workers are done, cleaner stopped")
 
 
 if __name__ == "__main__":
