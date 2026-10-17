@@ -69,10 +69,10 @@ async def launch_cut(worker_no: int = 0) -> None:
 
 async def router() -> None:
     logger.info("Router started work")
-    await asyncio.gather(
-        sweep_orphans(),
-        *[launch_cut(i) for i in range(constants.CUT_WORKERS)],
-    )
+    sweeper = asyncio.create_task(sweep_orphans())
+    await asyncio.gather(*[launch_cut(i) for i in range(constants.CUT_WORKERS)])
+    sweeper.cancel()
+    logger.info("All workers are done, cleaner stopped")
 
 
 if __name__ == "__main__":
