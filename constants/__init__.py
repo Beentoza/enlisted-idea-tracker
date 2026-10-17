@@ -99,9 +99,4 @@ from constants.news import (
     NEWS_SEL_CAPTION,
     NEWS_DROP_LINES,
     NEWS_MONTHS,
-    NEWS_PATCH_TAGS,
-    NEWS_DRAFT_TAGS,
-    NEWS_TITLE_UPDATE,
-    NEWS_TITLE_VERSION_RE,
-    NEWS_TITLE_DEL,
 )
