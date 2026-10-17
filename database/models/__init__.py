@@ -13,7 +13,9 @@ from database.models.Updates import Update
 from database.models.PatchNotes import PatchNote
 from database.models.PatchBlocks import PatchBlock
 from database.models.SuggestionPatchnote import SuggestionPatchnote
+from database.models.SiteSettings import SiteSettings
+from database.models.PageViews import PageView
 
 __all__ = ["Topic", "Post", "User", "PostHostility", "AuthorMonth", "PostTag",
            "AuthorPart", "ThemeSource", "Suggestion", "CutTopic", "Update", "PatchNote", "PatchBlock",
-           "SuggestionPatchnote"]
+           "SuggestionPatchnote", "SiteSettings", "PageView"]

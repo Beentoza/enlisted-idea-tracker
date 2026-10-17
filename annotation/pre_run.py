@@ -40,20 +40,26 @@ where p.author_id = users.id
 """
 
 # getting posts of this users
-sql_load_post_tag = f"""insert into post_tag (forum_post_id, author_id, text_clean, created_at)
-select  forum_post_id, author_id, text_clean, created_at
+sql_load_post_tag = f"""insert into post_tag (forum_post_id, author_id, text_clean,created_at)
+select  forum_post_id, author_id, text_clean, posts.created_at
 from posts
 join users on posts.author_id = users.id
-where users.wrapped_eligible is true and length(posts.text_clean) > {min_text_length}"""
+where users.wrapped_eligible is true and length(posts.text_clean) > {min_text_length}
+on conflict (forum_post_id) do nothing"""
 
 
 # separate posts by author and month
+# if post_count of this month didn't change - skipping
+# if post_count changed - adding new count
 sql_author_month = """
 insert into author_month (author_id, year_month, post_count)
 
 select author_id, date_trunc('month', created_at)::date as year_month, count(*)
 from post_tag
 group by author_id, year_month
+on conflict (author_id, year_month) do update
+SET post_count = excluded.post_count
+where author_month.post_count IS DISTINCT FROM excluded.post_count
 """
 
 
@@ -69,6 +75,7 @@ WITH nums AS (
     FROM post_tag pt
     JOIN author_month am ON am.author_id  = pt.author_id
                         AND am.year_month = date_trunc('month', pt.created_at)::date
+    WHERE pt.part_id IS NULL
 ),
 pref AS (
     SELECT author_month_id, rn,
@@ -102,6 +109,12 @@ cand_eval AS (
     LEFT JOIN pref l ON l.author_month_id = t.author_month_id AND l.rn = t.lo1
     GROUP BY 1, 2
 ),
+
+last_no AS (
+    SELECT ap.author_month_id, max(ap.part_no) as num
+    FROM author_part as ap
+    GROUP BY ap.author_month_id
+),
 geom AS (
     SELECT e.author_month_id, ceil(c.p::numeric / min(e.n))::int AS chunk
     FROM cand_eval e
@@ -109,11 +122,10 @@ geom AS (
     WHERE NOT e.over_budget
     GROUP BY e.author_month_id, c.p
 )
-INSERT INTO author_part (author_month_id, part_no, part_total, post_count,
+INSERT INTO author_part (author_month_id, part_no, post_count,
                          min_post_id, max_post_id, tokens_input, tokens_output)
 SELECT n.author_month_id,
-       ceil(n.rn::numeric / g.chunk)::int,
-       count(*) OVER (PARTITION BY n.author_month_id)::int,
+       coalesce(l.num, 0) + ceil(n.rn::numeric / g.chunk)::int,
        count(*)::int,
        min(n.forum_post_id),
        max(n.forum_post_id),
@@ -121,7 +133,8 @@ SELECT n.author_month_id,
        round({output_per_post}*count(*) + {output_base})::int
 FROM nums n
 JOIN geom g ON g.author_month_id = n.author_month_id
-GROUP BY n.author_month_id, 2;
+LEFT JOIN last_no l ON n.author_month_id = l.author_month_id  
+GROUP BY n.author_month_id, 2, l.num;
 """
 
 sql_part_id = """
@@ -132,16 +145,22 @@ WITH nums AS (
     FROM post_tag pt
     JOIN author_month am ON am.author_id  = pt.author_id
                         AND am.year_month = date_trunc('month', pt.created_at)::date
+    WHERE pt.part_id IS NULL
 ),
 geom AS (
-    SELECT author_month_id, max(post_count) AS chunk FROM author_part GROUP BY author_month_id
+    SELECT author_month_id,
+           max(post_count) AS chunk,
+           min(part_no) - 1 AS last_no
+    FROM author_part ap
+    WHERE NOT EXISTS (SELECT 1 FROM post_tag pt2 WHERE pt2.part_id = ap.id)
+    GROUP BY author_month_id
 )
 UPDATE post_tag pt
 SET part_id = ap.id
 FROM nums n
 JOIN geom g ON g.author_month_id = n.author_month_id
 JOIN author_part ap ON ap.author_month_id = n.author_month_id
-                   AND ap.part_no = ceil(n.rn::numeric / g.chunk)::int
+                   AND ap.part_no = g.last_no + ceil(n.rn::numeric / g.chunk)::int
 WHERE pt.id = n.post_tag_id;
 """
 

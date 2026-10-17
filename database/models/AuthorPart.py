@@ -26,8 +26,7 @@ class AuthorPart(Base):
 
     id = Column(Integer, primary_key=True)
     author_month_id = Column(Integer, ForeignKey("author_month.id"), nullable=False)
-    part_no = Column(SmallInteger, nullable=False)      # 1..part_total
-    part_total = Column(SmallInteger, nullable=False)   # N, чтобы reduce не пересчитывал
+    part_no = Column(SmallInteger, nullable=False)
 
     # Границы части ДЛЯ АУДИТА И ПЕРЕВЫВОДА: наименьший и наибольший
     # forum_post_id внутри части. Имена говорят именно это, а не «первый и

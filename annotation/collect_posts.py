@@ -51,7 +51,7 @@ def batch_posts_by_parts(parts):
         post_rows = posts_by_part(part.id)
         if not post_rows:
             logger.warning(f"part {part.id} (cell {part.author_month_id}, "
-                           f"part {part.part_no}/{part.part_total}) has no posts, "
+                           f"part {part.part_no}) has no posts, "
                            f"not sending it")
             continue
         payload.append({

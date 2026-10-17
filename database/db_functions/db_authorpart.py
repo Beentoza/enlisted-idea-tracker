@@ -67,7 +67,6 @@ _COLS = (
     AuthorPart.id,
     AuthorPart.author_month_id,
     AuthorPart.part_no,
-    AuthorPart.part_total,
     AuthorPart.post_count,
     AuthorPart.tokens_input,
     AuthorPart.tokens_output,

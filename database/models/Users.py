@@ -66,6 +66,8 @@ class User(Base):
     friendly_share = Column(Float, nullable=True)
     harsh_score = Column(SmallInteger, nullable=True)
     friendly_score = Column(SmallInteger, nullable=True)
+    mock_dev_share = Column(Float, nullable=True)
+    mock_dev_score = Column(SmallInteger, nullable=True)
     topic_count = Column(Integer, nullable=True)
     post_count = Column(Integer, nullable=True)
     likes_per_post = Column(Float, nullable=True)
@@ -79,5 +81,8 @@ class User(Base):
     # --- игровые id (из user_custom_fields) --------------------------------
     gaijin_id = Column(Text, nullable=True, index=True)  # ['gaijin_id'] — durable id, есть у всех, по нему ищем
     pixelstorm_id = Column(Text, nullable=True)          # ['PixelStorm_id'] — есть только у некоторых
+
+    username_lower = Column(Text, nullable=True)
+    site_hidden = Column(Boolean, nullable=False, server_default="false") # if users can see certain user
 
     traits = relationship("PostHostility", back_populates="author")
