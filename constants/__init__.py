@@ -78,6 +78,12 @@ from constants.patchnote import (
     PATCH_DEADLINE_MIN,
     PATCH_SWEEPER_POLL_SEC
 )
+from constants.embeddings import (
+    EMBED_MODEL,
+    EMBED_PROMPT,
+    EMBED_DB_BATCH,
+    EMBED_GPU_BATCH,
+)
 from constants.news import (
     NEWS_SITE,
     NEWS_LIST_PATH,

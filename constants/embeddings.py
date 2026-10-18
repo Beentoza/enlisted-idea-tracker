@@ -1,0 +1,5 @@
+EMBED_MODEL = "ai-forever/FRIDA"
+EMBED_PROMPT = "paraphrase"
+
+EMBED_DB_BATCH = 512
+EMBED_GPU_BATCH = 128
