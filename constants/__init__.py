@@ -84,6 +84,16 @@ from constants.embeddings import (
     EMBED_DB_BATCH,
     EMBED_GPU_BATCH,
 )
+from constants.score_pairs import (
+    SCORE_MODEL,
+    SCORE_INSTRUCT,
+    SCORE_MAX_LEN,
+    SCORE_GPU_BATCH,
+    SCORE_LEN_STEP,
+    SCORE_MIN_CE,
+    SCORE_JUDGE_MIN,
+    SCORE_DONE_MIN,
+)
 from constants.news import (
     NEWS_SITE,
     NEWS_LIST_PATH,
