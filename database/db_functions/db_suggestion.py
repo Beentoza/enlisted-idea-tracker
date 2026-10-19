@@ -33,6 +33,7 @@ from sqlalchemy import select, update, delete, func
 
 import constants
 from database.models.CutTopics import CutTopic
+from database.models.Topics import Topic
 from database.models.Suggestions import Suggestion
 from database.models.SuggestionPatchnote import SuggestionPatchnote
 from database.models.PatchNotes import PatchNote
@@ -180,9 +181,14 @@ def cut_success(session, topic_id, ideas, dropped=0):
     """
     logger.debug("Called function")
     session.execute(delete(Suggestion).where(Suggestion.topic_id == topic_id))
+    result = session.execute(
+        select(Topic.created_at)
+        .where(Topic.topic_id==topic_id))
+    created_at = result.scalar()
+
 
     rows = [
-        {"topic_id": topic_id, "num": num, "suggestion": suggestion, "anchor": anchor}
+        {"topic_id": topic_id, "num": num, "suggestion": suggestion, "anchor": anchor, 'last_checked_at': created_at}
         for num, (suggestion, anchor) in enumerate(ideas, start=1)
     ]
     if rows:
@@ -358,3 +364,21 @@ def get_bugged_judges(session, timer):
         .with_for_update(skip_locked=True)
     ).all()
     return rows
+
+def get_suggestions_data(session, limit):
+    result = session.execute(
+        select(Suggestion.id, Suggestion.suggestion, Suggestion.embedding, Suggestion.last_checked_at)
+        .where(Suggestion.last_checked_at < select(
+                func.max(Update.published_at))
+                .join(PatchNote, Update.news_id==PatchNote.patchnote_topic_id)
+                .scalar_subquery())
+        .limit(limit))
+
+    return result.all()
+
+def update_suggestions_check_time(session, ids):
+    session.execute(
+        update(Suggestion)
+        .where(Suggestion.id.in_(ids))
+        .values(last_checked_at=datetime.now(timezone.utc))
+    )

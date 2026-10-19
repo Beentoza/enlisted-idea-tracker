@@ -120,3 +120,13 @@ def set_embeddings(session, rows):
     logger.debug("Called function")
     session.execute(update(PatchNote), rows)
     return len(rows)
+
+def get_patchnote_data(session):
+    result = (
+        session.execute
+            (
+            select(PatchNote.id, PatchNote.proof, PatchNote.change, PatchNote.scope, PatchNote.patchnote, PatchNote.embedding, Update.published_at)
+            .join(Update, PatchNote.patchnote_topic_id==Update.news_id)
+                )
+            )
+    return result.all()

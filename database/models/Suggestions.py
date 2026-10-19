@@ -1,6 +1,6 @@
 from sqlalchemy import (
     Column, Integer, BigInteger, SmallInteger, Text, REAL, DateTime, Boolean,
-    ForeignKey, UniqueConstraint, Index, text
+    ForeignKey, UniqueConstraint, Index, text, Date
 )
 from sqlalchemy.dialects.postgresql import ARRAY
 
@@ -36,6 +36,7 @@ class Suggestion(Base):
     judge_status = Column(Boolean, nullable=True)
     judge_retries = Column(SmallInteger, nullable=False, server_default=text("0"))
     judge_fail_reason = Column(Text, nullable=True)
+    last_checked_at = Column(DateTime(timezone=True), nullable=False)
 
     __table_args__ = (
         UniqueConstraint("topic_id", "num", name="uq_suggestions_topic_num"),
