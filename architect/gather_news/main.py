@@ -5,8 +5,10 @@
     python -m architect.gather_news.main --new-only            # daily top-up
 """
 import argparse
+import datetime
 import sys
 import time
+from zoneinfo import ZoneInfo
 
 import constants
 from architect.gather_news import fetch, list_news, parse_article, tag_backfill
@@ -58,6 +60,7 @@ def crawl(limit: int = 0, start_page: int = 1, pages: int = 0,
                 continue
 
             item = parse_article.parse(html, news_id)
+            item['published_at'] = datetime.datetime.combine(item['published_at'], datetime.time(17), ZoneInfo("Europe/Moscow"))
             if item["site_tag"] is None:
                 no_tag += 1
 

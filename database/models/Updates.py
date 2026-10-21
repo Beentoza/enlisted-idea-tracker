@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, Text, Date, CheckConstraint, Boolean, SmallInteger, DateTime
+from sqlalchemy import Column, Integer, Text, CheckConstraint, Boolean, SmallInteger, DateTime
 from sqlalchemy import text as sa_text
 from sqlalchemy.dialects.postgresql import JSONB
 
@@ -23,7 +23,7 @@ class Update(Base):
     # "'[]'::jsonb" уезжает в DDL как '[]''::jsonb' — Postgres роняет ALTER
     images = Column(JSONB, nullable=False, default=list,
                     server_default=sa_text("'[]'::jsonb"))
-    published_at = Column(Date, nullable=False)
+    published_at = Column(DateTime(timezone=True), nullable=False)
     status = Column(Boolean, nullable=True)
     retries = Column(SmallInteger, nullable=True, default=0)
     took_at = Column(DateTime(timezone=True), nullable=True)

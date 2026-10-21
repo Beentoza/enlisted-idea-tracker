@@ -8,10 +8,8 @@
 """
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
-
 from database.models.Updates import Update
 from helpers.logger import internal_logger as logger
-
 
 def add_update(session, news_id, title, text, published_at, site_tag=None, images=None):
     """Кладёт/обновляет новость в ПЕРЕДАННУЮ сессию через PG UPSERT.
