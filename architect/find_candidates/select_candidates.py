@@ -3,8 +3,8 @@ import numpy as np
 import constants
 from architect.add_embeddings.select_embeddings import unembedded_rows
 from database.uow import UnitOfWork
-from database.db_functions import db_suggestion, db_patchnote
-import scoring
+from database.db_functions import db_suggestion, db_patchnote, db_candidates
+from architect.find_candidates import scoring
 
 def get_patchnotes():
     with UnitOfWork() as uow:
@@ -14,10 +14,16 @@ def get_ideas():
     with UnitOfWork() as uow:
         return db_suggestion.get_suggestions_data(uow.session, constants.EMBED_DB_BATCH)
 
-def update_idea_time_check(idea_rows):
+def save_candidates(idea_rows, candidates):
     ids = [row.id for row in idea_rows]
+    candidates = [
+        {"suggestion_id": suggestion_id, "patchnote_id": patchnote_id, "ce_score": score}
+        for suggestion_id, pairs in candidates
+        for patchnote_id, score in pairs
+    ]
     with UnitOfWork() as uow:
         db_suggestion.update_suggestions_check_time(uow.session, ids)
+        db_candidates.add_candidates(uow.session, candidates)
 
 def pick_candidates(idea_rows, patchnote_rows, word_index, pat_matrix, model):
     w = scoring.word_scores(word_index, [r.suggestion for r in idea_rows])
@@ -57,4 +63,8 @@ def main():
             break
 
         candidates = pick_candidates(idea_rows, patchnote_rows, word_index, pat_matrix, model)
-        update_idea_time_check(idea_rows)
+        save_candidates(idea_rows, candidates)
+
+
+if __name__ == "__main__":
+    main()
