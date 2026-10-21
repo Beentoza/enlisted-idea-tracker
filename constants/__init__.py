@@ -94,6 +94,13 @@ from constants.score_pairs import (
     SCORE_JUDGE_MIN,
     SCORE_DONE_MIN,
 )
+from constants.find_candidates import (
+    CAND_RERANK_MODEL,
+    CAND_RERANK_MAX_LEN,
+    CAND_RERANK_GPU_BATCH,
+    CAND_KEEP,
+    CAND_MIN_CE,
+)
 from constants.news import (
     NEWS_SITE,
     NEWS_LIST_PATH,
