@@ -127,6 +127,7 @@ def get_patchnote_data(session):
             (
             select(PatchNote.id, PatchNote.proof, PatchNote.change, PatchNote.scope, PatchNote.patchnote, PatchNote.embedding, Update.published_at)
             .join(Update, PatchNote.patchnote_topic_id==Update.news_id)
+            .order_by(PatchNote.id)
                 )
             )
     return result.all()

@@ -27,8 +27,8 @@ def pick_candidates(idea_rows, patchnote_rows, word_index, pat_matrix, model):
     for i, row in enumerate(idea_rows):
         mask = np.array([patchnote_row.published_at > row.last_checked_at for patchnote_row in patchnote_rows])
         w[i][~mask] = e[i][~mask] = -np.inf
-        a = np.argsort(-w[i])[:10]
-        b = np.argsort(-e[i])[:10]
+        a = np.argsort(-w[i], kind="stable")[:10]
+        b = np.argsort(-e[i], kind="stable")[:10]
         a = [j for j in a if w[i][j] > 0]
         b = [j for j in b if e[i][j] > -np.inf]
         cand = list(dict.fromkeys( a + b))
