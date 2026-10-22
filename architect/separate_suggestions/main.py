@@ -62,9 +62,9 @@ async def launch_cut(worker_no: int = 0) -> None:
             await asyncio.to_thread(mark_oversized, topic.topic_id)
             continue
 
-        ideas, dropped = format_answer(response, f"{payload['title']} {payload['text_clean']}")
+        ideas, dropped, reason = format_answer(response, f"{payload['title']} {payload['text_clean']}")
         await asyncio.to_thread(route_topic, topic.topic_id, ideas,
-                                "broken_answer" if response else "no_answer", dropped)
+                                reason or ("broken_answer" if response else "no_answer"), dropped)
 
 
 async def router() -> None:
