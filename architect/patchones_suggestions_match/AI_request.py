@@ -40,19 +40,6 @@ def _items_of(raw: str) -> list:
     return obj.get("items", []) if isinstance(obj, dict) else []
 
 
-def ask(text: str) -> list:
-    raw = AI_requests.SLM_request(
-        text, prompt=SYSTEM_INSTRUCTION, schema=Answer,
-        prompt_tokens=constants.JUDGE_PROMPT_TOKENS,
-        tokens_input=max(len(text) // 3, 1),
-        timeout_ms=constants.JUDGE_REQUEST_TIMEOUT_MS,
-        max_output_tokens=constants.JUDGE_TOKENS_OUTPUT,
-        correct_tpm=True)
-    if not raw:
-        raise RuntimeError("SLM_request вернул пусто")
-    return _items_of(raw)
-
-
 def ask_or(text: str) -> list:
     raw = AI_requests.OR_request(
         text, prompt=SYSTEM_INSTRUCTION, schema=Answer,
@@ -74,26 +61,10 @@ def ask_nim(text: str) -> list:
 
 
 def judge(suggestion: str, topic_title: str, created_at: str, cand: list[dict],
-          model: str = constants.SLM_MODEL) -> tuple[list, str | None]:
+          model: str) -> tuple[list, str | None]:
     """Whole candidate list in one request; on failure, one candidate at a time."""
-    if model == constants.OR_MODEL:
-        try:
-            return ask_or(task_text(suggestion, topic_title, created_at, cand)), None
-        except Exception as exc:
-            return [], f"{type(exc).__name__}: {exc}"
-    if model == constants.NIM_MODEL:
-        try:
-            return ask_nim(task_text(suggestion, topic_title, created_at, cand)), None
-        except Exception as exc:
-            return [], f"{type(exc).__name__}: {exc}"
+    ask = {constants.OR_MODEL: ask_or, constants.NIM_MODEL: ask_nim}[model]
     try:
         return ask(task_text(suggestion, topic_title, created_at, cand)), None
-    except Exception:
-        pass
-    items, errors = [], []
-    for c in cand:
-        try:
-            items += ask(task_text(suggestion, topic_title, created_at, [c]))
-        except Exception as exc:
-            errors.append(f"{type(exc).__name__}: {exc}")
-    return items, ("; ".join(errors) if errors else None)
+    except Exception as exc:
+        return [], f"{type(exc).__name__}: {exc}"

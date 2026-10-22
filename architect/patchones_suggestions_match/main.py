@@ -24,7 +24,7 @@ async def sweep_orphans() -> None:
         await asyncio.sleep(constants.JUDGE_SWEEPER_POLL_SEC)
 
 
-async def launch_judge(worker_no: int = 0, model: str = constants.SLM_MODEL) -> None:
+async def launch_judge(worker_no: int, model: str) -> None:
     """Main function of the judge, working for a few workers at once."""
     tag = f"{model}#{worker_no}"
     logger.info(f"{tag} started work")
@@ -62,11 +62,10 @@ async def launch_judge(worker_no: int = 0, model: str = constants.SLM_MODEL) -> 
 
 async def router() -> None:
     logger.info("Router started work")
-    workers = constants.JUDGE_WORKERS + constants.OR_JUDGE_WORKERS + constants.NIM_JUDGE_WORKERS
+    workers = constants.OR_JUDGE_WORKERS + constants.NIM_JUDGE_WORKERS
     asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(max_workers=workers + 4))
     await asyncio.gather(
         sweep_orphans(),
-        *[launch_judge(i) for i in range(constants.JUDGE_WORKERS)],
         *[launch_judge(i, constants.OR_MODEL) for i in range(constants.OR_JUDGE_WORKERS)],
         *[launch_judge(i, constants.NIM_MODEL) for i in range(constants.NIM_JUDGE_WORKERS)],
     )
