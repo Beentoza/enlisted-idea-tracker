@@ -9,6 +9,7 @@ from constants.posts import (
     LLM_MODEL,
     SLM_MODEL,
     OR_MODEL,
+    NIM_MODEL,
     LLM_TOKENS_INPUT,
     LLM_TOKENS_OUTPUT,
     SLM_TOKENS_INPUT,
@@ -67,6 +68,10 @@ from constants.judge import (
     OR_TOKENS_OUTPUT,
     OR_REQUEST_TIMEOUT_SEC,
     OR_RETRY_BUDGET_SEC,
+    NIM_JUDGE_WORKERS,
+    NIM_TOKENS_OUTPUT,
+    NIM_REQUEST_TIMEOUT_SEC,
+    NIM_RETRY_BUDGET_SEC,
 )
 from constants.patchnote import (
     PATCH_CATS,

@@ -2,7 +2,8 @@
 # The only place where a real model name lives — change it here to swap a model.
 LLM_MODEL = "models/gemini-3.1-flash-lite"
 SLM_MODEL = "models/gemma-4-31b-it"
-OR_MODEL = "nvidia/nemotron-3-super-120b-a12b:free"
+OR_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
+NIM_MODEL = "nvidia/nemotron-3-ultra-550b-a55b"
 
 LLM_TOKENS_INPUT = 48_376
 LLM_TOKENS_OUTPUT = 9_000

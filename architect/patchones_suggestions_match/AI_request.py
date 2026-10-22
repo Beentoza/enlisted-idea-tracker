@@ -63,12 +63,27 @@ def ask_or(text: str) -> list:
     return _items_of(raw)
 
 
+def ask_nim(text: str) -> list:
+    raw = AI_requests.NIM_request(
+        text, prompt=SYSTEM_INSTRUCTION, schema=Answer,
+        timeout_sec=constants.NIM_REQUEST_TIMEOUT_SEC,
+        max_output_tokens=constants.NIM_TOKENS_OUTPUT)
+    if not raw:
+        raise RuntimeError("NIM_request вернул пусто")
+    return _items_of(raw)
+
+
 def judge(suggestion: str, topic_title: str, created_at: str, cand: list[dict],
           model: str = constants.SLM_MODEL) -> tuple[list, str | None]:
     """Whole candidate list in one request; on failure, one candidate at a time."""
     if model == constants.OR_MODEL:
         try:
             return ask_or(task_text(suggestion, topic_title, created_at, cand)), None
+        except Exception as exc:
+            return [], f"{type(exc).__name__}: {exc}"
+    if model == constants.NIM_MODEL:
+        try:
+            return ask_nim(task_text(suggestion, topic_title, created_at, cand)), None
         except Exception as exc:
             return [], f"{type(exc).__name__}: {exc}"
     try:

@@ -360,3 +360,86 @@ def OR_request(text: str, *, prompt: str, schema: type[BaseModel], timeout_sec: 
         logger.info(f"[USAGE] {model} in={usage.get('prompt_tokens')} out={usage.get('completion_tokens')} "
                     f"reasoning={reasoning} total={usage.get('total_tokens')}")
         return _unfence(content)
+
+
+NIM_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
+_NIM_KEY = os.getenv("NVIDIA_API_KEY")
+
+
+def NIM_request(text: str, *, prompt: str, schema: type[BaseModel], timeout_sec: int,
+                max_output_tokens: int | None = None) -> str:
+    model = constants.NIM_MODEL
+    body = {
+        "model": model,
+        "temperature": 0,
+        "max_tokens": max_output_tokens,
+        "messages": [{"role": "system", "content": prompt},
+                     {"role": "user", "content": text}],
+        "response_format": {"type": "json_schema",
+                            "json_schema": {"name": schema.__name__, "strict": True,
+                                            "schema": schema.model_json_schema()}},
+    }
+    logger.info(f"Request to LLM from model {model}")
+
+    began = time.monotonic()
+    last_error = None
+    while True:
+        if time.monotonic() - began > constants.NIM_RETRY_BUDGET_SEC:
+            logger.error(f"{model} no answer for {constants.NIM_RETRY_BUDGET_SEC // 60} min, "
+                         f"exit code {OR_UNAVAILABLE}, last error: {last_error}")
+            sys.exit(OR_UNAVAILABLE)
+
+        try:
+            response = httpx.post(NIM_URL, json=body, headers={"Authorization": f"Bearer {_NIM_KEY}"},
+                                  proxy=_LLM_PROXY, timeout=timeout_sec)
+        except httpx.HTTPError as error:
+            last_error = error
+            logger.warning(f"{model} http error, waiting 20 sec {error}")
+            time.sleep(20)
+            continue
+
+        code = response.status_code
+        if code != 200:
+            last_error = f"{code} {response.text[:200]}"
+            if code in (401, 403, 404, 451):
+                logger.error(f"{model} unavailable, exit code {OR_UNAVAILABLE}: {last_error}")
+                sys.exit(OR_UNAVAILABLE)
+            if code == 400:
+                logger.error(f"{model} bad request {last_error}")
+                return ""
+            pause = 60 if code == 429 else 20
+            logger.warning(f"{model} API error, waiting {pause} sec {last_error}")
+            time.sleep(pause)
+            continue
+
+        try:
+            answer = response.json()
+        except ValueError as error:
+            last_error = error
+            logger.warning(f"{model} broken response body, waiting 20 sec {error}")
+            time.sleep(20)
+            continue
+
+        choice = (answer.get("choices") or [{}])[0]
+        content = (choice.get("message") or {}).get("content") or ""
+        finish = choice.get("finish_reason")
+        usage = answer.get("usage") or {}
+
+        if finish == "length":
+            logger.error(f"Model {model} hit the output ceiling, {usage}")
+            raise AnswerTooLong
+
+        if finish == "content_filter":
+            logger.error(f"{model} content denied, {usage}")
+            return ""
+
+        if finish != "stop" or not content:
+            last_error = f"finish {finish}, {len(content)} chars"
+            logger.warning(f"{model} empty answer ({last_error}), waiting 20 sec")
+            time.sleep(20)
+            continue
+
+        reasoning = (usage.get("completion_tokens_details") or {}).get("reasoning_tokens")
+        logger.info(f"[USAGE] {model} in={usage.get('prompt_tokens')} out={usage.get('completion_tokens')} "
+                    f"reasoning={reasoning} total={usage.get('total_tokens')}")
+        return _unfence(content)
