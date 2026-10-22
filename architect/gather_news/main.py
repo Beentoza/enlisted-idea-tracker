@@ -1,8 +1,8 @@
 """Crawl of enlisted.net/ru/gather_news into the `updates` table.
 
     python -m architect.gather_news.main --dry-run --limit 5   # look, write nothing
-    python -m architect.gather_news.main                       # full run, ~13 min
-    python -m architect.gather_news.main --new-only            # daily top-up
+    python -m architect.gather_news.main                       # only unseen news
+    python -m architect.gather_news.main --all                 # full re-crawl, ~13 min
 """
 import argparse
 import datetime
@@ -28,20 +28,18 @@ def store(item: dict) -> None:
 
 
 def stored_ids() -> set[int]:
-    """news_id already in the table - the pool for --new-only."""
+    """news_id already in the table."""
     with UnitOfWork() as uow:
         return db_update.get_stored_news_ids(uow.session)
 
 
 def crawl(limit: int = 0, start_page: int = 1, pages: int = 0,
-          new_only: bool = False, dry_run: bool = False) -> None:
-    ids = list_news.collect(start_page, pages or None)
+          everything: bool = False, dry_run: bool = False) -> None:
+    known = set() if everything else stored_ids()
+    ids = list_news.collect(start_page, pages or None, known)
     listed = len(ids)
-
-    if new_only:
-        known = stored_ids()
-        ids = [i for i in ids if i not in known]
-        logger.info(f"--new-only: {listed - len(ids)} of {listed} already stored")
+    ids = [i for i in ids if i not in known]
+    logger.info(f"{listed - len(ids)} of {listed} already stored")
 
     if limit:
         ids = ids[:limit]
@@ -98,14 +96,14 @@ def main() -> None:
                     help="start pagination from this page")
     ap.add_argument("--pages", type=int, default=0,
                     help="read only N list pages (recon; default - to the 404)")
-    ap.add_argument("--new-only", action="store_true",
-                    help="skip gather_news already stored - saves requests, not rows")
+    ap.add_argument("--all", dest="everything", action="store_true",
+                    help="walk stored news again too (refreshes site_tag)")
     ap.add_argument("--dry-run", action="store_true",
                     help="parse and print, write nothing")
     args = ap.parse_args()
 
     crawl(limit=args.limit, start_page=args.start_page, pages=args.pages,
-          new_only=args.new_only, dry_run=args.dry_run)
+          everything=args.everything, dry_run=args.dry_run)
 
 
 if __name__ == "__main__":

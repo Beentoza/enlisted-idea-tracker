@@ -10,7 +10,8 @@ from helpers.logger import internal_logger as logger
 RE_ITEM = re.compile(r'href="/ru/news/show/(\d+)-[^"]*"')
 
 
-def collect(start_page: int = 1, max_pages: int = None) -> list[int]:
+def collect(start_page: int = 1, max_pages: int = None,
+            known: set[int] = frozenset()) -> list[int]:
     """news_id of every article the ru list shows, newest first.
 
     ONLY THE LIST, NEVER A RANGE OF IDS. Ids run 3..1100, but 112 of them are
@@ -46,6 +47,9 @@ def collect(start_page: int = 1, max_pages: int = None) -> list[int]:
 
         seen.update({i: None for i in new})
         logger.info(f"list: page {page}, +{len(new)}, total {len(seen)}")
+        if known and all(i in known for i in new):
+            logger.info(f"list: page {page} is all stored already, stopping")
+            break
         page += 1
         time.sleep(constants.NEWS_PAUSE_SEC)
 
