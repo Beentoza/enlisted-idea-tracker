@@ -29,7 +29,6 @@ def pick_candidates(idea_rows, patchnote_rows, word_index, pat_matrix, model):
     w = scoring.word_scores(word_index, [r.suggestion for r in idea_rows])
     e = scoring.emb_scores(pat_matrix, [r.embedding for r in idea_rows])
     result = []
-    # ТВОЁ: в w и e выкинуть клетки, где правка вышла раньше отметки просьбы
     for i, row in enumerate(idea_rows):
         mask = np.array([patchnote_row.published_at > row.last_checked_at for patchnote_row in patchnote_rows])
         w[i][~mask] = e[i][~mask] = -np.inf
@@ -38,11 +37,7 @@ def pick_candidates(idea_rows, patchnote_rows, word_index, pat_matrix, model):
         a = [j for j in a if w[i][j] > 0]
         b = [j for j in b if e[i][j] > -np.inf]
         cand = list(dict.fromkeys( a + b))
-        # ТВОЁ: номера 10 лучших правок по w[i] и 10 лучших по e[i], склеить без повторов → cand
-
-        scores = scoring.rerank(model, row.suggestion, [patchnote_rows[j] for j in cand])  # готовая
-
-        # ТВОЁ: отсортировать cand по scores, оставить 6, проверить порог 0.01, сложить в result
+        scores = scoring.rerank(model, row.suggestion, [patchnote_rows[j] for j in cand])
         best = sorted(zip(cand, scores), key=lambda p: p[1], reverse=True)[:constants.CAND_KEEP]
         if not best or best[0][1] < constants.CAND_MIN_CE:
             best = []
