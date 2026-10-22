@@ -17,9 +17,9 @@ def get_ideas():
 def save_candidates(idea_rows, candidates):
     ids = [row.id for row in idea_rows]
     candidates = [
-        {"suggestion_id": suggestion_id, "patchnote_id": patchnote_id, "ce_score": score}
+        {"suggestion_id": suggestion_id, "patchnote_id": patchnote_id}
         for suggestion_id, pairs in candidates
-        for patchnote_id, score in pairs
+        for patchnote_id, _ in pairs
     ]
     with UnitOfWork() as uow:
         db_suggestion.update_suggestions_check_time(uow.session, ids)

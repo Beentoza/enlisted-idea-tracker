@@ -86,10 +86,12 @@ from constants.embeddings import (
 )
 from constants.score_pairs import (
     SCORE_MODEL,
+    SCORE_MODEL_NF4,
     SCORE_INSTRUCT,
     SCORE_MAX_LEN,
     SCORE_GPU_BATCH,
     SCORE_LEN_STEP,
+    SCORE_DB_BATCH,
     SCORE_MIN_CE,
     SCORE_JUDGE_MIN,
     SCORE_DONE_MIN,

@@ -15,7 +15,7 @@ class SuggestionCandidate(Base):
                            nullable=False)
     patchnote_id = Column(Integer, ForeignKey("patch_notes.id", name="fk_suggestion_candidate_patchnote"),
                           nullable=False)
-    ce_score = Column(REAL, nullable=False)
+    ce_score = Column(REAL, nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
 
     __table_args__ = (

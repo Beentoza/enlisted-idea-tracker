@@ -2,7 +2,7 @@ import re
 import time
 
 import torch
-from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+from transformers import AutoModelForCausalLM, AutoTokenizer
 
 import constants
 from helpers.logger import internal_logger as logger
@@ -27,11 +27,9 @@ def roman_br(suggestion: str) -> str:
 
 def load_model():
     t0 = time.perf_counter()
-    tok = AutoTokenizer.from_pretrained(constants.SCORE_MODEL, padding_side="left")
-    quant = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4",
-                               bnb_4bit_compute_dtype=torch.bfloat16)
-    model = AutoModelForCausalLM.from_pretrained(constants.SCORE_MODEL, dtype=torch.bfloat16,
-                                                 quantization_config=quant, device_map={"": 0})
+    tok = AutoTokenizer.from_pretrained(constants.SCORE_MODEL_NF4, padding_side="left")
+    model = AutoModelForCausalLM.from_pretrained(constants.SCORE_MODEL_NF4, dtype=torch.bfloat16,
+                                                 device_map={"": 0})
     yes, no = tok.convert_tokens_to_ids("yes"), tok.convert_tokens_to_ids("no")
     w = model.lm_head.weight.data[[yes, no]].clone()
     head = torch.nn.Linear(w.shape[1], 2, bias=False, device=w.device, dtype=w.dtype)

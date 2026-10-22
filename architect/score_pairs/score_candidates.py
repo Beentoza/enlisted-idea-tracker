@@ -1,0 +1,38 @@
+import time
+
+import constants
+from database.uow import UnitOfWork
+from database.db_functions import db_candidates
+from architect.score_pairs.request_scores import load_model, score, doc_text
+from helpers.logger import internal_logger as logger
+
+
+def get_pairs():
+    with UnitOfWork() as uow:
+        return db_candidates.get_unscored(uow.session, constants.SCORE_DB_BATCH)
+
+
+def save_scores(pair_rows, scores):
+    rows = [{"id": row.id, "ce_score": s} for row, s in zip(pair_rows, scores)]
+    with UnitOfWork() as uow:
+        return db_candidates.set_scores(uow.session, rows)
+
+
+def main():
+    model, tok = load_model()
+    done = 0
+    t0 = time.perf_counter()
+    while True:
+        pair_rows = get_pairs()
+        if not pair_rows:
+            break
+
+        scores = score(model, tok, [(row.suggestion, doc_text(row.patchnote, row.proof)) for row in pair_rows])
+        done += save_scores(pair_rows, scores)
+        logger.info(f"suggestion_candidate: {done} scored, {done / (time.perf_counter() - t0):.1f} pairs/s")
+
+    logger.success(f"suggestion_candidate: done, {done} pairs in {time.perf_counter() - t0:.1f} s")
+
+
+if __name__ == "__main__":
+    main()
