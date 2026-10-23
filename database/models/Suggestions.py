@@ -30,7 +30,6 @@ class Suggestion(Base):
     anchor = Column(Text, nullable=True)
     embedding = Column(ARRAY(REAL), nullable=True)
 
-    judge_candidate_ids = Column(ARRAY(Integer), nullable=True)
     judge_created_at = Column(DateTime(timezone=True), nullable=True)
     judge_model = Column(Text, nullable=True)
     judge_status = Column(Boolean, nullable=True)

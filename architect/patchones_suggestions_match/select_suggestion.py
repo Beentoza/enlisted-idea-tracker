@@ -16,8 +16,7 @@ def take_suggestion(model):
             return None
         db_suggestion.update_suggestion_judge(uow.session, suggestion.id, model)
 
-    logger.info(f"{model}: took suggestion {suggestion.id}, "
-               f"{len(suggestion.judge_candidate_ids)} candidates")
+    logger.info(f"{model}: took suggestion {suggestion.id}")
     return suggestion
 
 
@@ -31,9 +30,9 @@ def topic_context(topic_id):
     return {"topic_title": title, "created_at": created_at.isoformat()}
 
 
-def candidates_by_ids(candidate_ids):
+def pending_candidates(suggestion_id):
     with UnitOfWork() as uow:
-        rows = db_suggestion.get_judge_candidates(uow.session, candidate_ids)
+        rows = db_suggestion.get_judge_candidates(uow.session, suggestion_id)
 
     return [
         {"id": r.id, "type": r.type, "scope": r.scope, "proof": r.proof,

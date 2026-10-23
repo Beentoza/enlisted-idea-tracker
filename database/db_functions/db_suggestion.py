@@ -14,13 +14,14 @@
 """
 from datetime import datetime, timezone, timedelta
 
-from sqlalchemy import select, update, delete, func
+from sqlalchemy import select, update, delete, func, exists, or_
 
 import constants
 from database.models.Topics import Topic
 from database.models.Posts import Post
 from database.models.Suggestions import Suggestion
 from database.models.SuggestionPatchnote import SuggestionPatchnote
+from database.models.SuggestionCandidates import SuggestionCandidate
 from database.models.PatchNotes import PatchNote
 from database.models.Updates import Update
 from helpers.logger import internal_logger as logger
@@ -42,12 +43,18 @@ _COLS = (
     Topic.cut_tokens_output.label("tokens_output"),
 )
 
+_PENDING_PAIR = (
+    SuggestionCandidate.ce_score >= constants.SCORE_JUDGE_MIN,
+    ~exists().where(SuggestionPatchnote.suggestion_id == SuggestionCandidate.suggestion_id,
+                    SuggestionPatchnote.patchnote_id == SuggestionCandidate.patchnote_id),
+)
+
 _JUDGE_FREE = (
-    Suggestion.judge_status.is_not(True),
-    Suggestion.judge_created_at.is_(None),
-    Suggestion.judge_candidate_ids.is_not(None),
-    func.cardinality(Suggestion.judge_candidate_ids) > 0,
+    or_(Suggestion.judge_model.is_(None), Suggestion.judge_status.is_not(None)),
     Suggestion.judge_retries < constants.MAX_JUDGE_RETRIES,
+    exists().where(SuggestionCandidate.suggestion_id == Suggestion.id, *_PENDING_PAIR),
+    ~exists().where(SuggestionCandidate.suggestion_id == Suggestion.id,
+                    SuggestionCandidate.ce_score.is_(None)),
 )
 
 
@@ -294,7 +301,7 @@ def set_embeddings(session, rows):
 
 def get_suggestion_for_judge(session):
     logger.debug("Called function")
-    stmt = (select(Suggestion.id, Suggestion.topic_id, Suggestion.suggestion, Suggestion.judge_candidate_ids)
+    stmt = (select(Suggestion.id, Suggestion.topic_id, Suggestion.suggestion)
             .where(*_JUDGE_FREE)
             .order_by(Suggestion.id)
             .limit(1)
@@ -302,12 +309,14 @@ def get_suggestion_for_judge(session):
     return session.execute(stmt).first()
 
 
-def get_judge_candidates(session, patchnote_ids):
+def get_judge_candidates(session, suggestion_id):
     logger.debug("Called function")
     stmt = (select(PatchNote.id, PatchNote.type, PatchNote.scope, PatchNote.proof,
                    PatchNote.patchnote, Update.published_at)
+            .join(SuggestionCandidate, SuggestionCandidate.patchnote_id == PatchNote.id)
             .join(Update, Update.news_id == PatchNote.patchnote_topic_id)
-            .where(PatchNote.id.in_(patchnote_ids)))
+            .where(SuggestionCandidate.suggestion_id == suggestion_id, *_PENDING_PAIR)
+            .order_by(SuggestionCandidate.ce_score.desc(), PatchNote.id))
     return session.execute(stmt).all()
 
 
@@ -316,15 +325,13 @@ def update_suggestion_judge(session, suggestion_id, model):
     result = session.execute(
         update(Suggestion)
         .where(Suggestion.id == suggestion_id)
-        .values(judge_model=model, judge_created_at=datetime.now(timezone.utc))
+        .values(judge_model=model, judge_status=None, judge_created_at=datetime.now(timezone.utc))
     )
     return result.rowcount
 
 
-def judge_success(session, suggestion_id, verdicts):
+def judge_success(session, suggestion_id, verdicts, missing=0):
     logger.debug("Called function")
-    session.execute(delete(SuggestionPatchnote).where(SuggestionPatchnote.suggestion_id == suggestion_id))
-
     rows = [
         {"suggestion_id": suggestion_id, "patchnote_id": patchnote_id,
          "relation": relation, "scope": scope, "judge_expl": judge_expl}
@@ -336,7 +343,9 @@ def judge_success(session, suggestion_id, verdicts):
     session.execute(
         update(Suggestion)
         .where(Suggestion.id == suggestion_id)
-        .values(judge_status=True, judge_fail_reason=None)
+        .values(judge_status=True,
+                judge_retries=Suggestion.judge_retries + (1 if missing else 0),
+                judge_fail_reason="missing_verdicts" if missing else None)
     )
     return len(rows)
 

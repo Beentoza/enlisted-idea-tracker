@@ -39,8 +39,7 @@ async def launch_judge(worker_no: int, model: str) -> None:
             await asyncio.to_thread(release_suggestion, suggestion.id)
             continue
 
-        candidates = await asyncio.to_thread(select_suggestion.candidates_by_ids,
-                                             suggestion.judge_candidate_ids)
+        candidates = await asyncio.to_thread(select_suggestion.pending_candidates, suggestion.id)
         if not candidates:
             await asyncio.to_thread(route_judge, suggestion.id, None, "no_candidates")
             continue
@@ -57,7 +56,8 @@ async def launch_judge(worker_no: int, model: str) -> None:
 
         verdicts = format_answer(items, [c["id"] for c in candidates]) if items else None
         reason = err or "invalid_verdicts"
-        await asyncio.to_thread(route_judge, suggestion.id, verdicts, reason)
+        missing = len(candidates) - len(verdicts or [])
+        await asyncio.to_thread(route_judge, suggestion.id, verdicts, reason, missing)
 
 
 async def router() -> None:
