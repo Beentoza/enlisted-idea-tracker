@@ -155,7 +155,7 @@ def _pause_after_error(error, model: str, minute_429: int) -> int | None:
     raise error
 
 
-def _generate(model: str, text: str, config, stream: bool):
+def _generate(model: str, text: str | list, config, stream: bool):
     if stream:
         chunks, usage, finish = [], None, None
 
@@ -176,7 +176,7 @@ def _generate(model: str, text: str, config, stream: bool):
     return response.text, response.usage_metadata, response.candidates[0].finish_reason
 
 
-def _run(text: str, *, model: str, config, stream: bool, prompt_tokens: int = 0,
+def _run(text: str | list, *, model: str, config, stream: bool, prompt_tokens: int = 0,
          tokens_input: int = 0, correct_tpm: bool = False) -> str:
     logger.info(f"Request to LLM from model {model}")
 
@@ -240,7 +240,7 @@ def _run(text: str, *, model: str, config, stream: bool, prompt_tokens: int = 0,
         return ""
 
 
-def SLM_request(text: str, *, prompt: str, schema: type[BaseModel],
+def SLM_request(text: str | list, *, prompt: str, schema: type[BaseModel],
                 prompt_tokens: int, tokens_input: int, timeout_ms: int,
                 max_output_tokens: int | None = None,
                 correct_tpm: bool = False) -> str:

@@ -56,7 +56,12 @@ CUT_REQUEST_TIMEOUT_MS = 2 * 60 * 1000
 # Вес architect/cut_prompt_en.txt. ПЕРЕСЧИТАТЬ ПРИ ПРАВКЕ ПРОМПТА: без батча
 # промпт — три четверти веса запроса.
 
-CUT_PROMPT_TOKENS = 2_210
+CUT_PROMPT_TOKENS = 1_650
+
+CUT_TOKENS_PER_IMAGE = 270
+CUT_IMAGE_MAX_SIDE = 1000
+CUT_IMAGE_QUALITY = 80
+CUT_IMAGE_TIMEOUT_SEC = 20
 
 # Предсказание длины ответа: токенов = BASE + PER_CHAR * символов тела.
 # Замер на 100 темах дал base 66, но по нему худшая тема прогона (11 идей вместо

@@ -4,8 +4,8 @@ from helpers.logger import internal_logger as logger
 from helpers.dates import parse_forum_ts
 from helpers.post_parse import clean_cooked, extract_like_count
 from database.uow import UnitOfWork
-from database.db_functions.db_topic import add_topic
-from database.db_functions.db_post import add_post
+from database.db_functions.db_topic import add_topic, get_last_posted
+from database.db_functions.db_post import add_post, count_topic_posts
 from database.db_functions.db_user import add_users_bulk
 from database.models.Topics import TopicStatus
 from main import get, minimal_timesleep
@@ -19,30 +19,55 @@ posts_count = path['about']['stats']['post_count']
 user_count = path['about']['stats']['user_count']
 topic_cycles = (topic_count+29) // TOPICS_PAGE_LIST
 
-def topic_searching(start_page=0):
-    logger.info(f'Started work from page {start_page}')
-    for topic_page in range(start_page, topic_cycles+1):
-        logger.success(f"Reading topic page {topic_page}")
+def collect_changed(full=False):
+    changed, seen, unchanged = [], set(), 0
+    for topic_page in range(topic_cycles+1):
         time.sleep(minimal_timesleep)
-        topic_list = read_topic_page(topic_page)
-        topics_page_list = min(len(topic_list['topic_list']['topics']), 30)
-        for topic_num in range(topics_page_list):
-            try:
-                with UnitOfWork() as uow:
-                    authors = {}   # distinct-авторы темы → один bulk-upsert перед commit
-                    topic_slug, topic_id, cycles = read_topic_head(uow.session, topic_list, topic_num, authors)
+        topics = read_topic_page(topic_page)['topic_list']['topics']
+        if not topics:
+            break
 
-                    if cycles > 1:
-                        for topic_messages_page in range(2, cycles+1):
-                            logger.debug(f"Intopic page {topic_messages_page}")
-                            time.sleep(minimal_timesleep)
-                            read_topic_messages(uow.session, topic_slug, topic_id, topic_messages_page, authors)
+        with UnitOfWork() as uow:
+            known = get_last_posted(uow.session, [t['id'] for t in topics])
 
-                    # авторы темы — одним multi-row INSERT ... ON CONFLICT перед commit
-                    add_users_bulk(uow.session, authors)
-            except Exception as e:
-                logger.error(f"Topic #{topic_num} on page {topic_page} failed, skipping: {e}")
+        for t in topics:
+            if t['id'] in seen:
                 continue
+            seen.add(t['id'])
+            last_posted = parse_forum_ts(t.get('last_posted_at'))
+            stored = known.get(t['id'])
+            if stored is None or (last_posted and last_posted > stored):
+                changed.append((t['slug'], t['id']))
+                unchanged = 0
+            elif not t.get('pinned'):
+                unchanged += 1
+
+        logger.success(f"Read topic page {topic_page}, changed so far: {len(changed)}")
+        if not full and unchanged >= TOPICS_PAGE_LIST:
+            break
+    return changed
+
+
+def topic_searching(full=False):
+    changed = collect_changed(full)
+    logger.info(f"{len(changed)} topics to read, oldest first")
+    for topic_slug, topic_id in reversed(changed):
+        try:
+            with UnitOfWork() as uow:
+                authors = {}   # distinct-авторы темы → один bulk-upsert перед commit
+                known_posts = count_topic_posts(uow.session, topic_id)
+                cycles = read_topic_head(uow.session, topic_slug, topic_id, authors)
+
+                for topic_messages_page in range(max(2, known_posts // 20), cycles+1):
+                    logger.debug(f"Intopic page {topic_messages_page}")
+                    time.sleep(minimal_timesleep)
+                    read_topic_messages(uow.session, topic_slug, topic_id, topic_messages_page, authors)
+
+                # авторы темы — одним multi-row INSERT ... ON CONFLICT перед commit
+                add_users_bulk(uow.session, authors)
+        except Exception as e:
+            logger.error(f"Topic {topic_id} failed, skipping: {e}")
+            continue
 
 def read_topic_page(topic_page):
     result = get(f'/latest.json?page={topic_page}')
@@ -108,9 +133,7 @@ def save_posts(session, posts, authors):
             user_deleted=p.get('user_deleted'),
         )
 
-def read_topic_head(session, topic_list, topic_num, authors):
-    topic_slug = topic_list['topic_list']['topics'][topic_num]['slug']
-    topic_id = topic_list['topic_list']['topics'][topic_num]['id']
+def read_topic_head(session, topic_slug, topic_id, authors):
     topic = get(f'/t/{topic_slug}/{topic_id}.json')
     logger.info(f"Reading topic id {topic_id}: {topic_slug}, posts {topic['posts_count']}, created at {topic['created_at'][:10]}, last posted at {topic['last_posted_at'][:10]}")
     logger.debug('Intopic page 1')
@@ -137,7 +160,6 @@ def read_topic_head(session, topic_list, topic_num, authors):
         participant_count=topic.get('participant_count'),
         word_count=topic.get('word_count'),
         status=TopicStatus.from_flags(topic.get('closed'), topic.get('archived')),
-        unlisted=(topic.get('visible') is False),   # visible=False → скрыт из списков
         pinned_at=parse_forum_ts(topic.get('pinned_at')),
     )
 
@@ -147,17 +169,14 @@ def read_topic_head(session, topic_list, topic_num, authors):
     # getting len of posts to determine which answers should be
     messages_len = len(topic['post_stream']['stream'])
     cycles = (messages_len+19) // 20
-    return topic_slug, topic_id, cycles
+    return cycles
 
 
 
 def read_topic_messages(session, topic_slug: str, topic_id: int, page: int, authors):
     """Reading messages inside of topic, adding every message"""
-    try:
-        data = get(f"/t/{topic_slug}/{topic_id}.json?page={page}")
-        save_posts(session, data['post_stream'].get('posts', []), authors)
-    except Exception as e:
-        logger.error(f"read_topic_messages topic {topic_id} page {page}: {e}")
+    data = get(f"/t/{topic_slug}/{topic_id}.json?page={page}")
+    save_posts(session, data['post_stream'].get('posts', []), authors)
 
 
 

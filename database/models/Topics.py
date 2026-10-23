@@ -90,3 +90,12 @@ class Topic(Base):
         nullable=True,
     )
     pinned_at = Column(DateTime(timezone=True), nullable=True)  # data['pinned_at]; NULL = не пинилась
+
+    cut_tokens_input = Column(Integer, nullable=True)
+    cut_tokens_output = Column(Integer, nullable=True)
+    cut_started_at = Column(DateTime(timezone=True), nullable=True)
+    cut_model = Column(Text, nullable=True)
+    cut_status = Column(Boolean, nullable=True)
+    cut_retries = Column(SmallInteger, nullable=False, server_default=text("0"))
+    cut_fail_reason = Column(Text, nullable=True)
+    cut_dropped_ideas = Column(SmallInteger, nullable=False, server_default=text("0"))

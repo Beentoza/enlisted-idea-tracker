@@ -1,5 +1,7 @@
 import asyncio
 
+from google.genai import errors
+
 import constants
 from architect.separate_suggestions import select_cut_topic, AI_request
 from architect.separate_suggestions.route_cut_topics import route_topic, release_topic, mark_oversized
@@ -46,9 +48,10 @@ async def launch_cut(worker_no: int = 0) -> None:
             await asyncio.to_thread(release_topic, topic.topic_id)
             continue
 
+        request = await asyncio.to_thread(AI_request.serialize, payload)
         try:
             response = await asyncio.to_thread(
-                AI_request.cut, AI_request.serialize(payload),
+                AI_request.cut, request,
                 topic.tokens_input)
         except SystemExit as e:
             # releasing BEFORE the sleep, unlike annotation: sleep is 15 minutes and
@@ -60,6 +63,10 @@ async def launch_cut(worker_no: int = 0) -> None:
             continue
         except AI_request.AnswerTooLong:
             await asyncio.to_thread(mark_oversized, topic.topic_id)
+            continue
+        except errors.ClientError as e:
+            logger.error(f"topic {topic.topic_id} rejected by api: {e}")
+            await asyncio.to_thread(route_topic, topic.topic_id, None, f"api_{e.code}")
             continue
 
         ideas, dropped, reason = format_answer(response, f"{payload['title']} {payload['text_clean']}")

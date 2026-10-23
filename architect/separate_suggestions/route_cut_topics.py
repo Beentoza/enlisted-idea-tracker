@@ -13,8 +13,7 @@ def route_topic(topic_id: int, ideas: list[tuple[str, str | None]] | None,
 
     None and an EMPTY LIST are different answers, that's why the check is
     `is None`. None means broken json, empty list means the topic was parsed and
-    holds no requests to devs - it closes with status=True and zero rows, and
-    only cut_topics can tell it from a topic nobody has taken yet.
+    holds no requests to devs - it closes with status=True and zero rows.
 
     Ideas and status go in ONE UnitOfWork: a topic closed with status=True but
     without its ideas is indistinguishable from a parsed empty one. num is put

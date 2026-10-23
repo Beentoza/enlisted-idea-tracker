@@ -1,20 +1,5 @@
 """Слой БД для нарезки тем на предложения (шаг 6 «архитектора»).
 
-ЕДИНИЦА РАБОТЫ — ТЕМА, ЕДИНИЦА ХРАНЕНИЯ — ИДЕЯ
-    Одна тема = один запрос к модели = от нуля до N строк suggestions. Поэтому
-    состояние запроса живёт в cut_topics, а не в suggestions: у провалившейся
-    темы идей нет, записать её провал в таблицу идей некуда.
-
-ГРАНИЦА ВЛАДЕНИЯ
-    Этот модуль — единственный, кто пишет cut_topics и suggestions. Колонки
-    самой темы принадлежат краулу (db_topic.add_topic), и ни одна функция
-    отсюда к topics не прикасается вовсе.
-
-ПОЧЕМУ СЕЛЕКТОР НЕ ФИЛЬТРУЕТ ПО КАТЕГОРИИ
-    Строка cut_topics заводится только для тем constants.SUG_CATS, поэтому сам
-    факт наличия строки уже и есть «эту тему надо резать». JOIN с topics ради
-    category_id был бы вторым местом, где живёт то же правило.
-
 ЗАСТОЛБЛЕНИЕ
     От двух раннеров на одной теме спасает не значение статуса, а захват:
     with_for_update(skip_locked=True) на отборе + UPDATE model в той же
@@ -32,8 +17,8 @@ from datetime import datetime, timezone, timedelta
 from sqlalchemy import select, update, delete, func
 
 import constants
-from database.models.CutTopics import CutTopic
 from database.models.Topics import Topic
+from database.models.Posts import Post
 from database.models.Suggestions import Suggestion
 from database.models.SuggestionPatchnote import SuggestionPatchnote
 from database.models.PatchNotes import PatchNote
@@ -45,15 +30,16 @@ from helpers.logger import internal_logger as logger
 # status IS NOT TRUE, а не != True: NULL в сравнении дал бы NULL, и свежая
 # тема выпала бы из отбора. Тот же набор, что _FREE у db_authorpart.
 _FREE = (
-    CutTopic.model.is_(None),
-    CutTopic.status.is_not(True),
-    CutTopic.retries < constants.MAX_CUT_RETRIES,
+    Topic.category_id.in_(constants.SUG_CATS),
+    Topic.cut_model.is_(None),
+    Topic.cut_status.is_not(True),
+    Topic.cut_retries < constants.MAX_CUT_RETRIES,
 )
 
 _COLS = (
-    CutTopic.topic_id,
-    CutTopic.tokens_input,
-    CutTopic.tokens_output,
+    Topic.topic_id,
+    Topic.cut_tokens_input.label("tokens_input"),
+    Topic.cut_tokens_output.label("tokens_output"),
 )
 
 _JUDGE_FREE = (
@@ -90,9 +76,9 @@ def get_topic_for_cut(session, tokens_input, tokens_output):
     logger.debug("Called function")
     stmt = (select(*_COLS)
             .where(*_FREE,
-                   CutTopic.tokens_input < tokens_input,
-                   CutTopic.tokens_output < tokens_output)
-            .order_by(CutTopic.topic_id)
+                   Topic.cut_tokens_input < tokens_input,
+                   Topic.cut_tokens_output < tokens_output)
+            .order_by(Topic.topic_id)
             .limit(1)
             .with_for_update(skip_locked=True))
     return session.execute(stmt).first()
@@ -106,11 +92,14 @@ def get_topic_body(session, topic_id):
     незачем — при пяти воркерах она обязана быть лёгкой.
 
     Предикаты _FREE тут не повторяются: тему уже застолбил вызывающий, по ним
-    она бы и не нашлась. Возвращает (title, text_clean) или None.
+    она бы и не нашлась.
     """
     logger.debug("Called function")
-    stmt = (select(CutTopic.title, CutTopic.text_clean)
-            .where(CutTopic.topic_id == topic_id))
+    stmt = (select(Topic.title, Post.cooked, Post.text_clean)
+            .join(Post, Post.topic_id == Topic.topic_id)
+            .where(Topic.topic_id == topic_id, Post.post_number == 1)
+            .order_by(Post.forum_post_id)
+            .limit(1))
     return session.execute(stmt).first()
 
 
@@ -130,19 +119,41 @@ def get_bugged_topics(session, timer):
     logger.debug("Called function")
     cutoff = datetime.now(timezone.utc) - timedelta(minutes=timer)
     rows = session.execute(
-        select(CutTopic.topic_id)
-        .where(CutTopic.status.is_not(True),
-               CutTopic.model.is_not(None),
-               CutTopic.created_at < cutoff)
-        .order_by(CutTopic.topic_id)
+        select(Topic.topic_id)
+        .where(Topic.cut_status.is_not(True),
+               Topic.cut_model.is_not(None),
+               Topic.cut_started_at < cutoff)
+        .order_by(Topic.topic_id)
         .with_for_update(skip_locked=True)
     ).all()
     return rows
 
 
+def get_topics_without_budget(session):
+    logger.debug("Called function")
+    first_post = (select(Post.cooked, Post.text_clean)
+                  .where(Post.topic_id == Topic.topic_id, Post.post_number == 1)
+                  .order_by(Post.forum_post_id)
+                  .limit(1)
+                  .lateral())
+    stmt = (select(Topic.topic_id, Topic.title, first_post.c.cooked, first_post.c.text_clean)
+            .join(first_post, first_post.c.cooked.is_not(None))
+            .where(Topic.category_id.in_(constants.SUG_CATS),
+                   Topic.title.is_not(None),
+                   Topic.cut_tokens_input.is_(None))
+            .order_by(Topic.topic_id))
+    return session.execute(stmt).all()
+
+
 # --------------------------------------------------------------------------
 # SETTERS
 # --------------------------------------------------------------------------
+
+def set_cut_budgets(session, rows):
+    logger.debug("Called function")
+    session.execute(update(Topic), rows)
+    return len(rows)
+
 
 def update_topic(session, topic_id, model):
     """Застолбить тему: проставить model и время запроса.
@@ -154,9 +165,9 @@ def update_topic(session, topic_id, model):
     """
     logger.debug("Called function")
     result = session.execute(
-        update(CutTopic)
-        .where(CutTopic.topic_id == topic_id)
-        .values(model=model, created_at=datetime.now(timezone.utc))
+        update(Topic)
+        .where(Topic.topic_id == topic_id)
+        .values(cut_model=model, cut_started_at=datetime.now(timezone.utc))
     )
     return result.rowcount
 
@@ -169,8 +180,7 @@ def cut_success(session, topic_id, ideas, dropped=0):
     проход, а не у каждого вызывающего своя.
 
     ПУСТОЙ СПИСОК — ЗАКОННЫЙ ИСХОД, А НЕ ПРОВАЛ. Ответ «НЕТ ИДЕЙ» значит, что
-    тема разобрана и просьб в ней нет: строк ноль, status=True. Отличить её от
-    неразобранной можно только по cut_topics — ради этого состояние там и лежит.
+    тема разобрана и просьб в ней нет: строк ноль, status=True.
 
     DELETE ПЕРЕД ВСТАВКОЙ — не перестраховка. При перевыводе темы (сметатель
     вернул её в пул, проход второй раз) старые строки остались бы на месте, и
@@ -195,9 +205,9 @@ def cut_success(session, topic_id, ideas, dropped=0):
         session.execute(Suggestion.__table__.insert(), rows)
 
     session.execute(
-        update(CutTopic)
-        .where(CutTopic.topic_id == topic_id)
-        .values(status=True, fail_reason=None, dropped_ideas=dropped)
+        update(Topic)
+        .where(Topic.topic_id == topic_id)
+        .values(cut_status=True, cut_fail_reason=None, cut_dropped_ideas=dropped)
     )
     return len(rows)
 
@@ -217,10 +227,10 @@ def cut_failed(session, topic_id, reason):
     """
     logger.debug("Called function")
     result = session.execute(
-        update(CutTopic)
-        .where(CutTopic.topic_id == topic_id)
-        .values(status=False, model=None, created_at=None,
-                retries=CutTopic.retries + 1, fail_reason=reason)
+        update(Topic)
+        .where(Topic.topic_id == topic_id)
+        .values(cut_status=False, cut_model=None, cut_started_at=None,
+                cut_retries=Topic.cut_retries + 1, cut_fail_reason=reason)
     )
     return result.rowcount
 
@@ -239,10 +249,10 @@ def cut_oversized(session, topic_id):
     """
     logger.debug("Called function")
     result = session.execute(
-        update(CutTopic)
-        .where(CutTopic.topic_id == topic_id)
-        .values(status=False, model=None, created_at=None,
-                retries=constants.MAX_CUT_RETRIES, fail_reason="max_tokens")
+        update(Topic)
+        .where(Topic.topic_id == topic_id)
+        .values(cut_status=False, cut_model=None, cut_started_at=None,
+                cut_retries=constants.MAX_CUT_RETRIES, cut_fail_reason="max_tokens")
     )
     return result.rowcount
 
@@ -260,9 +270,9 @@ def release_topic(session, topic_id):
     """
     logger.debug("Called function")
     result = session.execute(
-        update(CutTopic)
-        .where(CutTopic.topic_id == topic_id)
-        .values(model=None, status=None, created_at=None)
+        update(Topic)
+        .where(Topic.topic_id == topic_id)
+        .values(cut_model=None, cut_status=None, cut_started_at=None)
     )
     return result.rowcount
 

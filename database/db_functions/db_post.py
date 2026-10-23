@@ -1,4 +1,4 @@
-from sqlalchemy import update
+from sqlalchemy import update, select, func
 from sqlalchemy.orm import aliased
 from sqlalchemy.dialects.postgresql import insert
 
@@ -108,3 +108,10 @@ def resolve_post_replies(session):
     result = session.execute(stmt)
     logger.info(f"resolve_post_replies: проставлено reply_to_id у {result.rowcount} постов")
     return result.rowcount
+
+
+def count_topic_posts(session, topic_id):
+    logger.debug("Called function")
+    return session.execute(
+        select(func.count()).select_from(Post).where(Post.topic_id == topic_id)
+    ).scalar()

@@ -33,17 +33,14 @@ def body_by_topic(topic_id):
     Second request and not columns of cut_topic: that one holds the lock till
     the end of the staking transaction, and dragging two Text fields through it
     is what makes the shortest transaction of the run heavy.
-
-    The row is a copy made by pre_run, so recrawl of the forum can't move it
-    under a running request.
     """
     with UnitOfWork() as uow:
         row = db_suggestion.get_topic_body(uow.session, topic_id)
 
-    if row is None: # both columns are NOT NULL, so only a missing row gets here
-        logger.warning(f"topic {topic_id} was taken, but there's no row for it")
+    if row is None or row.cooked is None:
+        logger.warning(f"topic {topic_id} was taken, but there's no first post for it")
         return None
 
-    title, text_clean = row
-    logger.debug(f"Got body for topic {topic_id}, {len(title) + len(text_clean)} chars")
-    return {"topic_id": topic_id, "title": title, "text_clean": text_clean}
+    title, cooked, text_clean = row
+    logger.debug(f"Got body for topic {topic_id}, {len(title) + len(cooked)} chars")
+    return {"topic_id": topic_id, "title": title, "cooked": cooked, "text_clean": text_clean or ""}

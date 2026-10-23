@@ -8,7 +8,6 @@ from database.models.AuthorMonth import AuthorMonth
 from database.models.AuthorPart import AuthorPart
 from database.models.ThemeSource import ThemeSource
 from database.models.Suggestions import Suggestion
-from database.models.CutTopics import CutTopic
 from database.models.Updates import Update
 from database.models.PatchNotes import PatchNote
 from database.models.PatchBlocks import PatchBlock
@@ -18,5 +17,5 @@ from database.models.PageViews import PageView
 from database.models.SuggestionCandidates import SuggestionCandidate
 
 __all__ = ["Topic", "Post", "User", "PostHostility", "AuthorMonth", "PostTag",
-           "AuthorPart", "ThemeSource", "Suggestion", "CutTopic", "Update", "PatchNote", "PatchBlock",
+           "AuthorPart", "ThemeSource", "Suggestion", "Update", "PatchNote", "PatchBlock",
            "SuggestionPatchnote", "SiteSettings", "PageView", "SuggestionCandidate"]

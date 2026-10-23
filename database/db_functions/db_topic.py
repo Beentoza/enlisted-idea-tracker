@@ -24,7 +24,6 @@ def add_topic(
     participant_count=None,
     word_count=None,
     status=None,
-    unlisted=None,
     pinned_at=None,
 ):
     """Кладёт/обновляет тему в ПЕРЕДАННУЮ сессию через PG UPSERT (ON CONFLICT).
@@ -55,7 +54,6 @@ def add_topic(
         participant_count=participant_count,
         word_count=word_count,
         status=status,
-        unlisted=unlisted,
         pinned_at=pinned_at,
     )
     stmt = insert(Topic).values(topic_id=topic_id, **values).on_conflict_do_update(
@@ -118,3 +116,11 @@ def resolve_topic_authors(session):
     result = session.execute(stmt)
     logger.info(f"resolve_topic_authors: проставлено author_id у {result.rowcount} тем")
     return result.rowcount
+
+
+def get_last_posted(session, topic_ids):
+    logger.debug("Called function")
+    rows = session.execute(
+        select(Topic.topic_id, Topic.last_posted_at).where(Topic.topic_id.in_(topic_ids))
+    ).all()
+    return dict(rows)
