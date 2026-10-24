@@ -5,7 +5,6 @@ from database.models.Posts import Post
 from database.models.Topics import Topic
 from helpers.logger import internal_logger as logger
 
-
 def get_all_users(session):
     """Возвращает всех юзеров из базы как список (user_id, username) — для обхода
     при обогащении (даты из профиля). Только select, транзакцией владеет UnitOfWork.
@@ -14,19 +13,12 @@ def get_all_users(session):
 
 
 def update_user_dates(session, user_id, created_at=None, last_seen_at=None, hidden=None):
-    """Проставляет юзеру профильные поля из /u/{username}.json (по форумному
-    user_id): даты регистрации/визита + флаг скрытого профиля. Один заход в /u/
-    отдаёт всё сразу, поэтому пишем одним UPDATE. Только execute — commit/rollback
-    за UnitOfWork.
-
-    hidden троичный: True = профиль скрыт (у такого даты приходят NULL), False =
-    проверен и открыт, None = не передан (напр. вызов до внедрения флага). Enrich
-    всегда передаёт bool, так что перезатирания NULL'ом на практике нет.
-    """
     session.execute(
         update(User)
         .where(User.user_id == user_id)
-        .values(created_at=created_at, last_seen_at=last_seen_at, hidden=hidden)
+        .values(created_at=func.coalesce(created_at, User.created_at), last_seen_at=func.greatest(last_seen_at, User.last_seen_at,
+                                                                  select(func.max(Post.created_at)).where(Post.author_user_id==User.user_id).scalar_subquery()
+                                                                  ), hidden=hidden)
     )
 
 
