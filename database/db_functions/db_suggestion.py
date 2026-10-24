@@ -387,7 +387,8 @@ def get_bugged_judges(session, timer):
 def get_suggestions_data(session, limit):
     result = session.execute(
         select(Suggestion.id, Suggestion.suggestion, Suggestion.embedding, Suggestion.last_checked_at)
-        .where(Suggestion.last_checked_at < select(
+        .where(Suggestion.embedding.is_not(None),
+               Suggestion.last_checked_at < select(
                 func.max(Update.published_at))
                 .join(PatchNote, Update.news_id==PatchNote.patchnote_topic_id)
                 .scalar_subquery())

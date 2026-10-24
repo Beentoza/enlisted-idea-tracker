@@ -15,7 +15,8 @@ from database.models.SuggestionPatchnote import SuggestionPatchnote
 from database.models.SiteSettings import SiteSettings
 from database.models.PageViews import PageView
 from database.models.SuggestionCandidates import SuggestionCandidate
+from database.models.PairVotes import PairVote
 
 __all__ = ["Topic", "Post", "User", "PostHostility", "AuthorMonth", "PostTag",
            "AuthorPart", "ThemeSource", "Suggestion", "Update", "PatchNote", "PatchBlock",
-           "SuggestionPatchnote", "SiteSettings", "PageView", "SuggestionCandidate"]
+           "SuggestionPatchnote", "SiteSettings", "PageView", "SuggestionCandidate", "PairVote"]
