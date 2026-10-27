@@ -1,9 +1,6 @@
 import json
 import re
 
-from alembic.ddl.base import drop_column
-from pydantic_core.core_schema import missing_sentinel_schema
-
 from helpers.logger import internal_logger as logger
 
 
@@ -107,62 +104,6 @@ def validate_rows_ids(sent_text_ids: dict[str, str], sent_image_ids: dict[str, s
 
     return ok_text, ok_images, missed, foreign
 
-
-def image_dupes(image_rows) -> set:
-    """Ids the model returned more than once
-
-    return: set of doubled ids, empty if there are none
-    """
-    seen, dupes = set(), set()
-    for row in image_rows:
-        if not isinstance(row, dict):
-            continue
-
-        rid = row.get("id")
-        if rid in seen:
-            dupes.add(rid)
-        seen.add(rid)
-
-    if dupes:
-        logger.warning(f"LLM returned duplicate image id {sorted(dupes)}")
-
-    return dupes
-
-
-def partition_image_rows(sent_ids, rows, name):
-    """
-    Check for correct ids for images
-    - if there's foreign ids, deleting it
-    - if there's dupes, deleting it
-    - if some ids were missed, adding into special list
-
-    return: ok_ids, missed_ids
-    """
-    by_id = {}
-    dupes = []
-    for row in rows:
-        if not isinstance(row, dict):
-            continue
-        rid = row.get("id")
-        if rid in by_id:
-            dupes.append(rid)
-            continue
-        by_id[rid] = row
-
-    foreign = set(by_id) - set(sent_ids)
-    if foreign:
-        logger.warning(f"LLM returned {len(foreign)} foreign {name} id not sent "
-                       f"in this request: {sorted(foreign)}")
-    if dupes:
-        logger.warning(f"LLM returned duplicate {name} id {sorted(set(dupes))}, "
-                       f"keeping the first answer for each")
-
-    missing = set(sent_ids) - set(by_id)
-    if missing:
-        logger.warning(f"LLM lost {len(missing)} {name}: {sorted(missing)}")
-
-    ok = [by_id[i] for i in sent_ids if i in by_id]
-    return ok, missing
 
 def check_anchor(anchor: str, clean_body: str) -> bool:
     """True if the edit is proved by a word for word piece of its own block"""

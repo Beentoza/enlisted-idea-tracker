@@ -93,21 +93,6 @@ def get_initial_giant_part(session):
     return session.execute(stmt).first()
 
 
-def get_small_for_llm_part(session):
-    """Сид flash-lite без ограничения сверху — забирает всё, что осталось.
-
-    Нужна как хвост прохода: после того как Гемма разобрала свою полосу,
-    остаток обязан достаться flash-lite, иначе части зависнут навсегда.
-    """
-    logger.debug("Called function")
-    stmt = (select(*_COLS)
-            .where(*_FREE)
-            .order_by(AuthorPart.tokens_input.desc())
-            .limit(1)
-            .with_for_update(skip_locked=True))
-    return session.execute(stmt).first()
-
-
 def get_small_for_slm_part(session):
     """Сид полосы Геммы: самая лёгкая свободная часть, ЧЬЯ ЯЧЕЙКА ЦЕЛИКОМ влезает.
 

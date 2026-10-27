@@ -1,4 +1,4 @@
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
 from database.models.Topics import Topic
@@ -63,26 +63,6 @@ def get_title_created(session, topic_id):
     return session.execute(
         select(Topic.title, Topic.created_at).where(Topic.topic_id == topic_id)
     ).first()
-
-
-def get_topics_missing_highest_post_number(session):
-    """(topic_id, slug) тех тем, где highest_post_number ещё не забэкфиллен —
-    для backfill_highest_post_number.py. Только select, транзакцией владеет UnitOfWork.
-    """
-    return session.execute(
-        select(Topic.topic_id, Topic.slug).where(Topic.highest_post_number.is_(None))
-    ).all()
-
-
-def update_topic_highest_post_number(session, topic_id, highest_post_number):
-    """Точечный UPDATE одного поля по форумному topic_id. Только execute —
-    commit/rollback за UnitOfWork.
-    """
-    session.execute(
-        update(Topic)
-        .where(Topic.topic_id == topic_id)
-        .values(highest_post_number=highest_post_number)
-    )
 
 
 def get_last_posted(session, topic_ids):
