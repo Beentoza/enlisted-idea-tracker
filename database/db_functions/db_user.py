@@ -27,15 +27,8 @@ def add_user(
     user_id,
     username=None,
     avatar_template=None,
-    account=None,
     hidden=None,
-    moderator=None,
-    admin=None,
-    staff=None,
     primary_group_name=None,
-    user_title=None,
-    trust_level=None,
-    gaijin_id=None,
     pixelstorm_id=None,
 ):
     """Кладёт/обновляет юзера в ПЕРЕДАННУЮ сессию через PG UPSERT (ON CONFLICT).
@@ -47,24 +40,17 @@ def add_user(
 
     ВСЕ поля в set_ через COALESCE(excluded, старое): новое значение, ЕСЛИ
     передано, иначе оставить старое. Юзер обогащается из РАЗНЫХ источников —
-    directory_items (users.py) даёт username/avatar/account, а роли/группа/trust/
-    игровые id есть ТОЛЬКО в пейлоаде поста (save_posts). Чтобы источник без поля
+    enrich_users даёт hidden, а группа и pixelstorm_id есть ТОЛЬКО в пейлоаде
+    поста (save_posts). Чтобы источник без поля
     не стёр то, что залил источник с полем, — не перезаписываем NULL'ом. Реальные
-    изменения (ренейм, смена trust) проходят: excluded не NULL → берётся оно.
+    изменения (ренейм, смена группы) проходят: excluded не NULL → берётся оно.
     """
     ins = insert(User).values(
         user_id=user_id,
         username=username,
         avatar_template=avatar_template,
-        account=account,
         hidden=hidden,
-        moderator=moderator,
-        admin=admin,
-        staff=staff,
         primary_group_name=primary_group_name,
-        user_title=user_title,
-        trust_level=trust_level,
-        gaijin_id=gaijin_id,
         pixelstorm_id=pixelstorm_id,
     )
     x = ins.excluded  # значения, предложенные к вставке
@@ -73,15 +59,8 @@ def add_user(
         set_={
             "username": func.coalesce(x.username, User.username),
             "avatar_template": func.coalesce(x.avatar_template, User.avatar_template),
-            "account": func.coalesce(x.account, User.account),
             "hidden": func.coalesce(x.hidden, User.hidden),
-            "moderator": func.coalesce(x.moderator, User.moderator),
-            "admin": func.coalesce(x.admin, User.admin),
-            "staff": func.coalesce(x.staff, User.staff),
             "primary_group_name": func.coalesce(x.primary_group_name, User.primary_group_name),
-            "user_title": func.coalesce(x.user_title, User.user_title),
-            "trust_level": func.coalesce(x.trust_level, User.trust_level),
-            "gaijin_id": func.coalesce(x.gaijin_id, User.gaijin_id),
             "pixelstorm_id": func.coalesce(x.pixelstorm_id, User.pixelstorm_id),
         },
     )
@@ -89,11 +68,10 @@ def add_user(
     logger.debug(f"Upserted user {username}")
 
 
-# поля, которые обогащаются ИЗ ПЕЙЛОАДА ПОСТА (account тут нет — его ставит
-# только user-краул; в bulk не трогаем, чтобы не занулить на insert новых).
+# поля, которые обогащаются ИЗ ПЕЙЛОАДА ПОСТА (hidden тут нет — его ставит
+# только enrich_users; в bulk не трогаем, чтобы не занулить на insert новых).
 _POST_USER_FIELDS = (
-    "username", "avatar_template", "moderator", "admin", "staff",
-    "primary_group_name", "user_title", "trust_level", "gaijin_id", "pixelstorm_id",
+    "username", "avatar_template", "primary_group_name", "pixelstorm_id",
 )
 
 
@@ -104,8 +82,8 @@ def add_users_bulk(session, users_by_id):
 
     users_by_id — {user_id: {поле: значение, ...}}; в каждом словаре ОДИН и тот же
     набор ключей (_POST_USER_FIELDS), иначе multi-row VALUES не соберётся. Клоббер-
-    безопасно (COALESCE), как add_user. account в set_ не входит — bulk идёт из
-    постов, а account — забота user-краула. Пусто → ничего.
+    безопасно (COALESCE), как add_user. hidden в set_ не входит — bulk идёт из
+    постов, а hidden — забота enrich_users. Пусто → ничего.
     """
     if not users_by_id:
         return

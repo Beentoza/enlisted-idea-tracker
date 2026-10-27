@@ -2,7 +2,6 @@
 from database.models.Topics import Topic
 from database.models.Posts import Post
 from database.models.Users import User
-from database.models.PostHostility import PostHostility
 from database.models.AuthorMonth import AuthorMonth
 from database.models.AuthorPart import AuthorPart
 from database.models.ThemeSource import ThemeSource
@@ -16,6 +15,6 @@ from database.models.PageViews import PageView
 from database.models.SuggestionCandidates import SuggestionCandidate
 from database.models.PairVotes import PairVote
 
-__all__ = ["Topic", "Post", "User", "PostHostility", "AuthorMonth",
+__all__ = ["Topic", "Post", "User", "AuthorMonth",
            "AuthorPart", "ThemeSource", "Suggestion", "Update", "PatchNote", "PatchBlock",
            "SuggestionPatchnote", "SiteSettings", "PageView", "SuggestionCandidate", "PairVote"]

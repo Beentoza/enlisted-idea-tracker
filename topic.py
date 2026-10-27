@@ -77,7 +77,7 @@ def read_topic_page(topic_page):
 def _collect_author(p, authors):
     """Складывает автора поста в аккумулятор {user_id: {поля}} — батч-апсерт в
     users сделает topic_searching в конце UoW (add_users_bulk), а не execute на
-    каждого. Роли/группа/титул/trust/игровые id есть ТОЛЬКО в пейлоаде поста.
+    каждого. Группа и pixelstorm_id есть ТОЛЬКО в пейлоаде поста.
     Повтор автора просто перезаписывает словарь (значения те же). Набор ключей
     фиксирован под add_users_bulk.
     """
@@ -85,18 +85,11 @@ def _collect_author(p, authors):
     if uid is None:
         return
     custom = p.get('user_custom_fields') or {}
-    gaijin = custom.get('gaijin_id')
     pixel = custom.get('PixelStorm_id')
     authors[uid] = {
         "username": p.get('username'),
         "avatar_template": p.get('avatar_template'),
-        "moderator": p.get('moderator'),
-        "admin": p.get('admin'),
-        "staff": p.get('staff'),
         "primary_group_name": p.get('primary_group_name'),
-        "user_title": p.get('user_title'),
-        "trust_level": p.get('trust_level'),
-        "gaijin_id": str(gaijin) if gaijin is not None else None,
         "pixelstorm_id": str(pixel) if pixel is not None else None,
     }
 
