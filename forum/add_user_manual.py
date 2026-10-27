@@ -1,14 +1,10 @@
-"""Ручное добавление юзера по ССЫЛКЕ на его пост (для удалённых аккаунтов).
+"""Manual add user with Link on his pont (for deleted accs)
+When Gaijin-account is deleted, his profile sends 404, and you can't get data from it.
 
-Когда Gaijin-аккаунт удалён, /u/{username}.json даёт 404 и активность не
-перечислить. Но уцелевшие посты на форуме всё ещё несут в пейлоаде user_id и
-username. Даём ссылку на любой его пост — скрипт достаёт оттуда автора и пишет
-его в users. Форумный user_id — это ключ, по которому ВСЕ его посты
-(posts.author_user_id) сразу сшиваются с этой записью.
 
-Запуск:
+
+How to launch:
     python -m forum.add_user_manual "https://forum-ru.enlisted.net/t/slug/149923/45"
-    python -m forum.add_user_manual "<url>" --dry            # только показать, не писать
 """
 import re
 import sys

@@ -1,63 +1,74 @@
-Модуль annotation, чтобы получить выжимку ВСЕХ пользователей по частям.
-Работает при первом и повторых запусках
-На выходе отдается summary, краткая выжимка всех сообщений. Вместе с этим темы (их количество определяется от кол-ва входных постов) и всем сообщения выдается айдишник, к какой теме они привязаны, нет привязки - тема 0.
-Также всем сообщениям выставляется тон (neutral, friendly, deescalate, challenge, condescend, dismiss, mock_dev)
+The annotation module produces a summary of ALL users, part by part.
+It works on the first run and on repeated runs
+The output is a summary, a short digest of all the messages. Along with it come themes (their number depends on the number of input posts), and every message gets the id of the theme it is linked to. No link means theme 0.
+Every message also gets a tone (neutral, friendly, deescalate, challenge, condescend, dismiss, mock_dev)
 
 
-из author_month создается author_part, так как некоторые пользователи могут за лимит, который может выдержать LLM (у меня стояло 300 постов на прогон). Идеальная величина может отличатся и зависит от средней длины поста
+pre_run.py runs first:
+- picks the authors to annotate (wrapped_eligible): at least topics_count topics or at least posts_count posts
+- spreads their posts over author_month (a cell is one author in one month)
+- cuts cells into author_part, because some users go over the limit an LLM can handle (part_size posts per part, and a part has to fit the token budget). The ideal size may differ and depends on the average post length
+- sets posts.part_id for each post
 
-В прогоне учавствует 2 нейросети:
+A repeated pre_run touches only new posts: they go into new parts, and part_no continues the numbering
+
+2 models take part in the run (LLM_MODEL and SLM_MODEL in constants/posts.py):
 - gemma-4-31b-it
 - gemini-3.1-flash-lite
 
-Используем Free-tier от Google Studio
-На OpenRouter не нашел хороших моделей для участия, все имели слишком много ошибок
+We use the Google AI Studio free tier
+I didn't find good models for this on OpenRouter, all of them made too many errors
 
-Лимиты у моделей:
+Check the model limits in Google AI Studio, they change
 
-Gemma - 14400 RPD (Requests per day) 16000 TPM (Input tokens per minute), 30 RPM (Requests per minute), 32000 Output tokens
-Gemini - 500 RPD, 250000 TPM, 5 RPM, 64000 Output tokens
+SLM and LLM work in parallel, not in 2 passes, to save time
+SLM is weaker than LLM, so it gets the lighter parts first, and LLM gets the bigger ones
+A part goes to Gemma only if the whole cell fits its budget, so that parts of one cell are not annotated by two different models
 
-SLM и LLM работают параллельно, не в 2 захода, чтобы сэкономить время
-SLM слабее LLM, поэтому ей отдаем более слабые ячейки в приоритет, а LLM более большие
+The prompt (PROMPT_TOKENS) is already included in the constants and counted when picking parts
+Despite the LLM's big limit, it breaks on large inputs, loses most of the output and so on
+So the budget is set below the model limit: LLM_TOKENS_INPUT / LLM_TOKENS_OUTPUT, SLM_TOKENS_INPUT / SLM_TOKENS_OUTPUT
+(THE NUMBERS MAY CHANGE DEPENDING ON THE LANGUAGE, THE RUN WAS DONE ON RUSSIAN)
 
-Промпт весит около 4000 токенов и уже учтен в константы и учитывается при нахождении ячеек
-Несмотря на большой лимит LLM, при больших лимитах он ломается, теряет большую часть и т д
-Поставил лимит 48376 Input Tokens (TPM) и 9000 Output Tokens
-SLM - 9093 IT, 6000 OT
-(ДАННЫЕ МОГУТ МЕНЯТЬСЯ В ЗАВИСИМОСТИ ОТ ЯЗЫКА, ПРОГОН БЫЛ СДЕЛАН НА РУССКОМ)
+SLM is slow to generate an answer, so we run SLM_WORKERS async workers and, when possible, send requests that fit the per-minute quota together
+LLM answers faster and sleeps between requests. We deliberately stay within the RPD limit
 
-SLM долго генерирует ответ (3-4 минуты), поэтому делаем 4 асинхронных запуска и по возможности кидаем запросы, которые влезают в минутную квоту - вместе
-LLM отвечает в среднем за 20-30 секунд и спит 100 секунд. Специально не выходим за лимит RPD
+The input is all messages of one part
+plus prompt.txt
 
-На вход подаются все сообщения пользователя за определенное время (до X постов)
-И prompt.txt
-
-на выходе ожидается summary (чем занимался пользователь) - string
-themes - список словарей
+The expected output is summary (what the user was doing) - string
+themes - a list of dicts
 id = id
-name = имя, сама тема
-anchor - цитата от сообщения. Сделана, специально от галлюцинаций ИИ, благодаря этому параметру он стал работать стабильнее
+name = the name, the theme itself
+anchor - a quote from a message. It was added specifically against AI hallucinations, and with this field the model became more stable
 
 
-id: 1, name : "Перенос БП", anchor "Опять перенесли БП"
+id: 1, name: "Перенос БП", anchor: "Опять перенесли БП"
 
 
-и все те сообщения, что ему были отправлены, но вдобавок к каждому из них добавляется:
-tone - один из тонов (neutral, friendly и т д)
-theme - к какой теме привязано сообщение. Если ни к какому - ставится 0
-fit - какой тип привязки, выбор между none, related, core. core - напрямую связано, related - косвенно связано, none ставится если theme = 0
+and all the messages that were sent to it, each with these additions:
+tone - one of the tones (neutral, friendly, etc.)
+theme - which theme the message is linked to. If none, 0 is set
+fit - the type of link: none, related or core. core - directly related, related - indirectly related, none is set when theme = 0
+
+summary and themes are written to author_part, tone/theme/fit to posts (tag/theme/fit)
 
 
-Если произошла ошибка и сообщение не пришло таким, каким требуется - ставится status failed и retries =1, такие части ставятся отдельно. Иногда ошибка определенной части может быть постоянной.
-Я советую после 5 попыток сломанные части оставить такими же. Иногда это может быть из-за неприличного контента в самом сообщении
+If something went wrong and the answer didn't come back in the required form, the part gets status failed and retries +1, and it goes back to the common pool.
+If only a small share of posts was lost, the tags of the returned posts are written, but the part is still marked failed
+After MAX_PART_RETRIES attempts the part is no longer taken. Sometimes a part fails permanently, for example because of indecent content in the message itself
 
-select_parts.py - функция между main_parts и базой данных, забирает ячейки для обоих моделей
-plan_parts.py - разбивает author_month по ячейкам на X постов (в прогоне стояло 300)
-main_parts.py - основной прогон, запускает асинхронно полосу LLM, 4 воркера геммы и чистильщик (делает ячейки пустыми, где model проставлен, а статуса нет в течение долго времени)
-LLM_requests.py - запрос и валидация запроса
-collect_posts.py - получение постов из каждой ячейки
+If a part is claimed (model is set) but has no status for longer than SWEEPER_TIMER_MIN, the sweeper returns it to the pool
 
-Запуск идет в main_parts
 
-ПЕРЕПИСАТЬ НА АНГЛИЙСКИЙ!!!!
+pre_run.py - author selection, author_month, cutting into author_part, posts.part_id
+main.py - entry point, runs the LLM lane, SLM_WORKERS Gemma workers and the sweeper asynchronously
+parts.py - the LLM and SLM lanes themselves and the sweeper
+select_parts.py - the layer between parts.py and the database, picks parts for both models
+collect_posts.py - fetches the posts of each part
+request_parts.py - request and response validation
+AI_request.py - response schema, serialization, model request, splitting the answer into ok/partial/bad
+route_parts.py - writes the result to the database and marks failures
+prompt.txt - the prompt
+
+Run: pre_run.py first, then main.py

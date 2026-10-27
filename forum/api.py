@@ -11,14 +11,10 @@ BASE = "https://forum-ru.enlisted.net"
 S = requests.Session()
 S.headers["User-Agent"] = "forum_statistic_gathering"
 
-# РАЗРЕЖЕННЫЕ ДАТЫ
 
 
 def get(path):
     for attempt in range(10):
-        # timeout=(connect, read): 10с на коннект, 30с на чтение. БЕЗ таймаута
-        # зависший ответ сервера вешает requests НАВСЕГДА — а транзакция БД
-        # остаётся открытой с локами (idle in transaction) и блокирует всё.
         try:
             r = S.get(f"{BASE}{path}", timeout=(10, 30))
         except requests.exceptions.RequestException as e:
