@@ -41,4 +41,4 @@ class User(Base):
 
     pixelstorm_id = Column(Text, nullable=True)
 
-    site_hidden = Column(Boolean, nullable=False, server_default="false") # if users can see certain user
+    site_hidden = Column(Boolean, nullable=False, server_default="false") # True hides the user on the website

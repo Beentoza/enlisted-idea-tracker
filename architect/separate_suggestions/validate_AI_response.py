@@ -6,14 +6,12 @@ from helpers.logger import internal_logger as logger
 
 
 # Gemma sends valid JSON wrapped in a markdown fence even with
-# response_mime_type="application/json". Without unwrapping json.loads falls and
-# healthy topics look like a refusal of the model - that's how 30 topics of 100
-# were lost in the probe (§0.1)
+# response_mime_type="application/json". Without unwrapping json.loads fails and
+# healthy topics look like a refusal of the model.
 _FENCE_HEAD = re.compile(r"^```[a-zA-Z]*\s*")
 # Placeholder of a field name leaking inside its own value: "citata la Villar
-# Perosa .455". 1.4% of quotes in §0.3, the same bug as "ЦИТАТА: ..." in §0.1
+# Perosa .455" or "ЦИТАТА: ...".
 _FIELD_LEAK = re.compile(r"^(ideya|citata)\s*[:\-]?\s*", re.IGNORECASE)
-# same normalization as in _run1_cut_clean_anchors.sql
 _NOISE = re.compile(r"[^0-9a-zа-яё]+")
 _ELLIPSIS = re.compile(r"\.{2,}|…")
 _LATIN_WORD = re.compile(r"[a-z]{2,}")
@@ -113,7 +111,7 @@ def format_answer(response: str | None, body: str) -> tuple[list[tuple[str, str 
     stopped in the middle is a loop, and a looping model has already invented
     the ideas standing before the break.
 
-    EMPTY LIST IS NOT None. "No requests to devs" is a legal outcome of a parsed
+    An empty list is not None. "No requests to devs" is a legal outcome of a parsed
     topic: zero rows in suggestions, status=True. Caller must check `is None`,
     not truthiness, otherwise a quiet topic burns all its retries.
 

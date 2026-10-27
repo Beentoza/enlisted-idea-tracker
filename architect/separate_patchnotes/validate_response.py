@@ -4,7 +4,6 @@ import re
 from helpers.logger import internal_logger as logger
 
 
-# same normalization as in _run1_cut_clean_anchors.sql
 _NOISE = re.compile(r"[^0-9a-zа-яё]+")
 _ELLIPSIS = re.compile(r"\.{2,}|…")
 _MAX_DUPES = 3
@@ -287,7 +286,7 @@ def format_answer(response: str | None, text_blocks: dict[str, str],
                   image_blocks: dict[str, str]):
     """Transforming answer into a list of edits.
 
-    EMPTY LIST IS NOT None. A patchnote without a single edit is a legal outcome
+    An empty list is not None. A patchnote without a single edit is a legal outcome
     of a parsed topic. Caller must check `is None`, not truthiness, otherwise
     a quiet update burns all its retries.
 

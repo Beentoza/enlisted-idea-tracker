@@ -1,11 +1,10 @@
-"""Alembic environment — СИНХРОННЫЙ (psycopg), строка соединения из DATABASE_URI (.env).
+"""Alembic environment: synchronous (psycopg), connection string from DATABASE_URI (.env).
 
-Отличие от AI_Assistant: там движок async (asyncpg) и env.py крутит asyncio.
-Тут краулер синхронный (psycopg), поэтому online-миграции идут обычным
-engine_from_config без event loop — проще и без лишнего слоя.
+The crawler is synchronous, so online migrations use plain engine_from_config
+without an event loop.
 
-target_metadata = Base.metadata: импортируем модели (Topic, Post), чтобы их
-таблицы попали в метаданные для autogenerate.
+target_metadata = Base.metadata: the models are imported so that their
+tables land in the metadata for autogenerate.
 """
 from logging.config import fileConfig
 
@@ -14,7 +13,7 @@ from sqlalchemy import engine_from_config, pool
 from alembic import context
 
 from database.factory import Base, DATABASE_URI
-import database.models   # noqa: F401 — регистрирует Topic и Post на Base
+import database.models   # noqa: F401 — registers the models on Base
 
 config = context.config
 config.set_main_option("sqlalchemy.url", DATABASE_URI)

@@ -5,13 +5,13 @@ from helpers.logger import internal_logger as logger
 
 
 def cut_topic(model):
-    """Taking ONE free topic and staking it out with model + created_at.
+    """Taking one free topic and staking it out with model + created_at.
 
-    No gathering into a batch, unlike select_parts: one topic = one request
-    (§0.3). Because of that budgets are not spent along the way - they are just
-    a ceiling for a single topic.
+    No gathering into a batch, unlike select_parts: one topic = one request.
+    Because of that budgets are not spent along the way - they are just a
+    ceiling for a single topic.
 
-    Getter and update must stay in ONE UnitOfWork: the row is held by
+    Getter and update must stay in one UnitOfWork: the row is held by
     with_for_update(skip_locked=True) until the transaction ends, and that lock
     is the only thing keeping two workers off the same topic.
     """

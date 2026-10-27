@@ -54,7 +54,7 @@ def topic_searching(full=False):
     for topic_slug, topic_id in reversed(changed):
         try:
             with UnitOfWork() as uow:
-                authors = {}   # distinct-авторы темы → один bulk-upsert перед commit
+                authors = {}   # distinct topic authors, upserted in one batch before commit
                 known_posts = count_topic_posts(uow.session, topic_id)
                 cycles = read_topic_head(uow.session, topic_slug, topic_id, authors)
 
@@ -63,7 +63,6 @@ def topic_searching(full=False):
                     time.sleep(minimal_timesleep)
                     read_topic_messages(uow.session, topic_slug, topic_id, topic_messages_page, authors)
 
-                # авторы темы — одним multi-row INSERT ... ON CONFLICT перед commit
                 add_users_bulk(uow.session, authors)
         except Exception as e:
             logger.error(f"Topic {topic_id} failed, skipping: {e}")
@@ -75,11 +74,11 @@ def read_topic_page(topic_page):
 
 
 def _collect_author(p, authors):
-    """Складывает автора поста в аккумулятор {user_id: {поля}} — батч-апсерт в
-    users сделает topic_searching в конце UoW (add_users_bulk), а не execute на
-    каждого. Группа и pixelstorm_id есть ТОЛЬКО в пейлоаде поста.
-    Повтор автора просто перезаписывает словарь (значения те же). Набор ключей
-    фиксирован под add_users_bulk.
+    """Adds the post's author to the {user_id: {fields}} accumulator.
+    topic_searching upserts it into users in one batch at the end of the UoW
+    (add_users_bulk) instead of one execute per author. The group and
+    pixelstorm_id exist only in the post payload. A repeated author just
+    overwrites the entry (same values). The key set matches add_users_bulk.
     """
     uid = p.get('user_id')
     if uid is None:
@@ -95,9 +94,9 @@ def _collect_author(p, authors):
 
 
 def save_posts(session, posts, authors):
-    """Пишет post_stream['posts'] через add_post и КОПИТ авторов в аккумулятор
-    `authors` (батч-апсерт в users — в конце UoW). Служебные посты
-    (post_type != 1) не пишем вовсе.
+    """Writes post_stream['posts'] through add_post and collects their authors
+    into the `authors` accumulator (batch upsert into users at the end of the
+    UoW). Service posts (post_type != 1) are skipped.
     """
     for p in posts:
         if p.get('post_type') != 1:
@@ -124,8 +123,7 @@ def read_topic_head(session, topic_slug, topic_id, authors):
     logger.info(f"Reading topic id {topic_id}: {topic_slug}, posts {topic['posts_count']}, created at {topic['created_at'][:10]}, last posted at {topic['last_posted_at'][:10]}")
     logger.debug('Intopic page 1')
 
-    # --- сохраняем тему в БД ---------------------------------------------
-    # Пишем ФОРУМНЫЙ author_user_id (topic['user_id']) сразу, «бесплатно».
+    # The forum author_user_id (topic['user_id']) comes with the payload, so store it right away.
     add_topic(
         session,
         topic_id=topic['id'],
@@ -147,10 +145,10 @@ def read_topic_head(session, topic_slug, topic_id, authors):
         pinned_at=parse_forum_ts(topic.get('pinned_at')),
     )
 
-    # посты страницы 1 темы (post_stream['posts']) — в ту же session
+    # page 1 posts come in the same payload (post_stream['posts']); save them in the same session
     save_posts(session, topic['post_stream'].get('posts', []), authors)
 
-    # getting len of posts to determine which answers should be
+    # stream holds the ids of all posts in the topic; 20 posts per page gives the page count
     messages_len = len(topic['post_stream']['stream'])
     cycles = (messages_len+19) // 20
     return cycles
@@ -158,18 +156,6 @@ def read_topic_head(session, topic_slug, topic_id, authors):
 
 
 def read_topic_messages(session, topic_slug: str, topic_id: int, page: int, authors):
-    """Reading messages inside of topic, adding every message"""
+    """Reads one page of the topic's posts and saves them."""
     data = get(f"/t/{topic_slug}/{topic_id}.json?page={page}")
     save_posts(session, data['post_stream'].get('posts', []), authors)
-
-
-
-
-
-
-# if __name__ == "__main__":
-#     # Спрашиваем стартовую страницу при запуске: ввёл 263 → поехал с 263.
-#     # Пусто (просто Enter) → с нуля. Всего страниц: см. topic_cycles.
-#     raw = input(f"С какой страницы начать? (0..{topic_cycles}, Enter = 0): ").strip()
-#     start = int(raw) if raw else 0
-#     topic_searching(start)

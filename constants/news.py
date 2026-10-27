@@ -1,58 +1,50 @@
-"""Новости enlisted.net — второй источник патчнотов для ветки «архитектор».
+"""News from enlisted.net, the second source of patchnotes for the architect pipeline.
 
-Здесь две разные вещи, и их нельзя путать:
-  - НАСТРОЙКИ КРАУЛА (куда ходить, как часто) — про сайт;
-  - ПРАВИЛО ОТБОРА (какая новость идёт в корпус правок) — про нас.
-Первое меняется, когда сайт переезжает; второе — когда мы меняем мнение,
-и каждое такое изменение обязано быть видно в diff одного файла, а не
-размазано по SQL в трёх скриптах.
-
-Приватное ветки, как constants/cut.py: не взлетит — файл удаляется целиком.
+Crawl settings: where to go and how often.
 """
 
-# --- краул -----------------------------------------------------------------
+# --- crawl -----------------------------------------------------------------
 
 NEWS_SITE = "https://enlisted.net"
-# Первая страница списка — БЕЗ /page/1/, дальше /page/N/. Замер: N=1..66,
-# page/67 отдаёт 404 (он же признак конца), 15 новостей на странице, 986 всего.
+# The first list page has no /page/1/, later ones are /page/N/. A 404 on the
+# page after the last one marks the end of the list.
 NEWS_LIST_PATH = "/ru/news/"
 NEWS_PAGE_PATH = "/ru/news/page/{page}/"
-# Адрес статьи собирается из news_id: слаг сервер не проверяет, обязателен
-# только суффикс -ru (/show/1099/ → 404, /show/1099-x-ru/ → 200). Поэтому url
-# в таблице не хранится.
+# The article URL is built from news_id: the server does not check the slug,
+# only the -ru suffix is required (/show/1099/ → 404, /show/1099-x-ru/ → 200).
+# That is why the URL is not stored in the table.
 NEWS_ARTICLE_PATH = "/ru/news/show/{news_id}-x-ru/"
 
-# ⚠️ Фильтр /ru/gather_news/?tags=<tag> НЕ ИСПОЛЬЗУЕТСЯ: он не отдаёт 129 новостей
-# без тега, а среди них патчноты 2016-2024. Ходим по общему списку.
+# The tag filter /ru/news/?tags=<tag> is not used: it skips untagged news, and
+# some old patchnotes are untagged. The crawl walks the full list instead.
 
-# Вежливость к чужому сайту, не оптимизация. 986 статей + 66 страниц списка
-# при 0.7 с — около 13 минут на полный прогон.
+# Politeness toward someone else's site, not an optimization.
 NEWS_PAUSE_SEC = 0.7
-NEWS_TIMEOUT = (10, 30)       # (connect, read) — как в main.get форумного краула
+NEWS_TIMEOUT = (10, 30)       # (connect, read), same as get() in forum/api.py
 NEWS_TRIES = 3
-# Потолок от бесконечного цикла, если сайт перестанет отдавать 404 на хвосте.
+# Guard against an endless loop if the site stops returning 404 past the last page.
 NEWS_MAX_PAGES = 200
 NEWS_UA = "forum_statistic_gathering"
 NEWS_STATIC = "https://static.enlisted.net"
 
-# Селекторы статьи (замер на news_id 11 и 1099). Тег МОЖЕТ ОТСУТСТВОВАТЬ.
+# Article selectors. The tag may be missing.
 NEWS_SEL_TITLE = "h1.en-article__title"
 NEWS_SEL_TAG = "div.en-article__info > a.en-news-tag"
 NEWS_SEL_DATE = "time.en-article__date"
 NEWS_SEL_BODY = "div.en-news-item__content"
-# Абзацы тела. Патчнот — это <li>, старые новости — <p>; заголовки разделов
-# внутри тела встречаются как <h2>/<h3>.
+# Body paragraphs. Patchnotes use <li>, older news use <p>; section headings
+# inside the body appear as <h2>/<h3>.
 NEWS_SEL_BLOCKS = "p, li, h1, h2, h3, h4, blockquote"
-# Выкидывается ЦЕЛИКОМ вместе с содержимым: картинка и её подпись.
+# Removed together with their content: the image and its caption.
 NEWS_SEL_DROP = "figure, figcaption, script, style, noscript"
 NEWS_SEL_IMG = "img"
 NEWS_SEL_CAPTION = "figcaption"
-# Боилерплейт сайта. На замере он лежит СНАРУЖИ тела (блок en-share идёт после
-# статьи), поэтому список короткий и страхует только случай, когда редактор
-# вписал те же слова внутрь текста.
+# Site boilerplate. It normally sits outside the body (the en-share block comes
+# after the article), so the list is short and only covers the case when an
+# editor typed the same words into the text.
 NEWS_DROP_LINES = ("Обсудить на форуме", "Поделитесь с друзьями:")
 
-# Машинной даты на странице нет вообще — только «5 августа 2026».
+# The page has no machine-readable date, only a Russian text date like "5 August 2026".
 NEWS_MONTHS = {
     "января": 1, "февраля": 2, "марта": 3, "апреля": 4,
     "мая": 5, "июня": 6, "июля": 7, "августа": 8,

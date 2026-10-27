@@ -1,8 +1,8 @@
-"""Crawl of enlisted.net/ru/gather_news into the `updates` table.
+"""Crawl of enlisted.net/ru/news into the `updates` table.
 
     python -m architect.gather_news.main --dry-run --limit 5   # look, write nothing
     python -m architect.gather_news.main                       # only unseen news
-    python -m architect.gather_news.main --all                 # full re-crawl, ~13 min
+    python -m architect.gather_news.main --all                 # full re-crawl
 """
 import argparse
 import datetime
@@ -21,7 +21,7 @@ if hasattr(sys.stdout, "reconfigure"):
 
 
 def store(item: dict) -> None:
-    """One gather_news = one transaction = one commit."""
+    """One news item = one transaction = one commit."""
     with UnitOfWork() as uow:
         db_update.add_update(uow.session, **item)
     logger.debug(f"gather_news {item['news_id']} stored")
@@ -52,7 +52,7 @@ def crawl(limit: int = 0, start_page: int = 1, pages: int = 0,
             html = fetch.get(constants.NEWS_ARTICLE_PATH.format(news_id=news_id))
             if html is None:
                 # the list gave the link, the article answers 404 - it was
-                # taken down between the two requests, that is the site's gather_news
+                # taken down between the two requests
                 gone += 1
                 logger.warning(f"[{n}/{len(ids)}] gather_news {news_id} is 404")
                 continue
@@ -63,11 +63,11 @@ def crawl(limit: int = 0, start_page: int = 1, pages: int = 0,
                 no_tag += 1
 
             if dry_run:
-                print(f"{item['published_at']} | {item['site_tag'] or '-':<22} | "
-                      f"{item['title'][:60]}")
-                print(f"  {len(item['text'])} chars, "
-                      f"{item['text'].count(chr(10)) + 1} paragraphs, "
-                      f"{len(item['images'])} images")
+                logger.info(f"{item['published_at']} | {item['site_tag'] or '-':<22} | "
+                            f"{item['title'][:60]}")
+                logger.info(f"  {len(item['text'])} chars, "
+                            f"{item['text'].count(chr(10)) + 1} paragraphs, "
+                            f"{len(item['images'])} images")
             else:
                 store(item)
             done += 1
@@ -89,9 +89,9 @@ def crawl(limit: int = 0, start_page: int = 1, pages: int = 0,
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="crawl enlisted.net gather_news into updates")
+    ap = argparse.ArgumentParser(description="crawl enlisted.net news into updates")
     ap.add_argument("--limit", type=int, default=0,
-                    help="walk only the first N gather_news (recon)")
+                    help="walk only the first N news (recon)")
     ap.add_argument("--start-page", type=int, default=1,
                     help="start pagination from this page")
     ap.add_argument("--pages", type=int, default=0,

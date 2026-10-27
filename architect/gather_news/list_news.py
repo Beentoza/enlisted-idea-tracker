@@ -5,7 +5,7 @@ import constants
 from architect.gather_news import fetch
 from helpers.logger import internal_logger as logger
 
-# /ru/gather_news/show/<news_id>-<slug>-ru/ - the id is the only part we keep, the slug
+# /ru/news/show/<news_id>-<slug>-ru/ - the id is the only part we keep, the slug
 # is not checked by the server and the url is rebuilt from the id when needed.
 RE_ITEM = re.compile(r'href="/ru/news/show/(\d+)-[^"]*"')
 
@@ -14,16 +14,16 @@ def collect(start_page: int = 1, max_pages: int = None,
             known: set[int] = frozenset()) -> list[int]:
     """news_id of every article the ru list shows, newest first.
 
-    ONLY THE LIST, NEVER A RANGE OF IDS. Ids run 3..1100, but 112 of them are
-    missing from the ru list - walking the range would mean ~112 pointless 404s
-    on someone else's site and, worse, would make "the article is gone" and
-    "the article was never in ru" the same event.
+    Only the list, never a range of ids. Some ids are missing from the ru list,
+    so walking the range would mean pointless 404s on someone else's site and,
+    worse, would make "the article is gone" and "the article was never in ru"
+    the same event.
 
-    THE ?tags= FILTER IS NOT USED either: it drops the 129 gather_news that carry no
-    tag at all, and patch notes of 2016-2024 are exactly there.
+    The ?tags= filter is not used either: it drops the news that carry no tag at
+    all, and many older patch notes are exactly there.
 
     Two stop signs, and both are needed:
-      - 404 (page/67) - the honest end of pagination;
+      - 404 - the honest end of pagination;
       - a page that brought nothing new - insurance against a site that starts
         serving the last page forever instead of 404.
     """

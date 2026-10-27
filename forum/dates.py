@@ -4,11 +4,11 @@ from datetime import datetime
 def parse_forum_ts(s):
     """'2026-07-05T14:15:14.746Z' → timezone-aware datetime (UTC).
 
-    Форум отдаёт время в ISO-8601 с суффиксом 'Z' (=UTC). Меняем 'Z' на '+00:00',
-    чтобы datetime.fromisoformat вернул tz-aware объект — он ложится прямо в колонку
-    DateTime(timezone=True) и по нему работают SQL-фильтры/сортировка по дате.
+    The forum returns ISO-8601 time with a 'Z' suffix (= UTC). 'Z' is replaced with
+    '+00:00' so that datetime.fromisoformat returns a tz-aware object: it fits a
+    DateTime(timezone=True) column directly, and SQL date filters/sorting work on it.
 
-    None / пустая строка → None (у юзера может не быть last_seen_at).
+    None / empty string → None (a user may have no last_seen_at).
     """
     if not s:
         return None

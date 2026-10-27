@@ -37,6 +37,6 @@ def _write_tags(session: Session, got: dict) -> None:
             stray += 1
     if stray:
         logger.warning(f"part {part_id}: {stray} posts don't belong to this part, "
-                       f"their tags were NOT written")
+                       f"their tags were not written")
 
 

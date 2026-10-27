@@ -38,18 +38,18 @@ def _request(url: str):
 def get(path: str) -> str | None:
     """HTML of one page, or None if the site says there is no such page (404).
 
-    404 IS AN ANSWER, NOT A FAILURE. It is how the list ends: /ru/gather_news/page/67/
-    returns 404 and that is the stop sign of pagination. Retrying it would just
-    knock on a wall three times, so it comes back as None and the caller decides
-    what it means (end of list for pagination, a gone article for the driver).
+    404 is an answer, not a failure. It is how the list ends: the page after the
+    last one returns 404 and that is the stop sign of pagination. Retrying it
+    would be pointless, so it comes back as None and the caller decides what it
+    means (end of list for pagination, a gone article for the driver).
 
     Everything else that failed after NEWS_TRIES attempts raises: a network
     error must not look like an empty page, otherwise a broken connection would
-    silently end the crawl with "no more gather_news".
+    silently end the crawl with "no more news".
 
-    Timeout is not cosmetics - the same lesson as main.get: without it a hung
-    answer holds the process forever, and with a transaction open it holds locks
-    in the database too.
+    Timeout is required, same as in forum.api.get: without it a hung answer
+    holds the process forever, and with a transaction open it holds locks in the
+    database too.
     """
     r = _request(constants.NEWS_SITE + path)
     if r is None:
@@ -63,7 +63,7 @@ def get(path: str) -> str | None:
 def get_bytes(url: str) -> tuple[bytes, str] | None:
     """Bytes of one image and its mime, or None if the file is gone (404).
 
-    Takes a FULL url, not a path: images live on the static host, not on
+    Takes a full url, not a path: images live on the static host, not on
     NEWS_SITE. r.content, never r.text - decoding JPEG bytes as text destroys
     the file. Mime comes from the header, not from the extension: the CDN
     serves .jpg as image/webp often enough, and Gemini rejects a wrong mime

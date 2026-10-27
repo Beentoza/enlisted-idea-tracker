@@ -1,4 +1,4 @@
-# Импортим модели тут, чтобы Base.metadata видел все таблицы (create_all / autogenerate).
+# Models are imported here so Base.metadata sees every table (create_all / autogenerate).
 from database.models.Topics import Topic
 from database.models.Posts import Post
 from database.models.Users import User

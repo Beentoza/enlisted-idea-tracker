@@ -23,7 +23,7 @@ def get(path):
             continue
 
         if r.status_code == 429:
-            timer = int(r.headers.get("Retry-After", 5) or 5)  # None → 5
+            timer = int(r.headers.get("Retry-After", 5) or 5)  # an empty header also falls back to 5
             logger.warning(f"Attempt {attempt} rate-limited on {path}, timer {timer}")
             time.sleep(timer)
             continue

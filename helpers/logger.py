@@ -12,7 +12,6 @@ _FORMAT = ("<green>{time:YYYY-MM-DD HH:mm:ss}</green> | <level>{level: <8}</leve
 def setup_logging():
     logger.remove()
 
-    # making a log into console
     logger.add(
         sink=sys.stderr,
         level=LOG_LEVEL,
@@ -21,7 +20,6 @@ def setup_logging():
         diagnose=DIAGNOSE,
     )
 
-    # saving log into file
     logger.add(
         sink="combined.log",
         level=LOG_LEVEL,
@@ -32,7 +30,6 @@ def setup_logging():
         diagnose=DIAGNOSE,
     )
 
-    # sending logs to Loki
     loki_handler = LokiLoggerHandler(
         url="http://localhost:3100/loki/api/v1/push",
         labels={"app": "forum-statistic"},

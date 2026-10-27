@@ -1,56 +1,55 @@
-"""Разбор ВСЕХ новостей enlisted.net в updates.our_tag: что это за новость.
+"""Classifies every enlisted.net news item into updates.our_tag: what kind of news it is.
 
-    python -m architect.gather_news.tag_backfill --dry-run   # показать, не писать
-    python -m architect.gather_news.tag_backfill             # проставить
+    python -m architect.gather_news.tag_backfill --dry-run   # show, do not write
+    python -m architect.gather_news.tag_backfill             # write
 
-РАЗМЕТКА ОТВЕЧАЕТ НА ВОПРОС ВЕТКИ «АРХИТЕКТОР», А НЕ ПОВТОРЯЕТ САЙТ
-    Ветке нужно «что будет или было в игре». Поэтому ярлык отвечает на один
-    вопрос: есть ли в новости правка игры и какого она рода. Словарь сайта для
-    этого не годится и НЕ ИСПОЛЬЗУЕТСЯ как основание:
-      - он не различает «ивент с уникальным оружием» и «распродажу»: и то и
-        другое расползлось у него между «Акция», «Событие» и «Магазин»;
-      - он ставился руками и врёт (у news_id 209 патчнот под «Объявлением»),
-        а у 129 новостей его нет вовсе;
-      - и главное: он отвечает на вопрос «в какой раздел это положить на
-        сайте», а нам нужно «можно ли отсюда достать правку».
+The labels answer the Architect pipeline's question, not the site's
+    The pipeline needs "what will be or was in the game". So a label answers one
+    question: does the news contain a game change, and of what kind. The site's
+    own tags are not suitable for that and are not used as a basis:
+      - they do not separate "an event with a unique weapon" from "a sale": both
+        are spread across «Акция», «Событие» and «Магазин»;
+      - they were set by hand and are sometimes wrong (news_id 209 is a
+        patchnote tagged «Объявление»), and some news have no tag at all;
+      - most importantly, they answer "which section of the site does this go
+        to", while we need "can a game change be extracted from it".
 
-    Ярлыки намеренно не совпадают по написанию с сайтовыми («Патчнот», а не
-    «Обновление»; «Девблог», а не «В разработке») — чтобы и в глазах, и в SQL
-    было видно, чей это ярлык.
+    The labels are deliberately spelled differently from the site's («Патчнот», not
+    «Обновление»; «Девблог», not «В разработке») so that both a reader and SQL
+    can tell whose label it is.
 
-ЧТО БЕРЁТСЯ В КОРПУС ПРАВОК, РЕШАЕТ НЕ ЭТОТ ФАЙЛ
-    Здесь только раскладка по разделам: у каждого будет свой промпт, и разделы
-    обязаны быть различимы. Отбор и отсечка по дате — снаружи, запросом.
+This file does not decide what goes into the patchnote corpus
+    It only sorts news into sections: each section gets its own prompt, so the
+    sections must be distinguishable. Selection and the date cutoff are done
+    outside, in the query.
 
-    ОТСЕЧКУ 2020 В ЯРЛЫК НЕ ЗАШИВАЮ. Новости до 2020 не нужны, потому что форум
-    открылся только тогда и сопоставлять правку не с чем. Но это свойство ДАТЫ,
-    а не вида новости: published_at уже есть отдельной колонкой, и правило
-    видно в запросе целиком, а не размазано по 22 строкам разметки.
+    The 2020 cutoff is not baked into the labels. News before 2020 are not needed
+    because the forum opened only then and there is nothing to match a change
+    against. But that is a property of the date, not of the kind of news:
+    published_at is a separate column, and the rule stays visible in the query.
 
-В site_tag НИЧЕГО НЕ ПИШЕТ
-    Раз основание разметки не сайтовое, чужая колонка обязана остаться зеркалом
-    сайта: у 129 новостей тега нет, и так и должно остаться. Ранняя версия
-    файла ставила туда «заплатку» словарём сайта, чтобы до безтеговых дотянулся
-    отбор _by_tag; заплатка снята, и отбор надо строить на our_tag.
+It writes nothing to site_tag
+    Since the labels are not based on the site, site_tag must stay a mirror of
+    the site: news without a site tag keep having none. Selection should be
+    built on our_tag.
 
-ДВА СПОСОБА НАЗНАЧЕНИЯ, И ОНИ НЕ РАВНОЦЕННЫ
-    EXPLICIT — список id. Так размечены 585 новостей, каждая прочитана ЦЕЛИКОМ.
-    FORMS — регулярка по заголовку. Так размечены 398 новостей, у которых
-    заголовок И тело устроены одинаково от выпуска к выпуску: «Обновление
-    X.Y.Z» с ченджлогом, «Дайджест модов», «Twitch Drops», «Тестирование
-    обновления», сезоны БП, конкурсы скриншотов, предзаказы, распродажи,
-    «Боевые заметки». Формы проверены не по заголовку, а по ТЕЛАМ всех 398.
+Two ways of assigning a label, and they are not equal
+    Explicit lists (WITH_EDITS, NO_EDITS) — ids; every news item in them was read in full.
+    FORMS — a regex on the title, for news whose title and body have the same
+    shape from issue to issue: «Обновление X.Y.Z» with a changelog, «Дайджест
+    модов», «Twitch Drops», «Тестирование обновления», battle pass seasons,
+    screenshot contests, pre-orders, sales, «Боевые заметки». The forms were
+    checked against the bodies, not just the titles.
 
-    EXPLICIT ВСЕГДА ПЕРЕВЕШИВАЕТ ФОРМУ. Иначе «Боевой пропуск продлевается!»
-    (737, 886) уехал бы в раздел сезонов, хотя продление — это две строки без
-    содержимого, и в разделе ему делать нечего.
+    An explicit list always wins over a form. Otherwise «Боевой пропуск продлевается!»
+    (737, 886) would land in the seasons section, although an extension is two
+    lines with no content.
 
-    ⚠️ ЧИТАТЬ НАДО ВЕСЬ ТЕКСТ, А НЕ ЗАГОЛОВОК И ПЕРВЫЙ АБЗАЦ. Первая версия
-    файла собиралась по 220 символам, и на этом погорели пять новостей: у 354
-    строка «выполняйте задачи акции и получайте награды» стоит на четвёртой
-    сотне символов, а до неё текст читается как мемориальный. Заголовок врёт и
-    сам по себе: «День высадки в Нормандии» — это ивент (354), распродажа (556)
-    и девблог (763) в разные годы.
+    Classify by the whole text, not by the title and the first paragraph. In
+    news 354 the line about completing event tasks for rewards comes only after
+    a few hundred characters, and the text before it reads like a memorial. The
+    title alone is misleading too: «День высадки в Нормандии» was an event (354),
+    a sale (556) and a devblog (763) in different years.
 """
 import argparse
 import re
@@ -65,18 +64,18 @@ from helpers.logger import internal_logger as logger
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-# --- есть правка игры -------------------------------------------------------
+# --- news with a game change ------------------------------------------------
 
 WITH_EDITS = {
-    # Вышедшие правки перечнем: «Обновление X.Y.Z», серверные обновления,
-    # выпуски ДЭЛ, крупные обновления с именем («Пылающее небо», «Ржев»).
+    # Released changes as a list: «Обновление X.Y.Z», server updates,
+    # ДЭЛ issues, large named updates («Пылающее небо», «Ржев»).
     "Патчнот": [77, 90, 99, 119, 134, 137, 138, 156, 160, 200, 212, 237, 250,
                 254, 258, 267, 271, 272, 289, 293, 307, 350, 379, 385, 415, 459,
                 465, 472, 529, 532, 580, 611, 660, 673, 717, 771, 798, 829, 866,
                 908, 912, 944, 948, 968, 979, 1001, 1012, 1045, 1081],
-    # Временная активность с задачами и наградами: уникальное оружие, новый
-    # формат, возвращённые по просьбам режимы. Самый ценный раздел после
-    # патчнотов — тут то, чего в ветках прокачки нет вообще.
+    # Time-limited activity with tasks and rewards: unique weapons, a new
+    # format, modes brought back on request. The most valuable section after
+    # patchnotes: it holds what the research trees do not have at all.
     "Событие": [68, 71, 76, 118, 126, 144, 166, 168, 226, 238, 244, 249, 253,
                 270, 276, 286, 298, 309, 313, 322, 323, 326, 332, 348, 354, 363,
                 366, 374, 377, 389, 400, 420, 433, 442, 446, 452, 462, 477, 482,
@@ -89,16 +88,17 @@ WITH_EDITS = {
                 987, 989, 991, 992, 995, 1005, 1013, 1026, 1027, 1028, 1030,
                 1040, 1046, 1049, 1054, 1056, 1057, 1060, 1064, 1075, 1076,
                 1087, 1090, 1091, 1092, 1097, 1100],
-    # Сезоны: награды сезона — уникальные стволы, которых больше нигде нет.
-    # Продления сюда НЕ входят, они в «Анонсе».
+    # Seasons: season rewards are unique weapons available nowhere else.
+    # Season extensions are not included, they go to «Анонс».
     "Боевой пропуск": [92, 95, 158, 265, 306, 362, 423, 473, 530, 587, 910],
-    # Приглашение на тестовый сервер: содержит перечень того, что тестируется,
-    # то есть тот же будущий мажор. Дублируется патчнотом так же, как девблог,
-    # но раздел отдельный — там свой формат (что проверить, как попасть).
+    # Invitation to the test server: lists what is being tested, i.e. the same
+    # upcoming major update. Duplicated by the patchnote just like a devblog,
+    # but kept as a separate section because its format differs (what to test,
+    # how to join).
     "Тест обновления": [639, 648, 658, 670, 713, 766],
-    # Рассказ о куске будущего (или только что вышедшего) мажора.
-    # ⚠️ Правки отсюда, как правило, ДУБЛИРУЮТСЯ патчнотом мажора — раздел
-    # выделен затем, чтобы это дублирование отсекалось одним условием.
+    # A story about part of an upcoming (or just released) major update.
+    # Changes from here are usually duplicated by that update's patchnote; the
+    # section exists so that the duplication can be cut off with one condition.
     "Девблог": [15, 17, 22, 29, 31, 32, 39, 40, 41, 45, 46, 47, 49, 50, 51, 52,
                 53, 74, 84, 94, 96, 98, 103, 110, 121, 129, 132, 133, 149, 150,
                 155, 157, 159, 171, 185, 189, 190, 193, 194, 195, 196, 197, 203,
@@ -118,11 +118,12 @@ WITH_EDITS = {
                 1039, 1044, 1065, 1067, 1071, 1072, 1073, 1078],
 }
 
-# --- правок нет -------------------------------------------------------------
+# --- no game change ---------------------------------------------------------
 
 NO_EDITS = {
-    # Состояние проекта: платформы, фазы тестирования и их итоги, сервисы,
-    # сбои, продления БП, набор в альфа-команду. Игру не меняют.
+    # Project status: platforms, test phases and their results, services,
+    # outages, battle pass extensions, alpha team recruitment. They do not
+    # change the game.
     "Анонс": [3, 5, 6, 7, 9, 10, 11, 24, 25, 33, 36, 37, 38, 43, 44, 56, 58, 73,
               93, 97, 113, 116, 206, 221, 222, 243, 357, 419, 468, 481, 567,
               598, 615, 627, 682, 685, 687, 701, 719, 726, 737, 783, 795, 841,
@@ -130,21 +131,21 @@ NO_EDITS = {
     "Дайджест модов": [359, 368, 372, 376, 380, 384, 397, 402, 471, 478, 501,
                        510, 542, 550, 557, 617, 626, 635, 644, 659, 683, 721],
     "Twitch Drops": [70, 82, 101, 109, 115, 125, 163, 215, 275, 314, 416],
-    # Итоги года и итоги прошедших акций — пересказ уже случившегося.
+    # Year and past-event summaries: a retelling of what already happened.
     "Итоги": [20, 69, 173, 255, 395, 470, 681, 735, 873, 1018, 1019],
-    # Списки заблокированных и смена античита.
+    # Ban lists and anti-cheat changes.
     "Античит": [811, 816, 826, 847, 874, 891, 926, 961, 1000, 1011, 1055, 1095],
     "Ответы разработчиков": [18, 48, 140, 151, 356, 435, 574, 780, 781],
-    # Вопрос игрокам с открытым исходом: реализации может не быть вовсе
-    # (544 — как раз такой случай, ничего не сделали).
+    # A question to players with an open outcome: it may never be implemented
+    # (544 is such a case).
     "Опрос": [204, 285, 544, 922],
     "Магазин": [88, 241, 437, 438, 492, 495, 521, 525, 534, 556, 560, 583, 691,
                 705, 710, 733, 831, 836, 858, 893, 907, 945, 952, 1022, 1080,
                 1084],
-    # Две строки без содержания — анонс анонса.
+    # Two lines with no content: an announcement of an announcement.
     "Тизер": [490, 515],
-    # Мемориальные тексты без задач и без наград. ⚠️ Не путать с одноимёнными
-    # ивентами и распродажами: «День высадки в Нормандии» бывает и тем, и другим.
+    # Memorial texts without tasks or rewards. Not to be confused with events
+    # and sales of the same name: «День высадки в Нормандии» has been both.
     "Памятная дата": [28, 35],
     "Конкурс": [127],
     "Другие игры студии": [13, 23],
@@ -152,9 +153,9 @@ NO_EDITS = {
     "Интервью": [30],
 }
 
-# --- устойчивые формы -------------------------------------------------------
-# Заголовок И тело одинаковы от выпуска к выпуску. Тела всех 398 просмотрены.
-# ⚠️ Порядок важен: первое совпадение выигрывает.
+# --- stable forms -----------------------------------------------------------
+# Title and body keep the same shape from issue to issue; checked against the bodies.
+# Order matters: the first match wins.
 FORMS = {
     "Патчнот": r"бновлени\w*\s+\d+\.\d+\.\d+|[Сс]ерверное обновление|елаем Enlisted",
     "Дайджест модов": r"[Дд]айджест модов",
@@ -162,38 +163,38 @@ FORMS = {
     "Тест обновления": r"[Тт]естирование обновления",
     "Боевой пропуск": r"[Бб]оевой пропуск",
     "Конкурс": r"[Кк]онкурс",
-    # Отряды предзаказа — новый контент, входящий в игру с мажором, поэтому
-    # раздел отдельный от «Магазина», где просто скидки на уже имеющееся.
+    # Pre-order squads are new content that enters the game with a major update,
+    # hence a section separate from «Магазин», which is just discounts on existing items.
     "Предзаказ": r"[Пп]редзаказ",
     "Магазин": r"аспродаж|кидк|[Вв]ременно в продаже",
     "Гайд": r"[Бб]оевые заметки",
 }
 
-# Разобраны и осознанно оставлены пустыми.
+# Reviewed and deliberately left without a label.
 LEFT_BLANK = {
-    311: "первоапрельская шутка про NFT; правок из неё не вытащить",
-    34: "«Новые скриншоты» — одна фраза, ничего не анонсирует и не описывает",
+    311: "April Fools' joke about NFT; no edits can be extracted from it",
+    34: "«Новые скриншоты» (new screenshots) - one sentence, announces and describes nothing",
 }
 
 
 def build_explicit() -> dict[int, str]:
-    """Один id — один ярлык. Пересечение списков ловится здесь, а не в базе."""
+    """One id, one label. Overlapping lists are caught here, not in the database."""
     plan: dict[int, str] = {}
     for vocab in (WITH_EDITS, NO_EDITS):
         for tag, ids in vocab.items():
             for news_id in ids:
                 if news_id in plan:
                     raise ValueError(
-                        f"gather_news {news_id}: два ярлыка сразу — {plan[news_id]!r} и {tag!r}")
+                        f"gather_news {news_id}: two labels at once - {plan[news_id]!r} and {tag!r}")
                 plan[news_id] = tag
     for news_id in LEFT_BLANK:
         if news_id in plan:
-            raise ValueError(f"gather_news {news_id}: и в разборе, и в LEFT_BLANK")
+            raise ValueError(f"gather_news {news_id}: both labeled and in LEFT_BLANK")
     return plan
 
 
 def build_plan(rows) -> tuple[dict[int, str], dict[int, str]]:
-    """(ярлыки, чем назначено) для всех новостей таблицы."""
+    """(labels, how each was assigned) for all news in the table."""
     explicit = build_explicit()
     forms = {tag: re.compile(rx) for tag, rx in FORMS.items()}
 
@@ -218,35 +219,35 @@ def backfill(dry_run: bool = False) -> None:
 
     plan, how = build_plan(rows)
 
-    # Новость, не попавшая ни в список, ни в форму, — это не «мелочь»,
-    # а дыра в разборе: она молча выпадет из любого отбора по our_tag.
+    # A news item that matched neither a list nor a form is a gap in the
+    # classification: it would silently drop out of any selection by our_tag.
     missed = sorted({r.news_id for r in rows} - set(how))
     if missed:
         titles = {r.news_id: r.title for r in rows}
         for news_id in missed:
-            logger.warning(f"не разобрана: [{news_id}] {titles[news_id][:70]}")
+            logger.warning(f"not classified: [{news_id}] {titles[news_id][:70]}")
 
-    logger.info(f"разбор: {len(plan)} из {len(rows)}, "
-                f"{len(LEFT_BLANK)} оставлены пустыми")
+    logger.info(f"classified: {len(plan)} of {len(rows)}, "
+                f"{len(LEFT_BLANK)} left blank")
     counts = {}
     for news_id, tag in plan.items():
         counts.setdefault(tag, [0, 0])[0 if how[news_id] == "список" else 1] += 1
     for tag, (by_list, by_form) in sorted(counts.items(), key=lambda x: -sum(x[1])):
-        group = "есть правки" if tag in WITH_EDITS or tag in ("Предзаказ", "Тест обновления") else "правок нет"
-        print(f"  {tag:<24} {by_list + by_form:>4}  (списком {by_list}, "
-              f"формой {by_form}; {group})")
+        group = "has edits" if tag in WITH_EDITS or tag in ("Предзаказ", "Тест обновления") else "no edits"
+        logger.info(f"  {tag:<24} {by_list + by_form:>4}  (by list {by_list}, "
+                    f"by form {by_form}; {group})")
 
     if dry_run:
-        print("\nDRY RUN — ничего не записано")
+        logger.info("dry run - nothing written")
         return
 
-    # Одна транзакция на весь разбор: он либо применён целиком, либо не применён.
-    # Здесь это уместно ровно потому, почему у краула наоборот: краул ходит в
-    # чужую сеть и обязан сохранять сделанное по кускам, а тут все данные уже
-    # на руках, и половина разбора хуже, чем его отсутствие.
+    # One transaction for the whole classification: it is applied fully or not
+    # at all. Unlike the crawl, which talks to a remote site and must save its
+    # progress in pieces, here all data is already at hand, and half a
+    # classification is worse than none.
     with UnitOfWork() as uow:
-        # Пишется ТОЛЬКО our_tag. site_tag не трогается ни здесь, ни где-либо
-        # ещё в этом файле: он зеркало сайта, и чинит его перекраул, а не мы.
+        # Only our_tag is written. site_tag is a mirror of the site and is
+        # fixed by a re-crawl, not here.
         for news_id, _ in rows:
             uow.session.execute(
                 update(Update).where(Update.news_id == news_id)
@@ -254,9 +255,9 @@ def backfill(dry_run: bool = False) -> None:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="разбор новостей в updates.our_tag")
+    ap = argparse.ArgumentParser(description="classify news into updates.our_tag")
     ap.add_argument("--dry-run", action="store_true",
-                    help="показать раскладку и не писать")
+                    help="show the classification and write nothing")
     backfill(dry_run=ap.parse_args().dry_run)
 
 

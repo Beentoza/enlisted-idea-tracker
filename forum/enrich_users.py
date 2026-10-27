@@ -7,9 +7,9 @@ from database.db_functions.db_user import get_all_users, update_user_dates
 import argparse
 
 parser = argparse.ArgumentParser()
-parser.add_argument("--all", action="store_true")   # есть флаг → True, нет → False
+parser.add_argument("--all", action="store_true")
 args = parser.parse_args()
-# сколько юзеров пишем одной транзакцией (одна UoW на чанк, а не на юзера)
+# users written per transaction (one UoW per chunk, not per user)
 CHUNK = 50
 
 def get_user_data(user):
@@ -32,20 +32,22 @@ def monthly_visitors():
         page += 1
 
 def enrich_users():
-    """Проходит всех юзеров из базы, тянет их профиль /u/{username}.json и
-    проставляет created_at + last_seen_at (timezone-aware). Идемпотентно —
-    можно гонять повторно, просто перезапишет даты.
+    """Fetches the /u/{username}.json profile of users from the database and
+    sets created_at, last_seen_at (timezone-aware) and hidden.
+
+    With --all every stored user is refreshed; otherwise only stored users who
+    visited the forum in the last month. Idempotent: the dates are combined with the
+    stored ones and the user's posts (earliest created_at, latest last_seen_at).
     """
     logger.info("Started enriching users with dates")
     total = 0
-    # 1) забираем всех юзеров из базы (короткая транзакция, сразу закрываем)
     if args.all:
+        # short transaction, closed before the network calls
         with UnitOfWork() as uow:
             rows = get_all_users(uow.session)   # [(user_id, username), ...]
         total = len(rows)
         logger.info(f"Users to enrich: {total}")
 
-        # 2) обрабатываем чанками — одна UoW (сессия/транзакция) на чанк
         for start in range(0, total, CHUNK):
             chunk = rows[start:start + CHUNK]
             with UnitOfWork() as uow:

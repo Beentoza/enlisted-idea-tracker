@@ -1,61 +1,47 @@
-"""Нарезка тем на предложения — шаг 6 ветки «архитектор».
+"""Cutting topics into suggestions (architect pipeline)."""
 
-Приватное этой ветки и ничего больше. Если ветка не взлетит, файл удаляется
-целиком, и grep по constants.cut покажет, что снаружи его никто не читал.
-"""
-
-# Категории раздела предложений. Дерево снято с forum-ru.enlisted.net/site.json:
-#   57 Предложения -> 58 Боевой рейтинг, 59 Карты, 60 Техника, 61 Оружие, 62 Другое
-#   63 Архив       -> 12 Предложения (Архив)   <- 92% корпуса
-# Имён категорий в базе нет вообще (только topics.category_id), поэтому список
-# добывается запросом к форуму, а не угадыванием по заголовкам.
-#
-# ⚠️ Прежний список [12, 51-54, 58, 60, 61, 62] ошибался дважды: тянул 907 тем из
-# «Обсуждения игры» (кат. 50 -> 51-54, там 16-24% заголовков с вопросом против
-# 2-4% у настоящих предложений) и терял кат. 59 «Карты». Замеры, снятые до
-# 2026-08-07, стоят на нём.
+# Categories of the suggestions section, taken from forum-ru.enlisted.net/site.json:
+#   57 Suggestions -> 58 Battle Rating, 59 Maps, 60 Vehicles, 61 Weapons, 62 Other
+#   63 Archive     -> 12 Suggestions (Archive)
+# The database has no category names (only topics.category_id), so the list
+# comes from the forum itself rather than from guessing by titles.
 SUG_CATS = (12, 58, 59, 60, 61, 62)
 
-# Сколько раз тема отдаётся модели, прежде чем её бросить. Селектор берёт только
-# cut_retries = 0; полосу cut_retries >= 1 разбирает отдельный проход, и он же
-# обязан упираться в этот потолок.
+# How many times a topic is sent to the model before it is given up; the
+# selector stops taking a topic once cut_retries reaches this cap.
 MAX_CUT_RETRIES = 4
 
-# Сколько минут тема может стоять застолблённой (cut_model проставлен,
-# cut_status NULL), прежде чем считаться зависшей.
+# How many minutes a topic may stay claimed (cut_model set, cut_status NULL)
+# before it is considered stuck.
 CUT_DEADLINE_MIN = 15
 
 CUT_SWEEPER_POLL_SEC = 5 * 60
 
-# Сколько запросов подряд должно провалиться, чтобы считать, что лежит сам api, а
-# не эта тема. Раньше на десятом цикл кидал RuntimeError, и он валил весь прогон:
-# http-ошибка стоит 20 секунд ожидания, то есть моргнувшего на 4 минуты прокси
-# хватало, чтобы ночью не осталось ничего. Теперь вместо этого — сон.
+# How many requests in a row must fail before we assume the API itself is down,
+# not this topic. The worker then sleeps instead of aborting the run, so a short
+# proxy outage does not kill an unattended run.
 CUT_FAILS_BEFORE_SLEEP = 10
-# Сон ДОЛЬШЕ CUT_DEADLINE_MIN, и это осознанно: тема остаётся застолблённой, её
-# заберёт сметатель и разберёт другой воркер. Данные от этого не двоятся —
-# cut_success удаляет строки темы перед вставкой.
+# The sleep is deliberately longer than CUT_DEADLINE_MIN: the topic stays claimed,
+# the sweeper releases it and another worker picks it up. This does not duplicate
+# data, because cut_success deletes the topic's rows before inserting.
 CUT_SLEEP_AFTER_FAILS_SEC = 60 * 30
 
 
-# Потолки ОДНОГО запроса = одной темы: батча здесь нет (замер §0.3). Вход держим
-# выше типичного веса, потому что самая длинная тема корпуса — 12 026 символов.
+# Limits of one request, which is one topic (there is no batching). Input is kept
+# well above the typical size because the longest topics are much longer.
 CUT_TOKENS_INPUT = 9_000
-# Выход тесный, и это не экономия. Тема просит 203 токена в среднем и 730 в
-# максимуме, а на зацикливании модель мелет ровно до потолка: 28 из 32 битых
-# ответов прогона упёрлись в него. Чем он выше, тем дороже каждый срыв.
-# Держали 2000, подняли до 3000 под промпт v10: он пишет длиннее, и тема 131236
-# на нём умирала целиком (4 идеи в ноль, MAX_TOKENS, все три повтора).
+# Output is kept tight on purpose: when the model loops, it generates right up to
+# the cap, so a higher cap makes every such failure more expensive. The value
+# still leaves room for the longest legitimate answers of the current prompt.
 CUT_TOKENS_OUTPUT = 3_000
 
-# Воркеры не ускоряют прогон — его держит квота. Они против хвоста: медиана
-# ответа 2.9 с, но один запрос висел 909 секунд.
+# Workers do not speed up the run, the quota limits it. They protect against the
+# tail: most answers take seconds, but a single request can hang for many minutes.
 CUT_WORKERS = 16
 CUT_REQUEST_TIMEOUT_MS = 2 * 60 * 1000
 
-# Вес architect/cut_prompt_en.txt. ПЕРЕСЧИТАТЬ ПРИ ПРАВКЕ ПРОМПТА: без батча
-# промпт — три четверти веса запроса.
-
+# Size of architect/separate_suggestions/cut_prompt_en.txt. Recompute it when the
+# prompt changes: without batching the prompt is about three quarters of a request.
 CUT_PROMPT_TOKENS = 1_650
 
 CUT_TOKENS_PER_IMAGE = 270
@@ -63,8 +49,8 @@ CUT_IMAGE_MAX_SIDE = 1000
 CUT_IMAGE_QUALITY = 80
 CUT_IMAGE_TIMEOUT_SEC = 20
 
-# Предсказание длины ответа: токенов = BASE + PER_CHAR * символов тела.
-# Замер на 100 темах дал base 66, но по нему худшая тема прогона (11 идей вместо
-# 2.4 средних) промахнулась на 422 токена — база поднята на этот промах.
+# Predicted answer length: tokens = BASE + PER_CHAR * body characters.
+# BASE is set well above the fitted value so that topics with unusually many
+# suggestions are not underestimated.
 CUT_OUTPUT_BASE = 500
 CUT_OUTPUT_PER_CHAR = 0.048

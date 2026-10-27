@@ -62,7 +62,7 @@ def ask_nim(text: str) -> list:
 
 def judge(suggestion: str, topic_title: str, created_at: str, cand: list[dict],
           model: str) -> tuple[list, str | None]:
-    """Whole candidate list in one request; on failure, one candidate at a time."""
+    """Whole candidate list in one request."""
     ask = {constants.OR_MODEL: ask_or, constants.NIM_MODEL: ask_nim}[model]
     try:
         return ask(task_text(suggestion, topic_title, created_at, cand)), None

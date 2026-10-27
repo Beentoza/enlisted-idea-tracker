@@ -19,14 +19,15 @@ def add_post(
     reads=None,
     version=None,
 ):
-    """Кладёт/обновляет пост в ПЕРЕДАННУЮ сессию через PG UPSERT (ON CONFLICT).
-    Только execute — commit/rollback за UnitOfWork.
+    """Insert or update a post in the given session via PG UPSERT (ON CONFLICT).
+    Only execute; commit/rollback belong to UnitOfWork.
 
-    ON CONFLICT (forum_post_id) DO UPDATE: перекраул НЕ падает на UNIQUE, а
-    освежает контент/метрики/состояние.
+    ON CONFLICT (forum_post_id) DO UPDATE: a re-crawl does not fail on UNIQUE
+    but refreshes content, metrics and state.
 
-    part_id/tag/theme/fit — разметка корпуса, их пишут pre_run и раннер. Их нет
-    ни в values, ни в set_ — перекраул поста не затрёт уже размеченное.
+    part_id/tag/theme/fit are corpus annotations written by pre_run and the
+    runner. They are in neither values nor set_, so re-crawling a post does not
+    overwrite existing annotations.
     """
     values = dict(
         topic_id=topic_id,
@@ -41,25 +42,25 @@ def add_post(
         version=version,
     )
     stmt = insert(Post).values(forum_post_id=forum_post_id, **values).on_conflict_do_update(
-        index_elements=["forum_post_id"],   # UNIQUE-ключ поста
-        set_=values,                        # forum_post_id и разметка в set_ не попадают
+        index_elements=["forum_post_id"],
+        set_=values,                        # forum_post_id and annotations are not in set_
     )
     session.execute(stmt)
     logger.debug(f"Upserted post {forum_post_id} (topic {topic_id})")
 
 
 def get_posts_by_part(session, part_id):
-    """Посты ОДНОЙ ЧАСТИ. Единственный законный способ их собрать.
+    """Posts of one part. The only correct way to collect them.
 
-    ТОЛЬКО по part_id и никогда по min_post_id BETWEEN max_post_id:
-    forum_post_id внутри ячейки не растёт строго с created_at — 27 инверсий на
-    корпусе, а у ячейки 1697 диапазоны частей 1 и 2 прямо пересекаются, и
-    BETWEEN затащил бы в часть чужие посты. min/max_post_id существуют для
-    аудита и перевывода, в рантайме их не читает никто.
+    Only by part_id, never by min_post_id BETWEEN max_post_id: forum_post_id
+    within a cell does not grow strictly with created_at, so the id ranges of
+    neighbouring parts can overlap and BETWEEN would pull in posts of another
+    part. min/max_post_id exist for audit and reruns; nothing reads them at
+    runtime.
 
-    ORDER BY (created_at, forum_post_id) — тот же порядок, которым режет
-    планировщик (plan_parts.SQL_NUM). Расхождение здесь сдвинуло бы нумерацию
-    постов внутри части относительно той, по которой считались границы.
+    ORDER BY (created_at, forum_post_id) is the same order the planner uses to
+    split cells into parts. A different order here would shift post numbering
+    within the part relative to the one the boundaries were computed on.
     """
     logger.debug("Called function")
     stmt = (
@@ -71,16 +72,17 @@ def get_posts_by_part(session, part_id):
 
 
 def update_post_tag_in_part(session, part_id, post_id, tag, theme=None, fit=None):
-    """Записать разметку поста, НЕ выходя за границы части.
+    """Write a post's annotation without leaving the part.
 
-    Условие part_id в WHERE не формальность. posts.theme хранит локальный id
-    темы ВНУТРИ ЧАСТИ (1..8). Если модель
-    вернёт post_id из чужой части — галлюцинацией или спутав ячейки в батче —
-    безусловный UPDATE записал бы этому посту номер темы из чужого словаря, и
-    на сайте пост встал бы под чужую тему без следов, откуда это.
+    The part_id condition in WHERE is not a formality. posts.theme stores a
+    theme id local to the part (1..8). If the model returns a post_id from
+    another part, by hallucination or by mixing up cells in a batch, an
+    unconstrained UPDATE would give this post a theme number from another
+    part's vocabulary, and on the site the post would land under the wrong
+    theme with no trace of why.
 
-    rowcount = 0 означает ровно это: пост не из той части. Вызывающий обязан
-    такую строку посчитать и залогировать, а не проглотить.
+    rowcount = 0 means exactly that: the post is not from this part. The
+    caller must count and log such rows, not swallow them.
     """
     result = session.execute(
         update(Post)

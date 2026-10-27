@@ -41,61 +41,59 @@ client = genai.Client(
     ),
 )
 
-# Gemma sends valid JSON wrapped in a markdown fence even with
-# response_mime_type="application/json". Without unwrapping json.loads falls and
-# healthy topics look like a refusal of the model - that's how 30 topics of 100
-# were lost in the probe (§0.1)
+# Gemma may wrap valid JSON in a markdown fence even with
+# response_mime_type="application/json". Without unwrapping json.loads fails and
+# a healthy answer looks like a refusal of the model.
 _FENCE_HEAD = re.compile(r"^```[a-zA-Z]*\s*")
 
 _tpm_lock = threading.Lock()
-_tpm_window: deque[list] = deque() # deque works faster than usual list for deleting first elements ([[X,Y], [Z,W] ....])
-# [Time when was created, tokens_count]
+_tpm_window: deque[list] = deque() # entries [sent_at (monotonic), input tokens]; expired ones leave from the left
 
 
 def _tpm_reserve(prompt_tokens: int, tokens_input: int) -> tuple[list, float]:
-    """Taking a place in minute window for request with weight of input_tokens"""
-    began = time.monotonic() # better that time.time for intervals
-    cap = constants.SLM_TPM_INPUT * constants.PACE_MARGIN # sometimes we has less input tokens then 16k, so we dividing it
+    """Reserve room for a request in the one-minute input-token window, sleeping until it fits.
+
+    Returns the window entry (for _tpm_correct) and the seconds spent waiting.
+    """
+    began = time.monotonic()
+    cap = constants.SLM_TPM_INPUT * constants.PACE_MARGIN # margin below the key's limit: input is an estimate
     sent = tokens_input + prompt_tokens
 
-    with _tpm_lock: # because we have few workers working simultaneously, there's a "lock" to prevent a few
-        # workers going inside at once, so they're going 1 by 1
+    with _tpm_lock: # workers share the window, so they reserve one at a time
 
         while True:
             now = time.monotonic()
             while _tpm_window and now - _tpm_window[0][0] >= 60:
                 _tpm_window.popleft()
 
-            used = sum(tok for _, tok in _tpm_window) # getting tokens which was sent within 1 minute
+            used = sum(tok for _, tok in _tpm_window)
 
-            if used + sent <= cap or not _tpm_window: # if new request is under limit, we're making him through
-                # empty window - part is heavier than cap itself, it will never fit,
-                # so we send it anyway and let it catch 429 on its own
+            if used + sent <= cap or not _tpm_window:
+                # an empty window means the request alone is heavier than the cap and
+                # will never fit, so it is sent anyway and left to catch 429 on its own
                 entry = [now, sent]
                 _tpm_window.append(entry)
                 return entry, time.monotonic() - began
 
-            time.sleep(60 - (now - _tpm_window[0][0])) # seconds before first list will be deleted
+            time.sleep(60 - (now - _tpm_window[0][0])) # until the oldest entry leaves the window
 
 
 def _tpm_correct(entry: list, actual: int, *, correct: bool) -> None:
-    """Replacing the estimate with the real input tokens of the answered request.
+    """Replace the estimate with the real input tokens of the answered request.
 
-    In annotation this one is dead: SLM answers 200 seconds and its entry leaves
-    the window before the correction can matter. Here Gemma answers in 3-20
-    seconds, so the entry is still inside the minute and the estimate blocks the
-    window instead of the fact. tokens_input is counted by CHARS_PER_TOKEN and
-    misses by 4% (§0.3), the prompt tax is a flat guess — both are corrected here
-    at once.
+    It only matters for fast answers: a slow request's entry has already left the
+    window. tokens_input is estimated from CHARS_PER_TOKEN and the prompt size is
+    a flat guess, so a fast answer would otherwise keep the estimate blocking the
+    window instead of the fact.
     """
     age = time.monotonic() - entry[0]
     if age >= 60:
-        logger.info(f"{constants.SLM_MODEL} answered in {age:.0f} c, "
+        logger.info(f"{constants.SLM_MODEL} answered in {age:.0f} s, "
                     f"the slot left the minute window, tpm correction skipped")
         return
 
     if not correct:
-        logger.info(f"{constants.SLM_MODEL} answered in {age:.0f} c, estimate "
+        logger.info(f"{constants.SLM_MODEL} answered in {age:.0f} s, estimate "
                     f"{entry[1]} against fact {actual}, the estimate is kept")
         return
 
@@ -111,7 +109,12 @@ def _unfence(response: str) -> str:
 
 
 def _pause_after_error(error, model: str, minute_429: int) -> int | None:
-    """Identify error"""
+    """Wait out a failed request or give up, depending on the error.
+
+    Returns the updated count of minute-quota 429s in a row, or None when the
+    request should be marked failed. Exits the process with RPD_EXHAUSTED when
+    the daily quota is spent; unknown errors are re-raised.
+    """
     if isinstance(error, httpx.HTTPError):
         logger.warning(f"{model} http error, waiting 20 sec {error}")
         time.sleep(20)
@@ -125,7 +128,7 @@ def _pause_after_error(error, model: str, minute_429: int) -> int | None:
         return minute_429
 
     if error.code != 429:
-        logger.exception(f"{model} UNKOWN API error {error}")
+        logger.exception(f"{model} unknown API error {error}")
         raise error
 
     quota_id = None
@@ -133,10 +136,10 @@ def _pause_after_error(error, model: str, minute_429: int) -> int | None:
         if d.get("@type", "").endswith("QuotaFailure"):
             quota_id = d["violations"][0]["quotaId"]
 
-    # minute quote
+    # per-minute quota
     if quota_id in TEMPORARY_ERRORS.values():
         minute_429 += 1
-        if minute_429 >= 8: # should not be longer than cycle itself
+        if minute_429 >= 8:
             logger.error(
                 f"{model}: minute quota rejected the request {minute_429} times "
                 f"in a row, it doesn't fit into TPM. Marking the request as failed.")
@@ -146,7 +149,7 @@ def _pause_after_error(error, model: str, minute_429: int) -> int | None:
         logger.info(f"{model} resume work")
         return minute_429
 
-    # daily quote
+    # daily quota
     if quota_id in FULL_ERRORS.values():
         logger.warning(f"{model} daily quota expired, exit code {RPD_EXHAUSTED}")
         sys.exit(RPD_EXHAUSTED)
@@ -185,9 +188,9 @@ def _run(text: str | list, *, model: str, config, stream: bool, prompt_tokens: i
 
     i = 0
     fails = 0
-    while True: # making a request until it goes through, sleeping every 10 fails.
-        # Sleep is on EVERY 10th fail, not only on the first one: the cell is still
-        # taken, so the same cycle takes it to the api again after waking up
+    while True: # retry until the request goes through, sleeping after every
+        # AI_FAILS_BEFORE_SLEEP failures, not only the first batch: the claim is
+        # still held, so the same loop sends the request again after waking up
         i += 1
         if fails == constants.AI_FAILS_BEFORE_SLEEP:
             fails = 0
@@ -200,14 +203,14 @@ def _run(text: str | list, *, model: str, config, stream: bool, prompt_tokens: i
         if prompt_tokens:
             slot, waited = _tpm_reserve(prompt_tokens, tokens_input)
             if waited > 1:
-                logger.info(f"{model} waited for minute window {waited:.0f} c, "
+                logger.info(f"{model} waited for minute window {waited:.0f} s, "
                             f"attempt {i}, input tokens ~{tokens_input}")
 
         try:
             resp_text, usage, finish = _generate(model, text, config, stream)
 
         except (httpx.HTTPError, errors.APIError) as error:
-            last_error = error # only for the log of the sleep, nothing decides on it
+            last_error = error # only logged before the sleep, nothing depends on it
             if not (isinstance(error, errors.APIError) and error.code in (500, 503, 504)):
                 fails += 1
             minute_429 = _pause_after_error(error, model, minute_429)
@@ -216,10 +219,10 @@ def _run(text: str | list, *, model: str, config, stream: bool, prompt_tokens: i
             continue
 
         except Exception as error:
-            logger.exception(f"{model} UNKOWN error {error}")
+            logger.exception(f"{model} unknown error {error}")
             raise
 
-        if slot is not None and usage: # answer came back inside the same minute, the slot is still in the window
+        if slot is not None and usage: # _tpm_correct skips a slot that already left the window
             _tpm_correct(slot, usage.prompt_token_count, correct=correct_tpm)
 
         if resp_text is None:
@@ -233,9 +236,9 @@ def _run(text: str | list, *, model: str, config, stream: bool, prompt_tokens: i
             logger.error(f"Model {model} hit the output ceiling, {usage}")
             raise AnswerTooLong
 
-        # MAX_TOKENS is gone above: it gets its own status and no retries. What
-        # is left here is SAFETY, RECITATION and the rest - sending "" makes the
-        # topic failed and it goes back to the pool
+        # MAX_TOKENS is handled above: it gets its own status and no retries. What
+        # is left here is SAFETY, RECITATION and the rest: returning "" marks the
+        # request failed and the item goes back to the pool
         logger.error(f"3 Model {model} error {finish}, {usage}")
         return ""
 
@@ -252,8 +255,8 @@ def SLM_request(text: str | list, *, prompt: str, schema: type[BaseModel],
     config = types.GenerateContentConfig(
         system_instruction=prompt,
         temperature=0,
-        response_mime_type="application/json", # making so model will answer in json format
-        response_schema=schema, # making model to take OUR model of json will look
+        response_mime_type="application/json",
+        response_schema=schema,
         max_output_tokens=max_output_tokens,
         http_options=types.HttpOptions(timeout=timeout_ms),
     )
@@ -267,8 +270,8 @@ def LLM_request(text: str | list, *, prompt: str | list, schema: type[BaseModel]
     config = types.GenerateContentConfig(
         system_instruction=prompt,
         temperature=0,
-        response_mime_type="application/json", # making so model will answer in json format
-        response_schema=schema, # making model to take OUR model of json
+        response_mime_type="application/json",
+        response_schema=schema,
         max_output_tokens=max_output_tokens,
         thinking_config=None if thinking else types.ThinkingConfig(thinking_budget=0),
         http_options=types.HttpOptions(timeout=timeout_ms),

@@ -55,7 +55,7 @@ summary and themes are written to author_part, tone/theme/fit to posts (tag/them
 
 
 If something went wrong and the answer didn't come back in the required form, the part gets status failed and retries +1, and it goes back to the common pool.
-If only a small share of posts was lost, the tags of the returned posts are written, but the part is still marked failed
+If fewer than LOST_POSTS_PERCENT of the posts were lost, the part counts as done. If more were lost, the tags of the returned posts are written, but the part is marked failed
 After MAX_PART_RETRIES attempts the part is no longer taken. Sometimes a part fails permanently, for example because of indecent content in the message itself
 
 If a part is claimed (model is set) but has no status for longer than SWEEPER_TIMER_MIN, the sweeper returns it to the pool

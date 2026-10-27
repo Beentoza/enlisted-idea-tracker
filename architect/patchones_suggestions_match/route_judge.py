@@ -9,7 +9,7 @@ def route_judge(suggestion_id: int, verdicts: list[tuple[int, str, str, str]] | 
     broken answer back to the pool with retries+1 and the reason written down.
 
     None means every candidate lost its verdict along the way (broken json,
-    error on every fallback request, or nothing survived validation) - the
+    a failed request, or nothing survived validation) - the
     whole suggestion goes to retry, matching route_topic's `is None` check.
     """
     if verdicts is None:

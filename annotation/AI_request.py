@@ -103,8 +103,8 @@ def compress(text: str, llm_model, timeout_ms: int | None = None,
 
 
 def _check_cells(cells):
-    """Проверка, что пост ссылается на верную ячейку в плане формата
-    И испралвяет fit, если он выставлен некорректно"""
+    """Checks that each post refers to an existing theme of its cell
+    and fixes fit if it is set incorrectly"""
 
     for cell in cells:
         ids = {t["id"] for t in (cell.get("themes") or []) if isinstance(t, dict) and "id" in t}
@@ -113,7 +113,7 @@ def _check_cells(cells):
                 theme = int(post.get("theme") or 0) # if there's theme without id
             except (TypeError, ValueError):
                 theme = 0
-            if theme not in ids: # if didn't find theme with such id = making theme 0
+            if theme not in ids:
                 theme = 0
             fit = post.get("fit")
             if theme == 0:
@@ -172,7 +172,7 @@ def partition_cells(cells, parsed):
 
         got = by_id.get(cell["cell_id"])
         if got is None:
-            bad.append(cell)   # AI didn't return this cell
+            bad.append(cell)
             continue
 
         got_posts = got.get("posts", [])
@@ -182,7 +182,7 @@ def partition_cells(cells, parsed):
             ok.append(got)
         else:
 
-            got_valid_ids = sent_ids & got_ids # taking only posts, which exist only in 2 lists
+            got_valid_ids = sent_ids & got_ids
             forgotten = sent_ids - got_valid_ids
             percents = len(forgotten)/ len(sent_ids) * 100
 
@@ -202,7 +202,7 @@ def partition_cells(cells, parsed):
                 got["posts"] = valid_posts
                 partial.append(got)
 
-            else: # if less than constants.LOST_POSTS_PERCENT taking only tones for posts, but cell marking as failed
+            else:
 
                 got["posts"] = valid_posts
                 ok.append(got)

@@ -9,10 +9,10 @@ _ALEMBIC_INI = Path(__file__).resolve().parent.parent / "alembic.ini"
 
 
 def run_migrations() -> None:
-    """Гонит миграции Alembic до head СИНХРОННО (как в AI_Assistant).
+    """Run Alembic migrations up to head, synchronously.
 
-    Схемой владеет Alembic, не create_all. Идемпотентно: если БД уже на head —
-    ничего не делает. Вызывать до старта краула.
+    Alembic owns the schema, not create_all. Idempotent: does nothing if the
+    database is already at head. Call it before the crawl starts.
     """
     command.upgrade(Config(str(_ALEMBIC_INI)), "head")
     logger.info("Alembic migrations at head")

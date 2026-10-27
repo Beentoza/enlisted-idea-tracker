@@ -29,8 +29,8 @@ async def launch_cut(worker_no: int = 0) -> None:
     """Main function of the cut, working for a few workers at once.
 
     Workers don't speed the run up - it's held by the quota, _tpm_reserve paces
-    them. They are here against the tail: median answer is 2.9 sec, but one
-    request hung for 909 sec
+    them. They are here against the tail: most answers come in seconds, but a
+    single request can hang for many minutes
     """
     tag = f"{constants.SLM_MODEL}#{worker_no}"
     logger.info(f"{tag} started work")
@@ -54,10 +54,10 @@ async def launch_cut(worker_no: int = 0) -> None:
                 AI_request.cut, request,
                 topic.tokens_input)
         except SystemExit as e:
-            # releasing BEFORE the sleep, unlike annotation: sleep is 15 minutes and
+            # releasing before the sleep, unlike annotation: sleep is 15 minutes and
             # CUT_DEADLINE_MIN is 15 too, so the sweeper would be freeing the topic
             # right when this worker wakes up on it
-            logger.error(f"Daily quote expired (code: {e.code}), sleeping for 15 min")
+            logger.error(f"Daily quota expired (code: {e.code}), sleeping for 15 min")
             await asyncio.to_thread(release_topic, topic.topic_id)
             await asyncio.sleep(60 * 15)
             continue

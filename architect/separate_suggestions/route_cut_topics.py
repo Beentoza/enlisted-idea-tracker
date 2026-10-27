@@ -11,11 +11,11 @@ def route_topic(topic_id: int, ideas: list[tuple[str, str | None]] | None,
     Not every bad answer comes here: MAX_TOKENS goes to mark_oversized instead,
     it closes the topic without a retry.
 
-    None and an EMPTY LIST are different answers, that's why the check is
+    None and an empty list are different answers, that's why the check is
     `is None`. None means broken json, empty list means the topic was parsed and
     holds no requests to devs - it closes with status=True and zero rows.
 
-    Ideas and status go in ONE UnitOfWork: a topic closed with status=True but
+    Ideas and status go in one UnitOfWork: a topic closed with status=True but
     without its ideas is indistinguishable from a parsed empty one. num is put
     by cut_success from the order of the list.
     """
@@ -37,9 +37,9 @@ def route_topic(topic_id: int, ideas: list[tuple[str, str | None]] | None,
 def mark_oversized(topic_id: int) -> None:
     """Closing the topic for good instead of sending it back for the same answer.
 
-    Not the same as mark_failed_topic: MAX_TOKENS is about this topic and not
-    about the channel, and at temperature 0 the retry breaks in the same place -
-    131236 spent three requests of three on it.
+    Not the same as a failed answer in route_topic: MAX_TOKENS is about this
+    topic and not about the channel, and at temperature 0 the retry breaks in
+    the same place.
     """
     with UnitOfWork() as uow:
         db_suggestion.cut_oversized(uow.session, topic_id)
@@ -49,7 +49,7 @@ def mark_oversized(topic_id: int) -> None:
 def release_topic(topic_id: int) -> None:
     """Giving the topic back without spending an attempt on it.
 
-    Not the same as mark_failed_topic: the model never answered, so there is
+    Not the same as a failed answer in route_topic: the model never answered, so there is
     nothing to blame the topic for. Used when the daily quota ends mid-run -
     otherwise the topic hangs staked out and waits for the sweeper.
     """

@@ -1,9 +1,10 @@
-"""Реэкспорт, чтобы `import constants; constants.X` работал как раньше.
+"""Re-export so that `import constants; constants.X` works.
 
-general.py — общее (лимиты ключа, символы в токены), posts.py — проход по
-постам, cut.py — нарезка тем на предложения, gather_news.py — краул новостей сайта
-и отбор их в корпус правок.
-Имена перечислены явно: по grep видно, в каком файле живёт константа.
+general.py: shared settings (API key limits, characters to tokens); posts.py:
+the posts pass; cut.py: cutting topics into suggestions; news.py: crawling
+site news for the patchnote corpus; patchnote.py, embeddings.py,
+find_candidates.py, score_pairs.py, judge.py: the later architect stages.
+Names are listed explicitly so grep shows which file a constant lives in.
 """
 from constants.posts import (
     LLM_MODEL,

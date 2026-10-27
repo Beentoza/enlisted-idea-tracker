@@ -13,7 +13,7 @@ def format_answer(items: list, candidate_ids) -> list[tuple[int, str, str, str]]
     isn't one of the four - schema mode only shapes generation, it doesn't
     validate the string that actually comes back.
 
-    Every candidate needs exactly one surviving verdict (§ prompt), so an
+    The prompt asks for exactly one verdict per candidate, so an
     empty result is always a failure, never a legal "nothing to say".
     """
     candidate_ids = {int(c) for c in candidate_ids}

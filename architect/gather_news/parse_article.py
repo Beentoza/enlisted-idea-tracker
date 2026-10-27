@@ -14,9 +14,9 @@ RE_DATE = re.compile(r"(\d{1,2})\s+([^\W\d_]+)\s+(\d{4})", re.UNICODE)
 def _clean(node) -> str:
     """Text of one block on one line: inline tags glued back, spaces collapsed.
 
-    get_text(" ") and not get_text("\\n") INSIDE a block on purpose: a line
+    get_text(" ") and not get_text("\\n") inside a block on purpose: a line
     break between every text node would cut "Изменён <b>Тигр</b>: броня" into
-    three lines and turn one edit into three. The newline lives BETWEEN blocks,
+    three lines and turn one edit into three. The newline lives between blocks,
     not inside one.
 
     split() also eats &nbsp; (\\xa0 counts as whitespace for it), which the site
@@ -50,7 +50,7 @@ def _collect_images(body, order: dict) -> list[dict]:
 def _body_text(body, order: dict) -> tuple[str, list[int]]:
     """Flat text of the article: one paragraph per line, no HTML.
 
-    THE SEPARATOR IS "\\n" AND THAT IS THE WHOLE POINT. In a patch note a
+    The separator is "\\n" and that is the whole point. In a patch note a
     paragraph is an <li>; get_text() without a separator glues the whole list of
     edits into one string, and after that nothing can cut it back into edits.
 
@@ -60,7 +60,7 @@ def _body_text(body, order: dict) -> tuple[str, list[int]]:
     Nested blocks are counted once: <li><p>text</p></li> is one paragraph, and
     selecting both would write it twice.
 
-    The fallback is deliberately ONE line, not "\\n"-joined text nodes: it fires
+    The fallback is deliberately one line, not "\\n"-joined text nodes: it fires
     only when the body has no <p> and no <li> at all, i.e. it is bare text in a
     div, and splitting that by text nodes would break sentences on every <a>.
     """
@@ -87,15 +87,15 @@ def parse(html: str, news_id: int) -> dict:
     """One article page -> the row of `updates`.
 
     Raises ValueError on anything missing or unreadable. It is the driver that
-    decides what to do with it, and it skips this one gather_news and goes on: a single
-    unreadable article must not end a run of 986.
+    decides what to do with it, and it skips this one article and goes on: a
+    single unreadable article must not end the whole run.
 
-    NOTHING IS INVENTED HERE. A gather_news without a date is not written with a NULL
-    date "for now" - the whole corpus answers "when", so a dateless row would be
-    dead weight that still counts as done. It is skipped loudly instead, and the
-    next run picks it up (the crawl is idempotent).
+    Nothing is invented here. An article without a date is not written with a
+    NULL date "for now" - the whole corpus answers "when", so a dateless row would
+    be dead weight that still counts as done. It is skipped loudly instead, and
+    the next run picks it up (the crawl is idempotent).
 
-    An absent tag, on the other hand, is normal and is not an error: 129 gather_news
+    An absent tag, on the other hand, is normal and is not an error: many news
     have no tag, and that is data about the site, not a parsing failure.
     """
     soup = BeautifulSoup(html, "html.parser")   # lxml is not in requirements

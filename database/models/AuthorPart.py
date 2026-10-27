@@ -8,16 +8,16 @@ from database.factory import Base
 
 
 class AuthorPart(Base):
-    """Часть ячейки author_month = ЕДИНИЦА РАБОТЫ листового прохода.
+    """A part of an author_month cell: the unit of work of the leaf pass.
 
-    Одна строка = один запрос к модели. Часть есть у КАЖДОЙ ячейки, включая
-    40-постовую (у неё она одна) — чтобы у конвейера был один путь, а не два
-    («ячейка целиком» и «ячейка по кускам»).
+    One row is one model request. Every cell has at least one part, even a
+    small cell that fits in a single request, so the pipeline has one code
+    path instead of two ("whole cell" and "cell in pieces").
 
-    id — это и есть cell_id, который уходит в модель. posts.theme хранит
-    локальный id темы ВНУТРИ части, поэтому без posts.part_id он неразрешим.
+    id is the cell_id sent to the model. posts.theme stores a theme id local
+    to the part, so it can only be resolved together with posts.part_id.
 
-    model/status/retries/themes/summary пишет ЛИСТ.
+    model/status/retries/themes/summary are written by the leaf pass.
     """
 
     __tablename__ = "author_part"
@@ -26,31 +26,31 @@ class AuthorPart(Base):
     author_month_id = Column(Integer, ForeignKey("author_month.id"), nullable=False)
     part_no = Column(SmallInteger, nullable=False)
 
-    # Границы части ДЛЯ АУДИТА И ПЕРЕВЫВОДА: наименьший и наибольший
-    # forum_post_id внутри части. Имена говорят именно это, а не «первый и
-    # последний по порядку» — forum_post_id внутри ячейки не строго растёт с
-    # created_at. В рантайме их никто не читает: посты части собираются
-    # WHERE part_id = :id, а не BETWEEN.
+    # Part bounds for auditing and re-deriving: the smallest and largest
+    # forum_post_id in the part. They are min/max, not "first and last in
+    # order", because forum_post_id does not strictly grow with created_at.
+    # Nothing reads them at runtime: a part's posts are fetched with
+    # WHERE part_id = :id, not BETWEEN.
     min_post_id = Column(BigInteger, nullable=False)
     max_post_id = Column(BigInteger, nullable=False)
 
     post_count = Column(SmallInteger, nullable=False)
-    # бюджет части — по этим двум работают предикаты полос в селекторах.
-    # Считаются той же формулой, что и у author_month (recalc_author_month_tokens.sql).
+    # Token budget of the part, computed by annotation/pre_run.py; the lane
+    # predicates in the selectors use these two.
     tokens_input = Column(Integer, nullable=False)
     tokens_output = Column(Integer, nullable=False)
 
-    # состояние запроса — как в author_month. created_at ставит раннер в момент
-    # запроса (у author_month он NULL у необработанных ячеек).
+    # Request state. The runner sets created_at when it sends the request;
+    # it is NULL while the part is unclaimed.
     created_at = Column(DateTime(timezone=True), nullable=True)
     model = Column(Text, nullable=True)
     status = Column(Boolean, nullable=True)
-    # NOT NULL DEFAULT 0: раннер отбирает части предикатом retries = 0,
-    # и NULL в этой колонке молча выкинул бы часть из отбора.
+    # NOT NULL DEFAULT 0: the selector compares retries with MAX_PART_RETRIES,
+    # and a NULL here would silently drop the part from the selection.
     retries = Column(SmallInteger, nullable=False, server_default=text("0"))
 
     summary = Column(Text, nullable=True)
-    themes = Column(JSONB, nullable=True)  # обнулять только sqlalchemy.null(), не None
+    themes = Column(JSONB, nullable=True)  # clear with sqlalchemy.null(), not None
 
     __table_args__ = (
         UniqueConstraint("author_month_id", "part_no", name="uq_author_part_month_no"),

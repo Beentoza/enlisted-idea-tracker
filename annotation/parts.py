@@ -41,7 +41,7 @@ async def launch_llm() -> None:
         try:
             response = await asyncio.to_thread(request_llm, payload, constants.LLM_MODEL)
         except SystemExit as e:
-            logger.error(f"Ddaily quote expired (code: {e.code}), "
+            logger.error(f"Daily quota expired (code: {e.code}), "
                          f"sleeping for 15 min")
             await asyncio.sleep(60 * 15)
             continue
@@ -79,7 +79,7 @@ async def launch_slm(worker_no: int = 0) -> None:
         try:
             response = await asyncio.to_thread(request_llm, payload, constants.SLM_MODEL, sent)
         except SystemExit as e:
-            logger.error(f"Ddaily quote expired (code: {e.code}), "
+            logger.error(f"Daily quota expired (code: {e.code}), "
                          f"sleeping for 15 min")
             await asyncio.sleep(60 * 15)
             continue

@@ -5,7 +5,7 @@ from helpers.logger import internal_logger as logger
 
 
 def llm_giant_part(model):
-    """For LLM getting cells, while count under constants.SLM_CELLS_PER_REQUEST and there's cells which going inside
+    """For LLM getting cells, while count under constants.LLM_CELLS_PER_REQUEST and there's cells which going inside
     tokens_input and tokens_output limit. Updating cells inside DB, adding model and created_at. First
     cell is selected by input tokens desc.
     """

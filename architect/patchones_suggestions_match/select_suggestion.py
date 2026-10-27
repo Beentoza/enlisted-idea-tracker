@@ -4,9 +4,9 @@ from helpers.logger import internal_logger as logger
 
 
 def take_suggestion(model):
-    """Taking ONE free suggestion and staking it out with model + created_at.
+    """Taking one free suggestion and staking it out with model + created_at.
 
-    Getter and update stay in ONE UnitOfWork: the row is held by
+    Getter and update stay in one UnitOfWork: the row is held by
     with_for_update(skip_locked=True) until the transaction ends, and that
     lock is the only thing keeping two workers off the same suggestion.
     """

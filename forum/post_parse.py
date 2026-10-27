@@ -1,14 +1,14 @@
-"""Разбор пейлоада поста: производные поля, которых в JSON нет.
+"""Post payload parsing: derived fields that are not in the JSON.
 
-clean_cooked  — из cooked (HTML) достаёт чистый текст.
-extract_like_count — вытаскивает лайки из actions_summary (элемент id==2).
+clean_cooked  — extracts plain text from cooked (HTML).
+extract_like_count — extracts likes from actions_summary (the element with id==2).
 """
 import html
 import re
 
 from bs4 import BeautifulSoup, NavigableString
 
-LIKE_ACTION_ID = 2  # в Discourse actions_summary лайк — это action с id == 2
+LIKE_ACTION_ID = 2  # in Discourse actions_summary a like is the action with id == 2
 
 _SKIP_IMG_CLASS = re.compile(r"emoji|avatar|site-icon")
 _IMG_HOSTS = ("i-enlisted.cdn.gaijin.net", "/uploads/")
@@ -17,17 +17,17 @@ _IMG_HOSTS = ("i-enlisted.cdn.gaijin.net", "/uploads/")
 def clean_cooked(cooked):
     """cooked (HTML) → text_clean.
 
-    Сначала ВЫРЕЗАЕМ все <aside class="quote"> (чужие цитаты — это не текст
-    автора), потом get_text().
+    First removes every <aside class="quote"> (quotes of other users are not the
+    author's text), then calls get_text().
 
-    cooked пустой/None → None.
+    Empty/None cooked → None.
     """
     if not cooked:
         return None
 
     soup = BeautifulSoup(cooked, "html.parser")
     for q in soup.find_all("aside", class_="quote"):
-        q.decompose()  # убрать цитату из дерева перед get_text
+        q.decompose()
 
     text = soup.get_text(separator=" ", strip=True)
     return text or None
@@ -64,9 +64,9 @@ def marked_cooked(cooked):
 
 
 def extract_like_count(actions_summary):
-    """actions_summary (список {id, count, ...}) → число лайков.
+    """actions_summary (list of {id, count, ...}) → like count.
 
-    Лайки — элемент с id == 2. Нет такого элемента (или всё None) → 0.
+    Likes are the element with id == 2. No such element (or all None) → 0.
     """
     if not actions_summary:
         return 0

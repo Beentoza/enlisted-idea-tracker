@@ -1,20 +1,21 @@
-"""Общее для всех проходов: лимиты ключа и перевод символов в токены.
+"""Shared by all passes: API key limits and converting characters to tokens.
 
-Здесь то, что не принадлежит ни одной ветке. Лимиты сняты с боевого ключа
-Google Studio (free tier) и одинаковы для всех, кто ходит той же моделью,
-поэтому дублировать их по файлам веток нельзя: разъедутся.
+Holds what belongs to no single branch. The limits are those of a Google AI
+Studio free-tier key (check the provider's current limits) and are the same for
+every pass using that model, so they must not be duplicated in branch files,
+or the copies will drift apart.
 """
 
-# Модель, которой идут все дешёвые проходы.
+# Model used by all cheap passes.
 GEMMA_MODEL = "models/gemma-4-31b-it"
 
-# Минутное окно ВХОДНЫХ токенов. Настоящий потолок ключа — 16 000, здесь уже
-# с запасом: вход считается формулой по символам, а не измеряется.
+# Per-minute window of input tokens, set below the key's actual limit: input is
+# estimated from character count, not measured.
 GEMMA_TPM_INPUT = 15_000
 GEMMA_RPD = 14_400
 GEMMA_RPM = 30
 
-# Символов на токен у русского текста.
+# Characters per token for Russian text.
 CHARS_PER_TOKEN = 3.2
 
 AI_FAILS_BEFORE_SLEEP = 10

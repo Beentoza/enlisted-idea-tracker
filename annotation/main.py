@@ -9,7 +9,7 @@ async def router() -> None:
     await asyncio.gather(
         sweep_orphans(),
         launch_llm(),
-        # because SLM answering slowly (3-4 minutes), we're sending a stream of requests
+        # because SLM answers slowly, we're sending a stream of requests
         *[launch_slm(i) for i in range(constants.SLM_WORKERS)],
     )
 

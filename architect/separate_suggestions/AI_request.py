@@ -24,7 +24,7 @@ class Cut(BaseModel):
 
 
 # _en, not the russian one: constants.CUT_PROMPT_TOKENS is weighed on it and
-# measurements §0.3 are taken on it
+# the cut was tuned on it
 SYSTEM_INSTRUCTION = (Path(__file__).resolve().parent / "cut_prompt_en.txt").read_text(encoding="utf-8")
 
 
@@ -48,7 +48,7 @@ def _image(url: str) -> types.Part | None:
 
 
 def serialize(topic) -> str | list[types.Part]:
-    """Making from dict the same text the measurements were taken on"""
+    """Making from dict the same text format the prompt was tuned on"""
     head = f"ЗАГОЛОВОК: {topic['title']}\n\nТЕКСТ:\n"
     text, images = marked_cooked(topic["cooked"])
     if not images:
@@ -68,17 +68,17 @@ def serialize(topic) -> str | list[types.Part]:
 
 
 def cut(text: str | list[types.Part], tokens_input: int = 0) -> str:
-    """One topic = one request. Batch was closed by measurement §0.3: 2 topics in a
-    request lose 21% of ideas, the model drops the second message"""
+    """One topic = one request. No batching: with several topics in a request
+    the model loses ideas from every topic after the first"""
     return AI_requests.SLM_request(
         text,
         prompt=SYSTEM_INSTRUCTION,
         schema=Cut, # without a schema Gemma retells the rules out loud and
-        # dies in MAX_TOKENS before the first idea - 38 topics of 100 (§0.1)
-        prompt_tokens=constants.CUT_PROMPT_TOKENS, # without a batch prompt is 3/4 of the request
+        # dies in MAX_TOKENS before the first idea
+        prompt_tokens=constants.CUT_PROMPT_TOKENS, # without a batch the prompt is most of the request
         tokens_input=tokens_input,
         timeout_ms=constants.CUT_REQUEST_TIMEOUT_MS,
-        max_output_tokens=constants.CUT_TOKENS_OUTPUT, # tight on purpose: 28 of 32
+        max_output_tokens=constants.CUT_TOKENS_OUTPUT, # tight on purpose: most
         # broken answers are looping, the ceiling limits the price of a loop
         correct_tpm=True,
     )

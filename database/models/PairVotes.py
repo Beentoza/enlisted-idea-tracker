@@ -18,6 +18,6 @@ class PairVote(Base):
     id = Column(BigInteger, primary_key=True)
     suggestion_id = Column(Integer, nullable=False)
     patchnote_id = Column(Integer, nullable=False)
-    visitor_id = Column(UUID(as_uuid=True), nullable=False) # the visitor_id cookie, see middleware.track_visits
+    visitor_id = Column(UUID(as_uuid=True), nullable=False) # the visitor_id cookie set by the website
     correct = Column(Boolean, nullable=False) # True = the idea really is what the line did
     voted_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now()) # last change

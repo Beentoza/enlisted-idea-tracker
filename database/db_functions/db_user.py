@@ -1,13 +1,12 @@
-from sqlalchemy import select, update, func, or_, and_
+from sqlalchemy import select, update, func
 from sqlalchemy.dialects.postgresql import insert
 from database.models.Users import User
 from database.models.Posts import Post
-from database.models.Topics import Topic
 from helpers.logger import internal_logger as logger
 
 def get_all_users(session):
-    """Возвращает всех юзеров из базы как список (user_id, username) — для обхода
-    при обогащении (даты из профиля). Только select, транзакцией владеет UnitOfWork.
+    """Return all users as a list of (user_id, username), for the enrichment
+    pass (dates from the profile). Only select; UnitOfWork owns the transaction.
     """
     return session.execute(select(User.user_id, User.username)).all()
 
@@ -33,19 +32,20 @@ def add_user(
     primary_group_name=None,
     pixelstorm_id=None,
 ):
-    """Кладёт/обновляет юзера в ПЕРЕДАННУЮ сессию через PG UPSERT (ON CONFLICT).
-    Только execute — commit/rollback за UnitOfWork (контракт из Kaiji).
+    """Insert or update a user in the given session via PG UPSERT (ON CONFLICT).
+    Only execute; commit/rollback belong to UnitOfWork.
 
-    ON CONFLICT (user_id) DO UPDATE: повторный краул НЕ падает на UNIQUE, а
-    освежает поля. Слепой insert + перехват IntegrityError НЕ годится — первая же
-    дубль-ошибка рвёт всю транзакцию страницы; UPSERT ошибку не бросает.
+    ON CONFLICT (user_id) DO UPDATE: a repeated crawl does not fail on UNIQUE
+    but refreshes the fields. A blind insert plus catching IntegrityError does
+    not work: the first duplicate error aborts the whole page transaction,
+    while UPSERT raises no error.
 
-    ВСЕ поля в set_ через COALESCE(excluded, старое): новое значение, ЕСЛИ
-    передано, иначе оставить старое. Юзер обогащается из РАЗНЫХ источников —
-    enrich_users даёт hidden, а группа и pixelstorm_id есть ТОЛЬКО в пейлоаде
-    поста (save_posts). Чтобы источник без поля
-    не стёр то, что залил источник с полем, — не перезаписываем NULL'ом. Реальные
-    изменения (ренейм, смена группы) проходят: excluded не NULL → берётся оно.
+    Every field in set_ goes through COALESCE(excluded, old): the new value if
+    given, otherwise the old one. A user is enriched from different sources:
+    enrich_users provides hidden, while the group and pixelstorm_id exist only
+    in the post payload (save_posts). Not overwriting with NULL keeps a source
+    without a field from erasing what a source with that field wrote. Real
+    changes (rename, group change) still go through: a non-NULL excluded wins.
     """
     ins = insert(User).values(
         user_id=user_id,
@@ -55,7 +55,7 @@ def add_user(
         primary_group_name=primary_group_name,
         pixelstorm_id=pixelstorm_id,
     )
-    x = ins.excluded  # значения, предложенные к вставке
+    x = ins.excluded  # values proposed for insertion
     stmt = ins.on_conflict_do_update(
         index_elements=["user_id"],
         set_={
@@ -70,22 +70,23 @@ def add_user(
     logger.debug(f"Upserted user {username}")
 
 
-# поля, которые обогащаются ИЗ ПЕЙЛОАДА ПОСТА (hidden тут нет — его ставит
-# только enrich_users; в bulk не трогаем, чтобы не занулить на insert новых).
+# Fields enriched from the post payload. hidden is not here: only enrich_users
+# sets it, and bulk leaves it alone so it is not nulled when new users are inserted.
 _POST_USER_FIELDS = (
     "username", "avatar_template", "primary_group_name", "pixelstorm_id",
 )
 
 
 def add_users_bulk(session, users_by_id):
-    """Пачечный апсерт юзеров: ОДИН multi-row INSERT ... ON CONFLICT вместо
-    execute на каждого. Для крауля постов, где авторов много и они повторяются —
-    копим distinct по UoW и заливаем разом.
+    """Bulk user upsert: one multi-row INSERT ... ON CONFLICT instead of an
+    execute per user. Used by the post crawl, where authors are many and
+    repeat: distinct users are collected per UoW and written at once.
 
-    users_by_id — {user_id: {поле: значение, ...}}; в каждом словаре ОДИН и тот же
-    набор ключей (_POST_USER_FIELDS), иначе multi-row VALUES не соберётся. Клоббер-
-    безопасно (COALESCE), как add_user. hidden в set_ не входит — bulk идёт из
-    постов, а hidden — забота enrich_users. Пусто → ничего.
+    users_by_id is {user_id: {field: value, ...}}; every dict has the same set
+    of keys (_POST_USER_FIELDS), otherwise multi-row VALUES cannot be built.
+    Safe against clobbering (COALESCE), like add_user. hidden is not in set_:
+    bulk comes from posts, and hidden is set by enrich_users. Empty input does
+    nothing.
     """
     if not users_by_id:
         return
@@ -101,102 +102,3 @@ def add_users_bulk(session, users_by_id):
     )
     session.execute(stmt)
     logger.debug(f"Bulk upserted {len(rows)} users")
-
-
-# --- отбор кандидатов на Wrapped-профиль -----------------------------------
-
-WRAPPED_MIN_POSTS = 300    # постов за всё время
-WRAPPED_MIN_TOPICS = 50    # ИЛИ созданных тем за всё время
-
-
-def _wrapped_counts():
-    """Два CTE со счётчиками на автора: посты и созданные темы.
-
-    Считаем по ФОРУМНОМУ author_user_id, он же users.user_id.
-    """
-    posts = (
-        select(Post.author_user_id.label("author_user_id"), func.count().label("n"))
-        .where(Post.author_user_id.isnot(None))
-        .group_by(Post.author_user_id)
-        .cte("wrapped_posts")
-    )
-    topics = (
-        select(Topic.author_user_id.label("author_user_id"), func.count().label("n"))
-        .where(Topic.author_user_id.isnot(None))
-        .group_by(Topic.author_user_id)
-        .cte("wrapped_topics")
-    )
-    return posts, topics
-
-
-def _wrapped_expr(posts_cte, topics_cte, min_posts, min_topics):
-    """(n_постов, n_тем, прошёл-ли) как выражения, скоррелированные с users.user_id.
-
-    Скалярные подзапросы к CTE, а не UPDATE ... FROM: users — цель апдейта, её
-    нельзя ещё раз положить в FROM и LEFT JOIN'ом дотянуть до авторов без постов.
-    А они нужны: у них счётчик 0 → coalesce → честный False.
-    """
-    n_posts = func.coalesce(
-        select(posts_cte.c.n).where(posts_cte.c.author_user_id == User.user_id).scalar_subquery(), 0
-    )
-    n_topics = func.coalesce(
-        select(topics_cte.c.n).where(topics_cte.c.author_user_id == User.user_id).scalar_subquery(), 0
-    )
-    eligible = or_(n_posts >= min_posts, n_topics >= min_topics)
-    return n_posts, n_topics, eligible
-
-
-def mark_wrapped_eligible(session, min_posts=WRAPPED_MIN_POSTS, min_topics=WRAPPED_MIN_TOPICS):
-    """Проставляет вердикт отбора на Wrapped-профиль ВСЕМ юзерам. Один UPDATE.
-
-    Критерий: >=min_posts постов ИЛИ >=min_topics созданных тем за всё время.
-
-    Перезаписывает ВЕСЬ снимок целиком, включая уже проставленные
-    строки. Так и надо: снимок должен быть согласован сам с собой и с одной
-    датой, а не слоями от разных прогонов.
-
-    Пишем True/False всем, а не только прошедшим: иначе непрошедшие остались бы
-    NULL и «не прошёл» стало бы неотличимо от «не считали».
-
-    wrapped_checked_at ставится тем же UPDATE (func.now() = время начала
-    транзакции), чтобы снимок и его дата не разъехались.
-
-    Возвращает число затронутых строк (= всех юзеров). Разбивку по веткам см.
-    wrapped_breakdown.
-    """
-    posts, topics = _wrapped_counts()
-    _, _, eligible = _wrapped_expr(posts, topics, min_posts, min_topics)
-    stmt = update(User).values(
-        wrapped_eligible=eligible,
-        wrapped_checked_at=func.now(),
-    )
-    result = session.execute(stmt)
-    logger.info(
-        f"mark_wrapped_eligible: вердикт проставлен {result.rowcount} юзерам "
-        f"(порог: {min_posts} постов ИЛИ {min_topics} тем)"
-    )
-    return result.rowcount
-
-
-def wrapped_breakdown(session, min_posts=WRAPPED_MIN_POSTS, min_topics=WRAPPED_MIN_TOPICS):
-    """Разбивка отбора по веткам: (всего_прошло, по_постам, только_по_темам).
-
-    Нужна, чтобы видеть, что реально добавляет ветка с темами. Если only_topics
-    ноль — критерий на деле «{min_posts} постов», а OR декоративный.
-
-    Отдельный проход по posts/topics (ещё раз агрегирует), но это разовый прогон —
-    дешевле, чем гадать. Только select.
-    """
-    posts, topics = _wrapped_counts()
-    n_posts, n_topics, eligible = _wrapped_expr(posts, topics, min_posts, min_topics)
-    row = session.execute(
-        select(
-            func.count().filter(eligible),
-            func.count().filter(n_posts >= min_posts),
-            func.count().filter(and_(n_topics >= min_topics, n_posts < min_posts)),
-        ).select_from(User)
-    ).one()
-    logger.info(
-        f"wrapped_breakdown: прошло {row[0]} (по постам {row[1]}, только по темам {row[2]})"
-    )
-    return tuple(row)

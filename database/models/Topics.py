@@ -10,13 +10,13 @@ from database.factory import Base
 
 
 class TopicStatus(str, enum.Enum):
-    """Жизненный цикл темы одним значением вместо трёх булевых флагов.
+    """Topic lifecycle as one value instead of several boolean flags.
 
-    Флаги форума closed/archived сворачиваем сюда по «силе»: archived — самый
-    сильный (тема ушла в архив, read-only), потом closed (закрыта для ответов),
-    иначе open. Так тема не может «одновременно closed и archived» разъехаться на
-    две колонки. visible и pinned — ОРТОГОНАЛЬНЫ статусу, поэтому они отдельными
-    полями (unlisted, pinned_at), а не тут.
+    The forum's closed/archived flags are folded in by strength: archived is
+    the strongest (the topic is archived, read-only), then closed (no new
+    replies), otherwise open. This way a topic cannot end up "closed and
+    archived at once" across two columns. visible and pinned are orthogonal to
+    the status, so they are separate fields (unlisted, pinned_at).
     """
     OPEN = "open"
     CLOSED = "closed"
@@ -24,8 +24,8 @@ class TopicStatus(str, enum.Enum):
 
     @classmethod
     def from_flags(cls, closed, archived):
-        """data['closed'] + data['archived'] → одно значение. archived сильнее
-        closed (архивная тема и так read-only), иначе closed, иначе open."""
+        """data['closed'] + data['archived'] → one value. archived wins over
+        closed (an archived topic is read-only anyway), then closed, then open."""
         if archived:
             return cls.ARCHIVED
         if closed:
@@ -34,56 +34,57 @@ class TopicStatus(str, enum.Enum):
 
 
 class Topic(Base):
-    """Тема форума. Одна строка = один тред.
+    """A forum topic. One row is one thread.
 
-    Нужна, чтобы летопись показывала НАЗВАНИЕ треда, а не «тема №48213», давала
-    метрики темы (просмотры/лайки/участники) и восстанавливала URL из slug.
+    Lets the output show the thread title instead of a bare topic number,
+    provides topic metrics (views/likes/participants) and rebuilds the URL
+    from the slug.
 
-    topic_id — это ФОРУМНЫЙ id темы (не автоинкремент): его отдаёт Discourse
-    (data['id']), на него ссылаются посты и из него строится URL
-    /t/{slug}/{topic_id}.
+    topic_id is the forum's own topic id (not autoincrement): Discourse returns
+    it as data['id'], posts reference it, and the URL /t/{slug}/{topic_id} is
+    built from it.
     """
     __tablename__ = "topics"
 
-    # --- идентификация и контент -------------------------------------------
-    topic_id = Column(BigInteger, primary_key=True)   # data['id'], форумный id, НЕ autoincrement
-    title = Column(Text, nullable=True)               # data['title'] (fancy_title не храним — дубль)
-    slug = Column(Text, nullable=True)                # data['slug'], для восстановления URL
+    # --- identity and content ----------------------------------------------
+    topic_id = Column(BigInteger, primary_key=True)   # data['id'], forum id, not autoincrement
+    title = Column(Text, nullable=True)               # data['title'] (fancy_title is a duplicate, not stored)
+    slug = Column(Text, nullable=True)                # data['slug'], to rebuild the URL
     category_id = Column(Integer, nullable=True, index=True)  # data['category_id']
     tags = Column(ARRAY(Text), nullable=True)         # data['tags'], Postgres text[]
 
-    # --- автор --------------------------------------------------------------
-    #  author_user_id — ФОРУМНЫЙ id (data['user_id'] == details.created_by.id),
-    #    durable natural key, БЕЗ FK. Пишется на крауле «бесплатно», джойнится
-    #    с users.user_id.
+    # --- author -------------------------------------------------------------
+    #  author_user_id is the forum user id (data['user_id'] == details.created_by.id),
+    #    a durable natural key without a FK. The crawl gets it for free; it joins
+    #    with users.user_id.
     author_user_id = Column(BigInteger, nullable=True, index=True)
 
-    # --- время --------------------------------------------------------------
+    # --- time ---------------------------------------------------------------
     created_at = Column(DateTime(timezone=True), nullable=True)       # data['created_at']
     last_posted_at = Column(DateTime(timezone=True), nullable=True)   # data['last_posted_at']
 
-    # --- метрики ------------------------------------------------------------
+    # --- metrics ------------------------------------------------------------
     posts_count = Column(Integer, nullable=True)        # data['posts_count']
     reply_count = Column(Integer, nullable=True)        # data['reply_count']
-    # data['highest_post_number']: макс. номер поста, номера не переиспользуются,
-    # поэтому (highest_post_number - posts_count) ~ оценка удалённых/скрытых постов
+    # data['highest_post_number']: the largest post number; numbers are never reused,
+    # so (highest_post_number - posts_count) estimates deleted/hidden posts
     highest_post_number = Column(Integer, nullable=True)
     like_count = Column(Integer, nullable=True)         # data['like_count']
     views = Column(Integer, nullable=True)              # data['views']
     participant_count = Column(Integer, nullable=True)  # data['participant_count']
     word_count = Column(Integer, nullable=True)         # data['word_count']
 
-    # --- статус -------------------------------------------------------------
-    # closed/archived → один Enum (см. TopicStatus). visible и pinned — отдельно,
-    # они ортогональны жизненному циклу.
+    # --- status -------------------------------------------------------------
+    # closed/archived → one Enum (see TopicStatus). visible and pinned are kept
+    # separately, they are orthogonal to the lifecycle.
     status = Column(
-        # values_callable → в БД лежат .value ('open'/'closed'/'archived'), а не
-        # имена членов ('OPEN'). Должно совпадать с типом topic_status в миграции.
+        # values_callable → the DB stores .value ('open'/'closed'/'archived'), not
+        # member names ('OPEN'). Must match the topic_status type in the migration.
         SAEnum(TopicStatus, name="topic_status",
                values_callable=lambda e: [m.value for m in e]),
         nullable=True,
     )
-    pinned_at = Column(DateTime(timezone=True), nullable=True)  # data['pinned_at]; NULL = не пинилась
+    pinned_at = Column(DateTime(timezone=True), nullable=True)  # data['pinned_at']; NULL = never pinned
 
     cut_tokens_input = Column(Integer, nullable=True)
     cut_tokens_output = Column(Integer, nullable=True)

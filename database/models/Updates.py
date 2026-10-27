@@ -9,18 +9,18 @@ class Update(Base):
 
     __tablename__ = "updates"
 
-    # id новости с сайта; автоинкремента нет — ключ чужой, как topics.topic_id
+    # news id from the site; no autoincrement, the key is external, like topics.topic_id
     news_id = Column(Integer, primary_key=True, autoincrement=False)
     title = Column(Text, nullable=False)
-    # плоский текст, абзацы разделены "\n"
+    # plain text, paragraphs separated by "\n"
     text = Column(Text, nullable=False)
-    # тег САЙТА как есть; NULL = тега на странице нет
+    # the site's own tag as is; NULL = the page has no tag
     site_tag = Column(Text, nullable=True)
-    # НАШ тег; NULL = не разбирали или ни один ярлык не подошёл
+    # our tag; NULL = not classified yet or no label fit
     our_tag = Column(Text, nullable=True)
-    # [{"url": абсолютный, "caption": подпись или null}], порядок = порядок в статье
-    # server_default именно sa_text(): голая строка рендерится ЛИТЕРАЛОМ, и
-    # "'[]'::jsonb" уезжает в DDL как '[]''::jsonb' — Postgres роняет ALTER
+    # [{"url": absolute, "caption": caption or null}], order = order in the article
+    # server_default must be sa_text(): a bare string is rendered as a literal, and
+    # "'[]'::jsonb" ends up in DDL as '[]''::jsonb', which makes Postgres fail the ALTER
     images = Column(JSONB, nullable=False, default=list,
                     server_default=sa_text("'[]'::jsonb"))
     published_at = Column(DateTime(timezone=True), nullable=False)
@@ -30,8 +30,8 @@ class Update(Base):
     __table_args__ = (
         CheckConstraint("site_tag <> ''", name="ck_updates_site_tag_not_empty"),
         CheckConstraint("our_tag <> ''", name="ck_updates_our_tag_not_empty"),
-        # только массив: объект или строка в этой колонке означали бы, что
-        # писал не краул, и порядок картинок потерян
+        # arrays only: an object or a string here would mean something other
+        # than the crawl wrote it, and the image order is lost
         CheckConstraint("jsonb_typeof(images) = 'array'",
                         name="ck_updates_images_is_array"),
     )

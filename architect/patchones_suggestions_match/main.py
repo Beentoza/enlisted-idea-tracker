@@ -49,7 +49,7 @@ async def launch_judge(worker_no: int, model: str) -> None:
                 AI_request.judge, suggestion.suggestion,
                 topic["topic_title"], topic["created_at"], candidates, model)
         except SystemExit as e:
-            logger.error(f"Daily quote expired (code: {e.code}), sleeping for 15 min")
+            logger.error(f"Daily quota expired (code: {e.code}), sleeping for 15 min")
             await asyncio.to_thread(release_suggestion, suggestion.id)
             await asyncio.sleep(60 * 15)
             continue

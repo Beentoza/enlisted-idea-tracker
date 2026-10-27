@@ -1,29 +1,24 @@
-"""Слой БД для author_part — зеркало db_authormonth, но на ЧАСТЯХ.
+"""Database layer for author_part (parts).
 
-ГРАНИЦА ВЛАДЕНИЯ (нарушать нельзя, см. докстринг AuthorPart)
-    Здесь пишется model/status/retries/themes/summary у author_part — это ЛИСТ.
-    Ни одна функция этого модуля к author_month не прикасается.
+Ownership boundary (see the AuthorPart docstring)
+    This module writes model/status/retries/themes/summary of author_part, the leaf.
+    No function here touches author_month.
 
-ПОЛОСА СЧИТАЕТСЯ ПО ЯЧЕЙКЕ, НЕ ПО ЧАСТИ
-    Часть уходит Гемме, только если в бюджет Геммы влезает ВСЯ её ячейка.
-    Смысл не в цене, а в reduce: если части одной ячейки разметили две разные
-    модели, имена тем сводятся в одну сводку из двух разных словарей.
-    Замер 07-31 на корпусе (experiments/_band_predicate_probe_2026-07-31.py):
+The lane is decided per cell, not per part
+    A part goes to the SLM only if its whole cell fits in the SLM budget.
+    The point is the reduce step, not cost: if parts of one cell were annotated
+    by two different models, theme names would be merged into one summary from
+    two different vocabularies. Deciding by part instead of by cell produces
+    such mixed cells; deciding by cell avoids them at almost no cost.
 
-        предикат               flash частей   срок    смешанных ячеек
-        по части (наивный)             2206   4.41с                39
-        по ячейке (вариант 3)          2246   4.49с                 0
-
-    +0.08 суток за ноль смешанных ячеек. Решение принято до этого модуля.
-
-ПОЧЕМУ EXISTS, А НЕ ОКОННЫЙ bool_or
-    Предикат полосы просится записать как
+Why EXISTS and not a window bool_or
+    The lane predicate could be written as
         bool_or(...) OVER (PARTITION BY author_month_id)
-    но такой SELECT нельзя взять под FOR UPDATE: Postgres отвечает «FOR UPDATE
-    is not allowed with window functions». Застолбление части обязано быть
-    атомарным, значит FOR UPDATE неотменяем, а оконная функция — отменяема.
-    EXISTS по той же таблице даёт тот же ответ строка-в-строку (проверено
-    замером, см. probe) и с FOR UPDATE уживается.
+    but such a SELECT cannot be taken FOR UPDATE: Postgres rejects it with
+    "FOR UPDATE is not allowed with window functions". Claiming a part must be
+    atomic, so FOR UPDATE is required and the window function has to go.
+    EXISTS over the same table gives the same answer row for row and works
+    with FOR UPDATE.
 """
 from sqlalchemy import update, select, null, and_, exists
 from datetime import datetime, timezone, timedelta
@@ -33,15 +28,11 @@ from database.models.AuthorPart import AuthorPart
 from helpers.logger import internal_logger as logger
 
 
-# --------------------------------------------------------------------------
-# предикаты
-# --------------------------------------------------------------------------
-
 def _cell_over_slm(outer):
-    """EXISTS-предикат «в ячейке этой части есть часть, не влезающая в Гемму».
+    """EXISTS predicate: "the cell of this part has a part that does not fit in the SLM".
 
-    outer — алиас author_part, для которого считаем полосу. Коррелированный
-    подзапрос идёт по той же таблице, поэтому нужен второй алиас.
+    outer is the author_part alias the lane is computed for. The correlated
+    subquery runs over the same table, so it needs a second alias.
     """
     sibling = AuthorPart.__table__.alias("sib")
     return exists(
@@ -53,9 +44,9 @@ def _cell_over_slm(outer):
     )
 
 
-# Свободная часть: не застолблена, не размечена и не исчерпала попытки.
-# status IS NOT TRUE, а не != True: NULL в сравнении дал бы NULL, и свежая
-# часть выпала бы из отбора.
+# A free part: not claimed, not annotated, and retries not exhausted.
+# status IS NOT TRUE rather than != True: comparing with NULL yields NULL, and
+# a fresh part would drop out of the selection.
 _FREE = (
     AuthorPart.model.is_(None),
     AuthorPart.status.is_not(True),
@@ -73,14 +64,14 @@ _COLS = (
 
 
 # --------------------------------------------------------------------------
-# GETTERS — отбор и застолбление
+# GETTERS — selection and claiming
 # --------------------------------------------------------------------------
 
 def get_initial_giant_part(session):
-    """Сид полосы flash-lite: самая тяжёлая свободная часть в её бюджете.
+    """Seed for the LLM lane: the heaviest free part within its budget.
 
-    Бюджет — строгое «меньше», как у get_initial_giant: часть ровно в потолок
-    модели не оставляет места промпту.
+    The budget check is a strict "less than": a part exactly at the model's
+    limit leaves no room for the prompt.
     """
     logger.debug("Called function")
     stmt = (select(*_COLS)
@@ -94,11 +85,11 @@ def get_initial_giant_part(session):
 
 
 def get_small_for_slm_part(session):
-    """Сид полосы Геммы: самая лёгкая свободная часть, ЧЬЯ ЯЧЕЙКА ЦЕЛИКОМ влезает.
+    """Seed for the SLM lane: the lightest free part whose whole cell fits.
 
-    Предикат по ячейке (вариант 3) — см. докстринг модуля. Проверка бюджета
-    самой части тут не нужна и была бы вредной: если ячейка влезает целиком,
-    то влезает и каждая её часть, а лишнее условие маскировало бы расхождение.
+    The predicate is per cell, see the module docstring. A budget check on the
+    part itself is unnecessary and would be harmful: if the whole cell fits,
+    every part of it fits, and an extra condition would mask a discrepancy.
     """
     logger.debug("Called function")
     stmt = (select(*_COLS)
@@ -110,10 +101,10 @@ def get_small_for_slm_part(session):
 
 
 def get_remains_part_for_llm(session, tokens_input, tokens_output):
-    """Добор в тот же запрос: часть, влезающая в ОСТАТОК бюджета.
+    """Top-up for the same request: a part that fits in the remaining budget.
 
-    Зовётся только пока набрано меньше LLM_CELLS_PER_REQUEST частей.
-    При K=1 не зовётся ни разу.
+    Called only while fewer than LLM_CELLS_PER_REQUEST parts are collected.
+    With LLM_CELLS_PER_REQUEST=1 it is never called.
     """
     logger.debug("Called function")
     stmt = (select(*_COLS)
@@ -127,11 +118,11 @@ def get_remains_part_for_llm(session, tokens_input, tokens_output):
 
 
 def get_remains_part_for_slm(session, tokens_input, tokens_output):
-    """Добор для Геммы. Полоса по ячейке держится и здесь.
+    """Top-up for the SLM. The per-cell lane rule holds here too.
 
-    Без этого условия добор затащил бы в запрос Геммы часть из ячейки,
-    которая целиком в Гемму не влезает, — ровно та смешанная ячейка, ради
-    отсутствия которой предикат и выбран.
+    Without this condition the top-up would pull into an SLM request a part
+    from a cell that does not fit in the SLM as a whole, which is exactly the
+    mixed cell the predicate exists to prevent.
     """
     logger.debug("Called function")
     stmt = (select(*_COLS)
@@ -146,29 +137,22 @@ def get_remains_part_for_slm(session, tokens_input, tokens_output):
 
 
 def get_bugged_parts(session, timer):
-    """Сироты: часть застолблена (model проставлен), но статус так и не пришёл.
+    """Orphans: the part is claimed (model is set) but no status ever arrived.
 
-    Тот же предикат, что get_bugged_cells: status IS NULL AND model IS NOT NULL
-    AND created_at < cutoff. created_at ставит update_part в момент запроса,
-    поэтому «висит дольше timer минут» считается именно от запроса.
+    created_at is set by update_part at request time, so "stuck longer than
+    timer minutes" is measured from the request.
 
-    with_for_update(skip_locked=True) — НЕ копия из селекторов, а заплатка по
-    замеру. У get_bugged_cells (author_month) блокировки нет вовсе, и на гонке
-    двух сметателей это видно сразу: замер 08-01 на 800 состаренных частях дал
-    «SWEEPER-1: вернул 800» и «SWEEPER-2: вернул 800» — оба выбрали один и тот
-    же список и оба его отпустили.
+    with_for_update(skip_locked=True): without it two sweepers pick the same
+    list and both release it. That alone does not corrupt data, since
+    release_part is idempotent. The danger is a sweeper racing a live runner.
+    Without the lock there is a window between SELECT and UPDATE: a part is
+    released, a runner claims it again right away, and a second sweeper holding
+    a stale list removes the fresh claim, so one part is sent to the model twice.
 
-    Само по себе это не портит данные: release_part идемпотентна, и база после
-    двойного свипа была чистой. Опасна не пара сметателей, а сметатель против
-    ЖИВОГО раннера. Без блокировки между SELECT и UPDATE есть окно: часть можно
-    успеть отпустить, раннер её тут же застолбит заново, а второй сметатель,
-    держащий устаревший список, снимет свежее застолбление — и одна часть уедет
-    в модель дважды.
-
-    Блокировка это окно закрывает: строки, взятые первым сметателем, второй
-    пропускает, а раннер не может застолбить заблокированную строку (его отбор
-    тоже идёт под FOR UPDATE, да и model IS NULL у сироты не выполняется).
-    Локи держатся до commit UnitOfWork, то есть до конца release_part.
+    The lock closes that window: rows taken by one sweeper are skipped by the
+    other, and a runner cannot claim a locked row (its selection is also
+    FOR UPDATE, and an orphan does not satisfy model IS NULL anyway). Locks are
+    held until the UnitOfWork commits, i.e. until release_part is done.
     """
     cutoff = datetime.now(timezone.utc) - timedelta(minutes=timer)
     rows = session.execute(
@@ -187,17 +171,16 @@ def get_bugged_parts(session, timer):
 # --------------------------------------------------------------------------
 
 def update_part(session, part_id, model):
-    """Застолбить часть: проставить model и время запроса.
+    """Claim a part: set model and the request time.
 
-    created_at — не «когда создана строка», а «когда часть ушла в модель».
-    По нему сметатель считает, что часть зависла, поэтому ставить его обязан
-    тот же UPDATE, что проставляет model, — иначе между ними есть окно, в
-    котором часть застолблена и невидима сметателю.
+    created_at means "when the part was sent to the model", not "when the row
+    was created". The sweeper uses it to detect stuck parts, so it must be set
+    by the same UPDATE that sets model; otherwise there is a window in which
+    the part is claimed but invisible to the sweeper.
 
-    session.commit() здесь НЕ зовётся, в отличие от db_authormonth.update_cell
-    (тот нарушает контракт database/uow.py:3 — коммитит внутри чужой UoW, и
-    следствие этого не гонка, а сироты: смерть процесса в середине набора
-    оставляет уже застолблённые части). Коммитит владелец UnitOfWork.
+    No session.commit() here; the UnitOfWork owner commits. Committing inside
+    someone else's UnitOfWork would leave orphans: if the process dies in the
+    middle of collecting a batch, the parts claimed so far stay claimed.
     """
     logger.debug("Called function")
     result = session.execute(
@@ -209,7 +192,7 @@ def update_part(session, part_id, model):
 
 
 def part_success_status(session, part_id, summary=None, themes=None):
-    """Часть вернулась целой (или потеряла меньше порога)."""
+    """The part came back whole (or lost less than the threshold)."""
     result = session.execute(
         update(AuthorPart)
         .values(status=True, summary=summary, themes=themes)
@@ -218,7 +201,11 @@ def part_success_status(session, part_id, summary=None, themes=None):
 
 
 def part_failed_status(session, part_id):
-    """Часть забракована. retries растёт — по нему её найдёт отдельный проход."""
+    """The part is rejected: remove the claim and increment retries.
+
+    The part goes straight back to the pool; _FREE stops selecting it at
+    MAX_PART_RETRIES.
+    """
     result = session.execute(
         update(AuthorPart)
         .values(status=False, model=None, created_at=None,
@@ -228,18 +215,16 @@ def part_failed_status(session, part_id):
 
 
 def release_part(session, part_id):
-    """Вернуть часть в пул: снять застолбление и всё, что успел записать лист.
+    """Return the part to the pool: remove the claim and everything the leaf wrote.
 
-    themes=null(), а НЕ None. Колонка JSONB, и у SQLAlchemy JSON-типы по
-    умолчанию (none_as_null=False) переводят питоновский None в JSON-значение
-    'null', а не в SQL NULL. Это не теория: в author_month лежат ТРИ строки,
-    прошедшие через release_cell до того, как там появился null(), — у них
-    themes = 'null'::jsonb, и предикат `themes IS NULL` для них ложен.
-    Любой будущий фильтр «тем нет» такую строку молча не увидит.
+    themes=null(), not None. The column is JSONB, and SQLAlchemy JSON types by
+    default (none_as_null=False) turn Python None into the JSON value 'null',
+    not SQL NULL. Such a row has themes = 'null'::jsonb, `themes IS NULL` is
+    false for it, and any "no themes" filter silently misses it.
 
-    retries сознательно НЕ трогается: освобождение — не отмена попытки.
-    Сметатель возвращает часть в пул после зависшего запроса, и если бы он
-    заодно обнулял счётчик, часть с битым текстом крутилась бы вечно.
+    retries is left untouched on purpose: releasing is not undoing an attempt.
+    The sweeper returns a part to the pool after a stuck request, and if it
+    also reset the counter, a part with broken text would loop forever.
     """
     result = session.execute(
         update(AuthorPart)

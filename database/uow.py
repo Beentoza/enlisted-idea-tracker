@@ -1,8 +1,7 @@
-# database/uow.py
-# Единственный владелец транзакции — СИНХРОННЫЙ аналог Kaiji database/uow.py.
-# Db-функции внутри делают только add/execute + raise, свой commit/rollback НЕ зовут.
-# Одна UoW = одна сессия = одна транзакция → открываем её на страницу, а не на юзера,
-# чтобы не плодить миллиард сессий.
+# The single owner of the transaction.
+# Db functions called inside it only add/execute and raise; they never commit or roll back.
+# One UoW = one session = one transaction, so open it per page, not per user,
+# to avoid creating a huge number of sessions.
 from database.factory import SessionLocal
 
 

@@ -25,12 +25,13 @@ def add_topic(
     status=None,
     pinned_at=None,
 ):
-    """Кладёт/обновляет тему в ПЕРЕДАННУЮ сессию через PG UPSERT (ON CONFLICT).
-    Только execute — commit/rollback за UnitOfWork (тот же контракт, что add_user).
+    """Insert or update a topic in the given session via PG UPSERT (ON CONFLICT).
+    Only execute; commit/rollback belong to UnitOfWork (same contract as add_user).
 
-    ON CONFLICT (topic_id) DO UPDATE: перекраул НЕ падает на PK, а освежает
-    заголовок/метрики/статус. Слепой insert + перехват IntegrityError не годится —
-    первая дубль-ошибка рвёт всю транзакцию страницы; UPSERT ошибку не бросает.
+    ON CONFLICT (topic_id) DO UPDATE: a re-crawl does not fail on the PK but
+    refreshes title, metrics and status. A blind insert plus catching
+    IntegrityError does not work: the first duplicate error aborts the whole
+    page transaction, while UPSERT raises no error.
     """
     values = dict(
         author_user_id=author_user_id,
@@ -51,8 +52,8 @@ def add_topic(
         pinned_at=pinned_at,
     )
     stmt = insert(Topic).values(topic_id=topic_id, **values).on_conflict_do_update(
-        index_elements=["topic_id"],   # PK темы
-        set_=values,                   # topic_id в set_ не попадает
+        index_elements=["topic_id"],
+        set_=values,
     )
     session.execute(stmt)
     logger.debug(f"Upserted topic {topic_id}: {title}")
