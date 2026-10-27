@@ -18,11 +18,11 @@ def get_user_data(user):
     hidden = bool(user.get('profile_hidden', False))
     return created_at, last_seen_at, hidden
 
-def weekly_visitors():
+def monthly_visitors():
     page = 0
     while True:
         time.sleep(minimal_timesleep)
-        items = get(f'/directory_items.json?period=weekly&order=days_visited&page={page}')['directory_items']
+        items = get(f'/directory_items.json?period=monthly&order=days_visited&page={page}')['directory_items']
         if not items:
             return
         for item in items:
@@ -62,7 +62,7 @@ def enrich_users():
                     logger.info(f"{username}: created={created_at} last_seen={last_seen_at} hidden={hidden}")
 
     else:
-            for user_id, username in weekly_visitors():
+            for user_id, username in monthly_visitors():
                 time.sleep(minimal_timesleep)
                 total += 1
                 try:
