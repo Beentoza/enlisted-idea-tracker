@@ -17,9 +17,7 @@ class AuthorPart(Base):
     id — это и есть cell_id, который уходит в модель. posts.theme хранит
     локальный id темы ВНУТРИ части, поэтому без posts.part_id он неразрешим.
 
-    Владельцы колонок: model/status/retries/themes/summary пишет ЛИСТ.
-    Одноимённые колонки author_month пишет REDUCE — двух владельцев у одной
-    колонки нет.
+    model/status/retries/themes/summary пишет ЛИСТ.
     """
 
     __tablename__ = "author_part"
@@ -56,9 +54,4 @@ class AuthorPart(Base):
 
     __table_args__ = (
         UniqueConstraint("author_month_id", "part_no", name="uq_author_part_month_no"),
-        # Мишень составного FK из theme_source. Без неё в theme_source можно
-        # записать part_id одной ячейки с author_month_id другой, и СУБД это
-        # пропустит — а таблица выбиралась вместо JSONB ровно затем, чтобы
-        # согласованность держала СУБД, а не питоновский валидатор.
-        UniqueConstraint("id", "author_month_id", name="uq_author_part_id_month"),
     )
