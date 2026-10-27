@@ -1,14 +1,14 @@
 import requests
 import time
 from helpers.logger import internal_logger as logger
-from helpers.dates import parse_forum_ts
-from helpers.post_parse import clean_cooked, extract_like_count
+from forum.dates import parse_forum_ts
+from forum.post_parse import clean_cooked, extract_like_count
 from database.uow import UnitOfWork
 from database.db_functions.db_topic import add_topic, get_last_posted
 from database.db_functions.db_post import add_post, count_topic_posts
 from database.db_functions.db_user import add_users_bulk
 from database.models.Topics import TopicStatus
-from main import get, minimal_timesleep
+from forum.api import get, minimal_timesleep
 
 
 TOPICS_PAGE_LIST = 30

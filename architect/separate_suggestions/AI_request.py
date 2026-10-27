@@ -11,7 +11,7 @@ import constants
 from helpers import AI_requests
 from helpers.AI_requests import AnswerTooLong
 from helpers.logger import internal_logger as logger
-from helpers.post_parse import marked_cooked
+from forum.post_parse import marked_cooked
 
 
 class Idea(BaseModel):

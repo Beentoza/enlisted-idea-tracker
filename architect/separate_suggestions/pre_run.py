@@ -2,7 +2,7 @@ import constants
 from database.uow import UnitOfWork
 from database.db_functions import db_suggestion
 from helpers.logger import internal_logger as logger
-from helpers.post_parse import marked_cooked
+from forum.post_parse import marked_cooked
 
 
 def _budget(topic_id, title, cooked, text_clean):

@@ -16,7 +16,9 @@ def update_user_dates(session, user_id, created_at=None, last_seen_at=None, hidd
     session.execute(
         update(User)
         .where(User.user_id == user_id)
-        .values(created_at=func.coalesce(created_at, User.created_at), last_seen_at=func.greatest(last_seen_at, User.last_seen_at,
+        .values(created_at=func.least(created_at, User.created_at,
+                                      select(func.min(Post.created_at)).where(Post.author_user_id==User.user_id).scalar_subquery()
+                                      ), last_seen_at=func.greatest(last_seen_at, User.last_seen_at,
                                                                   select(func.max(Post.created_at)).where(Post.author_user_id==User.user_id).scalar_subquery()
                                                                   ), hidden=hidden)
     )

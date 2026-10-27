@@ -7,12 +7,12 @@ username. Даём ссылку на любой его пост — скрипт
 (posts.author_user_id) сразу сшиваются с этой записью.
 
 Запуск:
-    python add_user_manual.py "https://forum-ru.enlisted.net/t/slug/149923/45"
-    python add_user_manual.py "<url>" --dry            # только показать, не писать
+    python -m forum.add_user_manual "https://forum-ru.enlisted.net/t/slug/149923/45"
+    python -m forum.add_user_manual "<url>" --dry            # только показать, не писать
 """
 import re
 import sys
-from main import get
+from forum.api import get
 from database.uow import UnitOfWork
 from database.db_functions.db_user import add_user
 
@@ -41,7 +41,7 @@ def fetch_post(topic_id, post_number):
 def main():
     args = sys.argv[1:]
     if not args:
-        raise SystemExit('Дай ссылку на пост: python add_user_manual.py "<url>"')
+        raise SystemExit('Дай ссылку на пост: python -m forum.add_user_manual "<url>"')
 
     url = args[0]
     dry = "--dry" in args

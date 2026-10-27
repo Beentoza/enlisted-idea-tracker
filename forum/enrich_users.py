@@ -1,7 +1,7 @@
 import time
 from helpers.logger import internal_logger as logger
-from helpers.dates import parse_forum_ts
-from main import get, minimal_timesleep
+from forum.dates import parse_forum_ts
+from forum.api import get, minimal_timesleep
 from database.uow import UnitOfWork
 from database.db_functions.db_user import get_all_users, update_user_dates
 import argparse
@@ -62,7 +62,11 @@ def enrich_users():
                     logger.info(f"{username}: created={created_at} last_seen={last_seen_at} hidden={hidden}")
 
     else:
+            with UnitOfWork() as uow:
+                known = {user_id for user_id, _ in get_all_users(uow.session)}
             for user_id, username in monthly_visitors():
+                if user_id not in known:
+                    continue
                 time.sleep(minimal_timesleep)
                 total += 1
                 try:
