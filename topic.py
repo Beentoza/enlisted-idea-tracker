@@ -103,12 +103,15 @@ def _collect_author(p, authors):
 
 def save_posts(session, posts, authors):
     """Пишет post_stream['posts'] через add_post и КОПИТ авторов в аккумулятор
-    `authors` (батч-апсерт в users — в конце UoW). author_id/reply_to_id тут НЕ
-    резолвим — это отдельные проходы resolve_post_authors / resolve_post_replies.
+    `authors` (батч-апсерт в users — в конце UoW). author_id тут НЕ
+    резолвим — это отдельный проход resolve_post_authors. Служебные посты
+    (post_type != 1) не пишем вовсе.
     """
     for p in posts:
+        if p.get('post_type') != 1:
+            continue
         _collect_author(p, authors)
-        text_clean, quoted_users = clean_cooked(p.get('cooked'))
+        text_clean = clean_cooked(p.get('cooked'))
         add_post(
             session,
             forum_post_id=p['id'],
@@ -118,19 +121,10 @@ def save_posts(session, posts, authors):
             reply_to_post_number=p.get('reply_to_post_number'),
             cooked=p.get('cooked'),
             text_clean=text_clean,
-            quoted_users=quoted_users,
             created_at=parse_forum_ts(p.get('created_at')),
-            updated_at=parse_forum_ts(p.get('updated_at')),
             like_count=extract_like_count(p.get('actions_summary')),
-            reply_count=p.get('reply_count'),
-            quote_count=p.get('quote_count'),
             reads=p.get('reads'),
-            score=p.get('score'),
-            incoming_link_count=p.get('incoming_link_count'),
             version=p.get('version'),
-            edit_reason=p.get('edit_reason'),
-            post_type=p.get('post_type'),
-            user_deleted=p.get('user_deleted'),
         )
 
 def read_topic_head(session, topic_slug, topic_id, authors):

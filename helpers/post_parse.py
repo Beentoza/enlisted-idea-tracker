@@ -1,6 +1,6 @@
 """Разбор пейлоада поста: производные поля, которых в JSON нет.
 
-clean_cooked  — из cooked (HTML) достаёт чистый текст и список процитированных.
+clean_cooked  — из cooked (HTML) достаёт чистый текст.
 extract_like_count — вытаскивает лайки из actions_summary (элемент id==2).
 """
 import html
@@ -15,31 +15,22 @@ _IMG_HOSTS = ("i-enlisted.cdn.gaijin.net", "/uploads/")
 
 
 def clean_cooked(cooked):
-    """cooked (HTML) → (text_clean, quoted_users).
+    """cooked (HTML) → text_clean.
 
-    text_clean: сначала ВЫРЕЗАЕМ все <aside class="quote"> (чужие цитаты — это не
-    текст автора), потом get_text(). quoted_users: ники из data-username тех же
-    aside (кого автор процитировал). Порядок важен: ники собираем ДО удаления.
+    Сначала ВЫРЕЗАЕМ все <aside class="quote"> (чужие цитаты — это не текст
+    автора), потом get_text().
 
-    cooked пустой/None → (None, None).
+    cooked пустой/None → None.
     """
     if not cooked:
-        return None, None
+        return None
 
     soup = BeautifulSoup(cooked, "html.parser")
-    quotes = soup.find_all("aside", class_="quote")
-
-    quoted = []
-    for q in quotes:
-        name = q.get("data-username")
-        if name and name not in quoted:
-            quoted.append(name)
-
-    for q in quotes:
+    for q in soup.find_all("aside", class_="quote"):
         q.decompose()  # убрать цитату из дерева перед get_text
 
     text = soup.get_text(separator=" ", strip=True)
-    return (text or None), (quoted or None)
+    return text or None
 
 
 def _image_url(img):

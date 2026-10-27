@@ -135,17 +135,10 @@ def _wrapped_counts():
     Считаем по ВНУТРЕННЕМУ author_id — тому, что проставляет resolve.py. Отсюда
     жёсткий порядок: отбор гонять ПОСЛЕ резолва, иначе author_id везде NULL,
     счётчики выйдут нулевыми и снимок станет «False всем» — молча, без ошибки.
-
-    Фильтр постов фиксируем тут, чтобы «300 постов» не значило разное в разные
-    дни: post_type == 1 (служебные посты не в счёт) и не удалённые автором.
-    coalesce(user_deleted, false) — краул до внедрения флага оставлял NULL, а
-    NULL != false отбросил бы старые посты.
     """
     posts = (
         select(Post.author_id.label("author_id"), func.count().label("n"))
         .where(Post.author_id.isnot(None))
-        .where(Post.post_type == 1)
-        .where(func.coalesce(Post.user_deleted, False).is_(False))
         .group_by(Post.author_id)
         .cte("wrapped_posts")
     )
