@@ -2,7 +2,6 @@ from sqlalchemy import update, select, func
 from sqlalchemy.dialects.postgresql import insert
 
 from database.models.Posts import Post
-from database.models.Users import User
 from helpers.logger import internal_logger as logger
 
 
@@ -26,10 +25,8 @@ def add_post(
     ON CONFLICT (forum_post_id) DO UPDATE: перекраул НЕ падает на UNIQUE, а
     освежает контент/метрики/состояние.
 
-    author_id СОЗНАТЕЛЬНО не пишется: это ВНУТРЕННИЙ id, его проставляет
-    resolve_post_authors отдельным проходом. Его нет ни в values, ни в set_ —
-    перекраул поста не затрёт уже разрешённую ссылку. Форумные же author_user_id
-    и reply_to_post_number пишем сразу.
+    part_id/tag/theme/fit — разметка корпуса, их пишут pre_run и раннер. Их нет
+    ни в values, ни в set_ — перекраул поста не затрёт уже размеченное.
     """
     values = dict(
         topic_id=topic_id,
@@ -45,25 +42,51 @@ def add_post(
     )
     stmt = insert(Post).values(forum_post_id=forum_post_id, **values).on_conflict_do_update(
         index_elements=["forum_post_id"],   # UNIQUE-ключ поста
-        set_=values,                        # forum_post_id / author_id в set_ не попадают
+        set_=values,                        # forum_post_id и разметка в set_ не попадают
     )
     session.execute(stmt)
     logger.debug(f"Upserted post {forum_post_id} (topic {topic_id})")
 
 
-def resolve_post_authors(session):
-    """Батч-резолв автора: форумный author_user_id → внутренний author_id (users.id).
-    Один UPDATE ... FROM users, идемпотентно (guard author_id IS NULL). См.
-    аналог resolve_topic_authors. Возвращает число обновлённых строк.
+def get_posts_by_part(session, part_id):
+    """Посты ОДНОЙ ЧАСТИ. Единственный законный способ их собрать.
+
+    ТОЛЬКО по part_id и никогда по min_post_id BETWEEN max_post_id:
+    forum_post_id внутри ячейки не растёт строго с created_at — 27 инверсий на
+    корпусе, а у ячейки 1697 диапазоны частей 1 и 2 прямо пересекаются, и
+    BETWEEN затащил бы в часть чужие посты. min/max_post_id существуют для
+    аудита и перевывода, в рантайме их не читает никто.
+
+    ORDER BY (created_at, forum_post_id) — тот же порядок, которым режет
+    планировщик (plan_parts.SQL_NUM). Расхождение здесь сдвинуло бы нумерацию
+    постов внутри части относительно той, по которой считались границы.
     """
+    logger.debug("Called function")
     stmt = (
-        update(Post)
-        .where(Post.author_id.is_(None))
-        .where(Post.author_user_id == User.user_id)
-        .values(author_id=User.id)
+        select(Post.forum_post_id, Post.text_clean)
+        .where(Post.part_id == part_id)
+        .order_by(Post.created_at, Post.forum_post_id)
     )
-    result = session.execute(stmt)
-    logger.info(f"resolve_post_authors: проставлено author_id у {result.rowcount} постов")
+    return session.execute(stmt).all()
+
+
+def update_post_tag_in_part(session, part_id, post_id, tag, theme=None, fit=None):
+    """Записать разметку поста, НЕ выходя за границы части.
+
+    Условие part_id в WHERE не формальность. posts.theme хранит локальный id
+    темы ВНУТРИ ЧАСТИ (1..8). Если модель
+    вернёт post_id из чужой части — галлюцинацией или спутав ячейки в батче —
+    безусловный UPDATE записал бы этому посту номер темы из чужого словаря, и
+    расхождение всплыло бы только на reduce, без следов, откуда оно.
+
+    rowcount = 0 означает ровно это: пост не из той части. Вызывающий обязан
+    такую строку посчитать и залогировать, а не проглотить.
+    """
+    result = session.execute(
+        update(Post)
+        .values(tag=tag, theme=theme, fit=fit)
+        .where(Post.forum_post_id == post_id,
+               Post.part_id == part_id))
     return result.rowcount
 
 

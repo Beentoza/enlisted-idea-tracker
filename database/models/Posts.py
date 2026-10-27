@@ -1,5 +1,5 @@
 from sqlalchemy import (
-    Column, Integer, BigInteger, Text, DateTime,
+    Column, Integer, BigInteger, SmallInteger, Text, DateTime,
     ForeignKey, Index,
 )
 
@@ -16,7 +16,6 @@ class Post(Base):
 
 
     author_user_id = Column(BigInteger, nullable=True, index=True)  # for user_id
-    author_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)  # ВНУТРЕННИЙ, резолв отложенно
     reply_to_post_number = Column(Integer, nullable=True)  # to see who answered whom
 
 
@@ -32,8 +31,16 @@ class Post(Base):
 
     version = Column(Integer, nullable=True)      # version > 0 -> message was edited
 
+    # часть, в которой пост уходит в модель. Проставляет ПЛАНИРОВЩИК один раз,
+    # до старта прогона — без него theme неразрешим (третья тема какой
+    # из десяти частей?). NULL = пост вне корпуса или ещё не нарезан.
+    part_id = Column(Integer, ForeignKey("author_part.id"), nullable=True, index=True)
+    tag = Column(Text, nullable=True)
+    theme = Column(SmallInteger, nullable=True)  # id темы СВОЕЙ ЧАСТИ, 0 = ни к одной
+    fit = Column(Text, nullable=True)            # core / related / none
+
     __table_args__ = (
 
         Index("ix_posts_topic_post_number", "topic_id", "post_number"),
-        Index("ix_posts_author_created", "author_id", "created_at"),
+        Index("ix_posts_author_created", "author_user_id", "created_at"),
     )

@@ -2,7 +2,7 @@ import enum
 
 from sqlalchemy import (
     Column, Integer, BigInteger, SmallInteger, Text, Boolean, DateTime,
-    ForeignKey, Enum as SAEnum, text,
+    Enum as SAEnum, text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY
 
@@ -53,16 +53,10 @@ class Topic(Base):
     tags = Column(ARRAY(Text), nullable=True)         # data['tags'], Postgres text[]
 
     # --- автор --------------------------------------------------------------
-    # Два id автора (осознанная денормализация под инкрементальный краул):
     #  author_user_id — ФОРУМНЫЙ id (data['user_id'] == details.created_by.id),
-    #    durable natural key, БЕЗ FK. Пишется на крауле «бесплатно». По нему идёт
-    #    батч-резолв и по нему же можно ПЕРЕрезолвить, если юзер завёлся позже.
-    #  author_id — ВНУТРЕННИЙ users.id (FK), как posts.author_id. Проставляет
-    #    отдельный проход resolve_topic_authors (UPDATE ... FROM users). Всегда
-    #    либо внутренний id, либо NULL — форумного тут не бывает. NULL при
-    #    author_user_id IS NOT NULL = юзера ещё нет в users (дорезолвится потом).
+    #    durable natural key, БЕЗ FK. Пишется на крауле «бесплатно», джойнится
+    #    с users.user_id.
     author_user_id = Column(BigInteger, nullable=True, index=True)
-    author_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
 
     # --- время --------------------------------------------------------------
     created_at = Column(DateTime(timezone=True), nullable=True)       # data['created_at']

@@ -132,37 +132,35 @@ WRAPPED_MIN_TOPICS = 50    # ИЛИ созданных тем за всё вре
 def _wrapped_counts():
     """Два CTE со счётчиками на автора: посты и созданные темы.
 
-    Считаем по ВНУТРЕННЕМУ author_id — тому, что проставляет resolve.py. Отсюда
-    жёсткий порядок: отбор гонять ПОСЛЕ резолва, иначе author_id везде NULL,
-    счётчики выйдут нулевыми и снимок станет «False всем» — молча, без ошибки.
+    Считаем по ФОРУМНОМУ author_user_id, он же users.user_id.
     """
     posts = (
-        select(Post.author_id.label("author_id"), func.count().label("n"))
-        .where(Post.author_id.isnot(None))
-        .group_by(Post.author_id)
+        select(Post.author_user_id.label("author_user_id"), func.count().label("n"))
+        .where(Post.author_user_id.isnot(None))
+        .group_by(Post.author_user_id)
         .cte("wrapped_posts")
     )
     topics = (
-        select(Topic.author_id.label("author_id"), func.count().label("n"))
-        .where(Topic.author_id.isnot(None))
-        .group_by(Topic.author_id)
+        select(Topic.author_user_id.label("author_user_id"), func.count().label("n"))
+        .where(Topic.author_user_id.isnot(None))
+        .group_by(Topic.author_user_id)
         .cte("wrapped_topics")
     )
     return posts, topics
 
 
 def _wrapped_expr(posts_cte, topics_cte, min_posts, min_topics):
-    """(n_постов, n_тем, прошёл-ли) как выражения, скоррелированные с users.id.
+    """(n_постов, n_тем, прошёл-ли) как выражения, скоррелированные с users.user_id.
 
     Скалярные подзапросы к CTE, а не UPDATE ... FROM: users — цель апдейта, её
     нельзя ещё раз положить в FROM и LEFT JOIN'ом дотянуть до авторов без постов.
     А они нужны: у них счётчик 0 → coalesce → честный False.
     """
     n_posts = func.coalesce(
-        select(posts_cte.c.n).where(posts_cte.c.author_id == User.id).scalar_subquery(), 0
+        select(posts_cte.c.n).where(posts_cte.c.author_user_id == User.user_id).scalar_subquery(), 0
     )
     n_topics = func.coalesce(
-        select(topics_cte.c.n).where(topics_cte.c.author_id == User.id).scalar_subquery(), 0
+        select(topics_cte.c.n).where(topics_cte.c.author_user_id == User.user_id).scalar_subquery(), 0
     )
     eligible = or_(n_posts >= min_posts, n_topics >= min_topics)
     return n_posts, n_topics, eligible
@@ -173,8 +171,7 @@ def mark_wrapped_eligible(session, min_posts=WRAPPED_MIN_POSTS, min_topics=WRAPP
 
     Критерий: >=min_posts постов ИЛИ >=min_topics созданных тем за всё время.
 
-    НЕ идемпотентный guard'ом, как resolve_* (те трогают только свои NULL) —
-    наоборот, перезаписывает ВЕСЬ снимок целиком, включая уже проставленные
+    Перезаписывает ВЕСЬ снимок целиком, включая уже проставленные
     строки. Так и надо: снимок должен быть согласован сам с собой и с одной
     датой, а не слоями от разных прогонов.
 

@@ -1,4 +1,4 @@
-from database.db_functions import db_authorpart, db_post_tag
+from database.db_functions import db_authorpart, db_post
 from database.uow import UnitOfWork
 from helpers.logger import internal_logger as logger
 from sqlalchemy.orm import Session
@@ -30,7 +30,7 @@ def _write_tags(session: Session, got: dict) -> None:
     part_id = got["cell_id"]
     stray = 0
     for post in got["posts"]:
-        rows = db_post_tag.update_post_tag_in_part(
+        rows = db_post.update_post_tag_in_part(
             session, part_id, post["post_id"], post["tone"],
             post.get("theme"), post.get("fit"))
         if rows == 0:

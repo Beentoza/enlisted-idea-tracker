@@ -28,34 +28,35 @@ update users set wrapped_checked_at = now(), wrapped_eligible = false
 
 sql_mark_eligible = f"""
 update users set wrapped_eligible = True from
-(select author_id
+(select author_user_id
 from topics
-group by author_id
+group by author_user_id
 having count(*) >= {topics_count} union
-select author_id
+select author_user_id
 from posts
-group by author_id
+group by author_user_id
 having count(*) >= {posts_count}) p
-where p.author_id = users.id
+where p.author_user_id = users.user_id
 """
 
-# getting posts of this users
-sql_load_post_tag = f"""insert into post_tag (forum_post_id, author_id, text_clean,created_at)
-select  forum_post_id, author_id, text_clean, posts.created_at
-from posts
-join users on posts.author_id = users.id
-where users.wrapped_eligible is true and length(posts.text_clean) > {min_text_length}
-on conflict (forum_post_id) do nothing"""
+# posts of this users
+sql_corpus = f"""
+select p.id, p.forum_post_id, p.text_clean, p.created_at, p.part_id, u.id as author_id
+from posts p
+join users u on u.user_id = p.author_user_id
+where p.part_id is not null
+   or (u.wrapped_eligible is true and length(p.text_clean) > {min_text_length})
+"""
 
 
 # separate posts by author and month
 # if post_count of this month didn't change - skipping
 # if post_count changed - adding new count
-sql_author_month = """
+sql_author_month = f"""
 insert into author_month (author_id, year_month, post_count)
 
 select author_id, date_trunc('month', created_at)::date as year_month, count(*)
-from post_tag
+from ({sql_corpus}) pt
 group by author_id, year_month
 on conflict (author_id, year_month) do update
 SET post_count = excluded.post_count
@@ -72,7 +73,7 @@ WITH nums AS (
            char_length(pt.text_clean) AS n_chars,
            row_number() OVER (PARTITION BY am.id
                               ORDER BY pt.created_at, pt.forum_post_id) AS rn
-    FROM post_tag pt
+    FROM ({sql_corpus}) pt
     JOIN author_month am ON am.author_id  = pt.author_id
                         AND am.year_month = date_trunc('month', pt.created_at)::date
     WHERE pt.part_id IS NULL
@@ -137,12 +138,12 @@ LEFT JOIN last_no l ON n.author_month_id = l.author_month_id
 GROUP BY n.author_month_id, 2, l.num;
 """
 
-sql_part_id = """
+sql_part_id = f"""
 WITH nums AS (
-    SELECT pt.id AS post_tag_id, am.id AS author_month_id,
+    SELECT pt.id AS post_id, am.id AS author_month_id,
            row_number() OVER (PARTITION BY am.id
                               ORDER BY pt.created_at, pt.forum_post_id) AS rn
-    FROM post_tag pt
+    FROM ({sql_corpus}) pt
     JOIN author_month am ON am.author_id  = pt.author_id
                         AND am.year_month = date_trunc('month', pt.created_at)::date
     WHERE pt.part_id IS NULL
@@ -152,26 +153,25 @@ geom AS (
            max(post_count) AS chunk,
            min(part_no) - 1 AS last_no
     FROM author_part ap
-    WHERE NOT EXISTS (SELECT 1 FROM post_tag pt2 WHERE pt2.part_id = ap.id)
+    WHERE NOT EXISTS (SELECT 1 FROM posts p2 WHERE p2.part_id = ap.id)
     GROUP BY author_month_id
 )
-UPDATE post_tag pt
+UPDATE posts p
 SET part_id = ap.id
 FROM nums n
 JOIN geom g ON g.author_month_id = n.author_month_id
 JOIN author_part ap ON ap.author_month_id = n.author_month_id
                    AND ap.part_no = g.last_no + ceil(n.rn::numeric / g.chunk)::int
-WHERE pt.id = n.post_tag_id;
+WHERE p.id = n.post_id;
 """
 
 
 steps = [
     ("users.wrapped_eligible: reset", sql_reset_eligible),
     ("users.wrapped_eligible: mark", sql_mark_eligible),
-    ("post_tag", sql_load_post_tag),
     ("author_month", sql_author_month),
     ("author_part", sql_author_part),
-    ("post_tag.part_id", sql_part_id),
+    ("posts.part_id", sql_part_id),
 ]
 
 

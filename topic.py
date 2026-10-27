@@ -103,8 +103,7 @@ def _collect_author(p, authors):
 
 def save_posts(session, posts, authors):
     """Пишет post_stream['posts'] через add_post и КОПИТ авторов в аккумулятор
-    `authors` (батч-апсерт в users — в конце UoW). author_id тут НЕ
-    резолвим — это отдельный проход resolve_post_authors. Служебные посты
+    `authors` (батч-апсерт в users — в конце UoW). Служебные посты
     (post_type != 1) не пишем вовсе.
     """
     for p in posts:
@@ -134,8 +133,6 @@ def read_topic_head(session, topic_slug, topic_id, authors):
 
     # --- сохраняем тему в БД ---------------------------------------------
     # Пишем ФОРУМНЫЙ author_user_id (topic['user_id']) сразу, «бесплатно».
-    # Внутренний author_id проставит resolve_topic_authors отдельным проходом
-    # после того, как события и юзеры залиты.
     add_topic(
         session,
         topic_id=topic['id'],

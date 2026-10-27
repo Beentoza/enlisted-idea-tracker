@@ -3,8 +3,8 @@
 Когда Gaijin-аккаунт удалён, /u/{username}.json даёт 404 и активность не
 перечислить. Но уцелевшие посты на форуме всё ещё несут в пейлоаде user_id и
 username. Даём ссылку на любой его пост — скрипт достаёт оттуда автора и пишет
-его в users. Форумный user_id — это ключ, по которому resolve.py сошьёт ВСЕ его
-посты с этой записью; gaijin_id тут не нужен (можно NULL или задать вручную).
+его в users. Форумный user_id — это ключ, по которому ВСЕ его посты
+(posts.author_user_id) сразу сшиваются с этой записью; gaijin_id тут не нужен (можно NULL или задать вручную).
 
 Запуск:
     python add_user_manual.py "https://forum-ru.enlisted.net/t/slug/149923/45"
@@ -95,7 +95,7 @@ def main():
             pixelstorm_id=str(pixel) if pixel is not None else None,
         )
     print(f"=== Записан user_id={p.get('user_id')} ({p.get('username')}). "
-          f"Теперь прогони resolve.py — посты сошьются. ===", flush=True)
+          f"Посты сшиваются по author_user_id. ===", flush=True)
 
 
 if __name__ == "__main__":
