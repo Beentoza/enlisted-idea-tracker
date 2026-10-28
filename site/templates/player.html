@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>{{ nickname }} — Forum Stats</title>
+    <link rel="stylesheet" href="{{ static_url("style.css") }}">
+</head>
+<body>
+    <div class="profile">
+        {% include "_sidebar.html" %}
+
+        <div class="tab-target" data-tab-target="2" id="profile-content">
+            <img class="avatar" src="{{ avatar_url }}" alt="{{ nickname }}">
+            {# the pin button sits right of the nickname; pinned.js gives it its text and state #}
+            <div class="profile-name-row">
+                <h1>{{ nickname }}</h1>
+                <button id="pin-btn" class="pin-btn" type="button" data-nickname="{{ nickname }}" aria-label="Закрепить профиль">📌</button>
+            </div>
+
+            {# Russian plural endings: 1 день / 2 дня / 5 дней, из 1 идеи / из 8 идей #}
+            {% macro days_word(n) %}{% if n % 10 == 1 and n % 100 != 11 %}день{% elif n % 10 in [2, 3, 4] and n % 100 not in [12, 13, 14] %}дня{% else %}дней{% endif %}{% endmacro %}
+            {% macro ideas_word(n) %}{% if n % 10 == 1 and n % 100 != 11 %}идеи{% else %}идей{% endif %}{% endmacro %}
+
+            <div class="about-row">
+                {% if radar_enabled %}
+                <div class="personality-box">
+                    {# popover: the browser itself opens it on a tap, closes it on a tap outside or Esc, no JS #}
+                    <h2>Личность <button type="button" class="info-btn" popovertarget="axes-help" aria-label="Что значат оси">i</button></h2>
+                    <canvas id="personality-radar"></canvas>
+                    <div id="axes-help" class="axes-help" popover>
+                        <p class="axes-help-intro">По каждой оси игрок получает от 0 до 100.</p>
+                        <dl>
+                            {% for label, text in axis_hints %}
+                            <dt>{{ label }}</dt>
+                            <dd{% if not text %} class="soon"{% endif %}>{{ text or "Пояснение появится скоро" }}</dd>
+                            {% endfor %}
+                        </dl>
+                        <button type="button" class="axes-help-close" popovertarget="axes-help" popovertargetaction="hide">Понятно</button>
+                    </div>
+                </div>
+                {% endif %}
+
+                {# everything about the account in one card, next to the radar #}
+                <div class="player-info-box">
+                    <dl class="player-info">
+                        <dt>Аккаунт</dt><dd>{{ account }}</dd>
+                        {% if registered_at %}<dt>Регистрация</dt><dd>{{ registered_at }}</dd>{% endif %}
+                        {% if last_seen_at %}<dt>Последний визит</dt><dd>{{ last_seen_at }}</dd>{% endif %}
+                        <dt>*Идей в игре</dt><dd>{{ architect_summary.done }}</dd>
+                        <dt>Сообщений</dt><dd>{{ totals.posts | thousands }}</dd>
+                        <dt>Тем</dt><dd>{{ totals.topics | thousands }}</dd>
+                        <dt>Лайков</dt><dd>{{ totals.likes | thousands }}</dd>
+                    </dl>
+                    {% include "_ai_note.html" %}
+                </div>
+            </div>
+
+
+            {% if activity_chart_enabled %}
+            <h2 class="section-heading">Активность за весь период</h2>
+            {% set max_index = (activity_labels|length - 1) if activity_labels else 0 %}
+            {# review item 16, an experiment: the date slider sits in the chart's own card, right under
+               the X axis, so it's plain what it moves #}
+            <div class="chart-card">
+                <div class="activity-box">
+                    <h2>Сообщений по месяцам</h2>
+                    {% if patch_marks %}<p class="chart-legend"><span class="patch-mark-sample">▼</span> вышло обновление с *идеями игрока</p>{% endif %}
+                    {# the canvas gets a box of its own: Chart.js sizes it to its parent, and with the title
+                       and legend in that parent it grew past the card, into the slider #}
+                    <div class="chart-canvas-wrap"><canvas id="activity-chart"></canvas></div>
+                </div>
+
+                <div class="range-slider-box" id="range-slider-box">
+                <div class="range-slider">
+                    <div class="range-track"></div>
+                    <div class="range-fill" id="range-fill"></div>
+                    <input type="range" id="range-min" class="range-input" min="0" max="{{ max_index }}" value="0">
+                    <input type="range" id="range-max" class="range-input" min="0" max="{{ max_index }}" value="{{ max_index }}">
+                </div>
+                <div class="range-labels">
+                    <span id="range-label-min">{{ activity_labels[0] if activity_labels else "" }}</span>
+                    <span id="range-label-max">{{ activity_labels[-1] if activity_labels else "" }}</span>
+                </div>
+                </div>
+            </div>
+            {% endif %}
+
+            <button id="theme-toggle" class="theme-toggle-btn">*Подробнее</button>
+
+            <div id="theme-list" class="theme-list hidden">
+                {% for month_group in theme_records %}
+                    <div class="theme-record" data-month="{{ month_group.month }}">
+                        <div class="theme-record-month">{{ month_group.month }}</div>
+                        {% for part in month_group.parts %}
+                            {% if part.summary %}
+                                <div class="theme-record-summary">{{ part.summary }}</div>
+                            {% endif %}
+                            {% for theme in part.themes %}
+                                {% if theme.count > 0 %}
+                                    <div class="theme-record-text">
+                                        <a href="#" class="theme-link" data-part-id="{{ theme.part_id }}" data-theme-id="{{ theme.id }}"><span class="theme-arrow">▶</span> {{ theme.text }} <span class="theme-record-count">(x{{ theme.count }})</span></a>
+                                        <div class="theme-messages hidden"></div>
+                                    </div>
+                                {% else %}
+                                    <div class="theme-record-text">{{ theme.text }}</div>
+                                {% endif %}
+                            {% endfor %}
+                        {% endfor %}
+                    </div>
+                {% endfor %}
+            </div>
+
+            {# on the unfiltered rows: a high threshold may hide every idea, the filters must stay to lower it back #}
+            {% if idea_rows %}
+            <h2 class="section-heading">*Идеи в игре</h2>
+            <p class="architect-note">Каждая тема была поделена на идеи и для каждой идеи искали подходящие патчноуты.</p>
+            <div class="architect-controls" id="architect-controls">
+                <button id="architect-toggle" class="theme-toggle-btn architect-toggle-btn">Раскрыть все</button>
+                <button type="button" class="theme-toggle-btn architect-gear{% if filters_changed %} active{% endif %}"
+                        popovertarget="architect-settings" aria-label="Какие идеи показывать" title="Какие идеи показывать">⚙&#xFE0E;</button>
+            </div>
+            {# a popover like the axes help: the browser opens and closes it. Changes apply on close:
+               the script saves them to a cookie and reloads, the server filters the cached pairs #}
+            <div id="architect-settings" class="architect-settings" popover>
+                <div class="architect-settings-title">Какие идеи показывать</div>
+                {% for key, label in [("part", "Реализована частично"), ("wide", "Идея является частью патчноута"), ("near", "Похожее изменение")] %}
+                    {# disabled, not hidden: the settings are one for every profile, a hidden toggle
+                       would drop its saved state on this player's page #}
+                    <label class="architect-switch architect-switch-{{ key }}{% if key not in available_buckets %} disabled{% endif %}">
+                        <span>{{ label }}</span>
+                        <input type="checkbox" class="architect-show" value="{{ key }}"
+                               {%- if key in show %} checked{% endif %}
+                               {%- if key not in available_buckets %} disabled title="У игрока нет таких идей при этой оценке"{% endif %}>
+                    </label>
+                {% endfor %}
+                <div class="architect-score">
+                    <div class="architect-score-head">
+                        <span>Строгость подбора</span>
+                        <span id="architect-score-value">{{ "%g" | format(min_score) }}</span>
+                    </div>
+                    <div class="architect-score-hint">(меньше число — меньше точность)</div>
+                    {# by position, not by value: the steps are uneven (2, 2.5, 3, 4, 5) #}
+                    <input type="range" id="architect-score" min="0" max="{{ min_scores | length - 1 }}" step="1"
+                           value="{{ min_scores.index(min_score) }}" data-scores='{{ min_scores | tojson }}'>
+                    <div class="architect-score-ticks">
+                        {% for score in min_scores %}<span>{{ score }}</span>{% endfor %}
+                    </div>
+                </div>
+                <button type="button" class="axes-help-close" popovertarget="architect-settings" popovertargetaction="hide">Готово</button>
+            </div>
+            <div class="architect-list">
+                {% for topic in architect_topics %}
+                    <details class="architect-topic{% if loop.index > 10 %} hidden{% endif %}">
+                        <summary>
+                            <span class="architect-topic-title">{{ topic.title }}</span>
+                            {# a link inside <summary> opens the topic instead of toggling the block #}
+                            <a class="architect-link" href="{{ forum_topic_url.format(topic.topic_id) }}" target="_blank" rel="noopener" title="Открыть тему на форуме">↗</a>
+                            <span class="architect-topic-count">{{ topic.done }} из {{ topic.total }} {{ ideas_word(topic.total) }}</span>
+                        </summary>
+                        {% for idea in topic.ideas %}
+                            <div class="architect-idea">
+                                <div class="architect-idea-head">
+                                    <span class="architect-idea-text">{{ idea.text }}</span>
+                                    {# the longer it took, the dimmer: up to a quarter / a year / two years / more #}
+                                    {% set days_level = 1 if idea.days <= 90 else 2 if idea.days <= 365 else 3 if idea.days <= 730 else 4 %}
+                                    <span class="architect-idea-days architect-days-{{ days_level }}">через {{ idea.days }} {{ days_word(idea.days) }}</span>
+                                </div>
+                                {% for news in idea.news %}
+                                    <div class="architect-news architect-news-{{ news.bucket }}">
+                                        <div class="architect-news-meta">
+                                            {# our news page, scrolled to this line with its card open (see news.js) #}
+                                            <a href="/news/{{ news.news_id }}#pn-{{ news.patchnote_id }}">{{ news.title }}</a>
+                                            · {{ news.published_at.strftime("%d.%m.%Y") }}
+                                        </div>
+                                        <div class="architect-news-text">{{ news.patchnote }}</div>
+                                        {# the buttons are drawn by votes.js, the same ones as in the news page card #}
+                                        {% set votes = pair_votes[idea.suggestion_id ~ ":" ~ news.patchnote_id] %}
+                                        <div class="pair-vote" data-suggestion="{{ idea.suggestion_id }}" data-patchnote="{{ news.patchnote_id }}"
+                                             data-votes='{{ votes | tojson }}'></div>
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        {% endfor %}
+                    </details>
+                {% else %}
+                    <p class="architect-note">Нет идей при таком фильтре.</p>
+                {% endfor %}
+            </div>
+            {% if architect_topics | length > 10 %}
+                <button id="architect-more" class="theme-toggle-btn">Показать ещё ({{ architect_topics | length - 10 }})</button>
+            {% endif %}
+            {% endif %}
+        </div>
+    </div>
+
+    <script src="{{ static_url("search.js") }}"></script>
+    <script src="{{ static_url("utils.js") }}"></script>
+    <script src="{{ static_url("filters.js") }}"></script>
+    <script src="{{ static_url("pinned.js") }}"></script>
+    <script src="{{ static_url("votes.js") }}"></script>
+    <script src="{{ static_url("chart.umd.js") }}"></script>
+    <script>
+        const personalityLabels = {{ personality_labels | tojson }};
+        const personalityValues = {{ personality.values() | list | tojson }};
+
+        const personalityCanvas = document.getElementById("personality-radar");
+        if (personalityCanvas) {
+            new Chart(personalityCanvas, {
+                type: "radar",
+                data: {
+                    labels: personalityLabels,
+                    datasets: [{
+                        label: {{ nickname | tojson }},
+                        data: personalityValues,
+                        fill: true,
+                        backgroundColor: "rgba(120, 170, 255, 0.25)",
+                        borderColor: "rgba(120, 170, 255, 0.9)",
+                        pointBackgroundColor: "rgba(120, 170, 255, 0.9)",
+                    }],
+                },
+                options: {
+                    maintainAspectRatio: false,
+                    // room for long axis names like «Креативность», otherwise the canvas edge cuts them
+                    layout: { padding: { left: 16, right: 16 } },
+                    scales: {
+                        r: {
+                            min: 0,
+                            max: 100,
+                            angleLines: { color: "rgba(255, 255, 255, 0.15)" },
+                            grid: { color: "rgba(255, 255, 255, 0.15)" },
+                            pointLabels: { color: "#e0e0e0", font: { size: 12 } },
+                            ticks: { display: false },
+                        },
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        // just the number: there is only one polygon, the name would repeat the page title
+                        tooltip: { callbacks: { label: function (context) { return context.formattedValue; } } },
+                    },
+                },
+            });
+        }
+
+        const activityLabels = {{ activity_labels | tojson }};
+        const activityValues = {{ activity_values | tojson }};
+        // {"2024-05": [{title, ideas}], ...}: updates with the player's ideas, by release month
+        const patchMarks = {{ patch_marks | tojson }};
+        // 1 = a mark in that month, null = nothing drawn
+        const markValues = activityLabels.map(function (month) { return month in patchMarks ? 1 : null; });
+        let currentLabels = activityLabels.slice();
+
+        // keeps the slider exactly under the plot area: Chart.js decides how wide the Y labels are
+        // («900» vs «1 600»), and that changes whenever the range does, so re-measure after each layout
+        const rangeBox = document.getElementById("range-slider-box");
+        const alignRangeSlider = {
+            id: "alignRangeSlider",
+            afterLayout: function (chart) {
+                rangeBox.style.paddingLeft = chart.chartArea.left + "px";
+                rangeBox.style.paddingRight = (chart.width - chart.chartArea.right) + "px";
+            },
+        };
+
+        const activityCanvas = document.getElementById("activity-chart");
+        const activityChart = activityCanvas && new Chart(activityCanvas, {
+            type: "line",
+            plugins: [alignRangeSlider],
+            data: {
+                labels: currentLabels,
+                datasets: [{
+                    label: "Сообщений",
+                    data: activityValues.slice(),
+                    fill: true,
+                    tension: 0.3,
+                    backgroundColor: "rgba(120, 170, 255, 0.15)",
+                    borderColor: "rgba(120, 170, 255, 0.9)",
+                    pointBackgroundColor: "rgba(80, 220, 120, 0.9)",
+                    pointBorderColor: "rgba(80, 220, 120, 0.9)",
+                    // no dots on empty months, otherwise long breaks turn into a row of green beads
+                    pointRadius: function (context) { return context.raw > 0 ? 5 : 0; },
+                }, {
+                    label: "Обновления",
+                    data: markValues.slice(),
+                    // its own hidden 0..1 axis: the ▼ sits on the top edge whatever the message counts are
+                    yAxisID: "marks",
+                    showLine: false,
+                    pointStyle: "triangle",
+                    rotation: 180,
+                    // small and without lines down the plot: the user found the full version too busy
+                    pointRadius: 4,
+                    pointHoverRadius: 7,
+                    pointBackgroundColor: "rgba(255, 185, 60, 0.85)",
+                    pointBorderColor: "rgba(255, 185, 60, 0.85)",
+                    // half of a ▼ on the top edge would be cut off by the plot area
+                    clip: false,
+                }],
+            },
+            options: {
+                maintainAspectRatio: false,
+                scales: {
+                    x: {
+                        ticks: {
+                            color: "#e0e0e0",
+                            autoSkip: false,
+                            padding: 12,
+                            maxRotation: 0,
+                            callback: function (value, index) {
+                                const year = currentLabels[index].split("-")[0];
+                                const prevYear = index > 0 ? currentLabels[index - 1].split("-")[0] : null;
+                                return year !== prevYear ? year : "";
+                            },
+                        },
+                        grid: { color: "rgba(255, 255, 255, 0.1)" },
+                    },
+                    y: {
+                        beginAtZero: true,
+                        ticks: { color: "#e0e0e0", padding: 10 },
+                        grid: { color: "rgba(255, 255, 255, 0.1)" },
+                    },
+                    marks: { min: 0, max: 1, display: false },
+                },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            // a ▼ lists its updates, one line each; the curve keeps the default "Сообщений: N"
+                            label: function (context) {
+                                if (context.datasetIndex !== 1) return undefined;
+                                return patchMarks[context.label].map(function (news) {
+                                    return news.title + ": *" + news.ideas + " " + pluralize(news.ideas, ["идея", "идеи", "идей"]);
+                                });
+                            },
+                        },
+                    },
+                },
+            },
+        });
+
+        const rangeMin = document.getElementById("range-min");
+        const rangeMax = document.getElementById("range-max");
+        const rangeFill = document.getElementById("range-fill");
+        const rangeLabelMin = document.getElementById("range-label-min");
+        const rangeLabelMax = document.getElementById("range-label-max");
+
+        function updateRangeSlider() {
+            const minVal = parseInt(rangeMin.value, 10);
+            const maxVal = parseInt(rangeMax.value, 10);
+            const maxIndex = parseInt(rangeMin.max, 10) || 1;
+
+            const minPercent = (minVal / maxIndex) * 100;
+            const maxPercent = (maxVal / maxIndex) * 100;
+            rangeFill.style.left = minPercent + "%";
+            rangeFill.style.width = (maxPercent - minPercent) + "%";
+
+            const minMonth = activityLabels[minVal] || "";
+            const maxMonth = activityLabels[maxVal] || "";
+            rangeLabelMin.textContent = minMonth;
+            rangeLabelMax.textContent = maxMonth;
+
+            currentLabels = activityLabels.slice(minVal, maxVal + 1);
+            activityChart.data.labels = currentLabels;
+            activityChart.data.datasets[0].data = activityValues.slice(minVal, maxVal + 1);
+            activityChart.data.datasets[1].data = markValues.slice(minVal, maxVal + 1);
+            activityChart.update("none");
+
+            document.querySelectorAll(".theme-record").forEach(function (el) {
+                const month = el.dataset.month;
+                el.classList.toggle("hidden", month < minMonth || month > maxMonth);
+            });
+        }
+
+        if (rangeMin && rangeMax) {
+            rangeMin.addEventListener("input", function () {
+                if (parseInt(rangeMin.value, 10) >= parseInt(rangeMax.value, 10)) {
+                    rangeMin.value = Math.max(0, parseInt(rangeMax.value, 10) - 1);
+                }
+                updateRangeSlider();
+            });
+            rangeMax.addEventListener("input", function () {
+                const maxIndex = parseInt(rangeMax.max, 10);
+                if (parseInt(rangeMax.value, 10) <= parseInt(rangeMin.value, 10)) {
+                    rangeMax.value = Math.min(maxIndex, parseInt(rangeMin.value, 10) + 1);
+                }
+                updateRangeSlider();
+            });
+            updateRangeSlider();
+        }
+
+        document.getElementById("theme-toggle").addEventListener("click", function () {
+            const list = document.getElementById("theme-list");
+            list.classList.toggle("hidden");
+            this.textContent = list.classList.contains("hidden") ? "*Подробнее" : "Скрыть";
+        });
+
+        // "Раскрыть все" acts only on topics already shown, so it doesn't also do the job of "Показать ещё"
+        const architectToggle = document.getElementById("architect-toggle");
+        const architectTopics = document.querySelectorAll(".architect-topic");
+
+        function visibleArchitectTopics() {
+            return Array.from(architectTopics).filter(function (el) {
+                return !el.classList.contains("hidden");
+            });
+        }
+
+        // the label follows the actual state, so topics opened or closed by hand are taken into account too
+        function syncArchitectToggle() {
+            const anyClosed = visibleArchitectTopics().some(function (el) { return !el.open; });
+            architectToggle.textContent = anyClosed ? "Раскрыть все" : "Свернуть все";
+        }
+
+        if (architectToggle) {
+            architectToggle.addEventListener("click", function () {
+                const visible = visibleArchitectTopics();
+                const open = visible.some(function (el) { return !el.open; });
+                visible.forEach(function (el) { el.open = open; });
+                syncArchitectToggle();
+            });
+            // "toggle" doesn't bubble, so each <details> gets its own listener
+            architectTopics.forEach(function (el) {
+                el.addEventListener("toggle", syncArchitectToggle);
+            });
+        }
+
+        const architectSettings = document.getElementById("architect-settings");
+        if (architectSettings) {
+            const scoreInput = document.getElementById("architect-score");
+            const scoreValue = document.getElementById("architect-score-value");
+            const scores = JSON.parse(scoreInput.dataset.scores);
+            // "2.5:part.wide", the format _filters_from_cookie reads; disabled toggles count too,
+            // they keep what was saved on another profile
+            function settingsValue() {
+                const show = Array.from(architectSettings.querySelectorAll(".architect-show:checked"), function (box) {
+                    return box.value;
+                });
+                return scores[scoreInput.value] + ":" + show.join(".");
+            }
+
+            let openedWith = settingsValue();
+            scoreInput.addEventListener("input", function () {
+                scoreValue.textContent = scores[scoreInput.value];
+            });
+            // applied once on close, not on every toggle: flipping three switches shouldn't reload three times
+            architectSettings.addEventListener("toggle", function (event) {
+                if (event.newState === "open") {
+                    openedWith = settingsValue();
+                    return;
+                }
+                const value = settingsValue();
+                if (value === openedWith) {
+                    return;
+                }
+                const secure = window.location.protocol === "https:" ? "; Secure" : "";
+                document.cookie = "{{ filters_cookie }}=" + value + "; Path=/player; Max-Age=31536000; SameSite=Lax" + secure;
+                // URL filters beat the cookie on the server, so drop them or the new settings wouldn't show
+                const url = new URL(window.location.href);
+                url.searchParams.delete("show");
+                url.searchParams.delete("min_score");
+                // keep the reader at the list instead of jumping back to the top of the profile
+                url.hash = "architect-controls";
+                // replace + reload, not location.replace: a URL that differs only by the hash wouldn't reload
+                history.replaceState(null, "", url);
+                window.location.reload();
+            });
+        }
+
+        const architectMore = document.getElementById("architect-more");
+        if (architectMore) {
+            architectMore.addEventListener("click", function () {
+                document.querySelectorAll(".architect-topic.hidden").forEach(function (el) {
+                    el.classList.remove("hidden");
+                });
+                this.remove();
+                syncArchitectToggle();
+            });
+        }
+    </script>
+</body>
+</html>

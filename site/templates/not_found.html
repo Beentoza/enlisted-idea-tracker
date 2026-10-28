@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Игрок не найден — Forum Stats</title>
+    <link rel="stylesheet" href="{{ static_url("style.css") }}">
+</head>
+<body class="no-menu">
+    <div class="profile">
+        <h1>Такой игрок не найден</h1>
+        <p>Ник «{{ nickname }}» не существует.</p>
+
+        <p class="not-found-note">
+            Чтобы иметь какую-то статистику, я отобрал только пользователей, имеющих от 300 сообщений или 50 тем.
+            Также есть вероятность, что данный пользователь скрыл свой профиль на форуме — чтобы открыть его,
+            прочитай тему.
+        </p>
+
+        <a class="back-link" href="/">← Попробовать ещё раз</a>
+    </div>
+</body>
+</html>

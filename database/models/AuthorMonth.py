@@ -2,7 +2,7 @@ from sqlalchemy import (
     Column, Integer, SmallInteger, ForeignKey, Date, UniqueConstraint
 )
 
-from database.factory import Base
+from database.base import Base
 
 
 class AuthorMonth(Base):

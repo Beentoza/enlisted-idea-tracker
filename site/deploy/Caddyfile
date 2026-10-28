@@ -1,0 +1,48 @@
+# Localhost only, no public port. Every Cloudflare-compatible port on this box is
+# already taken by xray/x-ui, so the site goes public through a Cloudflare Tunnel:
+# cloudflared connects outbound to CF and forwards to this address.
+#
+# Also reachable over an SSH tunnel:
+#   ssh -L 8081:127.0.0.1:8081 root@deploy.example.invalid   ->   http://localhost:8081
+{
+	# the site block below is ":8081" (any Host), because cloudflared passes the
+	# visitor's Host through - a *.trycloudflare.com name that changes on restart,
+	# so it cannot be hardcoded. This keeps the listener on loopback anyway, so
+	# ":8081" does not mean 0.0.0.0.
+	default_bind 127.0.0.1
+}
+
+:8081 {
+	encode zstd gzip
+
+	header {
+		# the site links out to forum-ru.enlisted.net; without this the browser would
+		# hand that forum our own URL in the Referer header. same-origin, not no-referrer
+		# (until 2026-10-16): clicks inside the site keep their Referer, so page_views.source
+		# can tell an inner click from a direct entry, while other sites still get nothing
+		Referrer-Policy same-origin
+		X-Content-Type-Options nosniff
+		-Server
+	}
+
+	# search engines are welcome (until 2026-10-15 this said "Disallow: /" plus an X-Robots-Tag noindex).
+	# An empty Disallow means "everything is allowed". Cloudflare puts its own AI-bot rules in front
+	# of this file, so it only has to cover regular search bots. Served here so a crawler never wakes uvicorn
+	handle /robots.txt {
+		header Content-Type "text/plain"
+		respond "User-agent: *
+Disallow:" 200
+	}
+
+	# static files are served by Caddy, so the single uvicorn worker never wakes up for them
+	handle_path /static/* {
+		root * /opt/forum/static
+		header Cache-Control "public, max-age=604800"
+		file_server
+	}
+
+	reverse_proxy 127.0.0.1:8000
+
+	# no file log on purpose: Caddy writes to journald, which is already capped at
+	# 200 MB on this box (SystemMaxUse in journald.conf)
+}

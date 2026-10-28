@@ -2,7 +2,7 @@ from sqlalchemy import Column, Integer, Text, CheckConstraint, Boolean, SmallInt
 from sqlalchemy import text as sa_text
 from sqlalchemy.dialects.postgresql import JSONB
 
-from database.factory import Base
+from database.base import Base
 
 
 class Update(Base):

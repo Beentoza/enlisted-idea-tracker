@@ -1,0 +1,2389 @@
+/* menu + content are centered as one block, like the Enlisted forum: on a wide screen the menu
+   sits next to the content instead of at the very edge. 1040px fits the widest page
+   (the news text with its players column); below that the offset is 0 and the menu is at the edge.
+   Inside that block every page starts the same --content-gap away from the menu: pages differ in width,
+   and centering each one made the gap jump from 44px (news) to 380px (login) between tabs */
+:root {
+    --menu-w: 220px;
+    --content-gap: 40px;
+    --page-offset: max(0px, (100vw - var(--menu-w) - 1040px) / 2);
+}
+
+body {
+    font-family: sans-serif;
+    display: flex;
+    justify-content: flex-start;
+    /* explicit side margins: the browser's default 8px would add to --content-gap */
+    margin: 80px 0 0;
+    /* room for the fixed left menu, so the content doesn't slide under it */
+    padding-left: calc(var(--menu-w) + var(--page-offset) + var(--content-gap));
+    padding-right: var(--page-offset);
+    background: #121212;
+    color: #e0e0e0;
+    overflow-x: hidden;
+}
+
+/* the not-found pages have no menu, so nothing to keep a gap from: plain centered column */
+body.no-menu {
+    justify-content: center;
+    padding-left: 0;
+    padding-right: 0;
+}
+
+.home-page {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+}
+
+/* several tabs center themselves with "margin: N auto 0"; in a column flex box auto side margins
+   still center, so they are reset here to keep every tab on the shared left edge */
+.home-page > .tab-target {
+    margin-left: 0;
+    margin-right: 0;
+}
+
+.tab-buttons {
+    position: fixed;
+    top: 0;
+    left: var(--page-offset);
+    bottom: 0;
+    width: var(--menu-w);
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 24px 12px;
+    background: #181818;
+    border-right: 1px solid #2a2a2a;
+}
+
+.tab-btn {
+    padding: 10px 14px;
+    font-size: 14px;
+    text-align: left;
+    border: none;
+    background: transparent;
+    color: #b0b0b0;
+    cursor: pointer;
+    border-radius: 6px;
+}
+
+.tab-btn:hover {
+    background: #242424;
+    color: #e0e0e0;
+}
+
+.tab-btn.active {
+    background: #262f40;
+    color: #a8c8ff;
+}
+
+/* admin entry sits at the bottom of the menu, away from the regular sections */
+.tab-btn-admin {
+    margin-top: auto;
+    color: #ff8080;
+}
+
+.tab-btn-admin:hover,
+.tab-btn-admin.active {
+    background: #3a1414;
+    color: #ff8080;
+}
+
+.welcome-box {
+    width: 680px;
+    max-width: 100%;
+    padding-bottom: 40px;
+    text-align: left;
+}
+
+.welcome-box h1 {
+    margin: 0 0 8px;
+}
+
+.welcome-intro {
+    margin: 0 0 16px;
+    color: #aaa;
+    font-size: 14px;
+}
+
+.llm-warning {
+    margin: 0;
+    padding: 10px 14px;
+    color: #ff8080;
+    font-size: 13px;
+    line-height: 1.5;
+    background: rgba(255, 80, 80, 0.08);
+    border-left: 3px solid #ff6b6b;
+    border-radius: 4px;
+}
+
+.llm-warning p,
+.llm-warning ul {
+    margin: 0;
+}
+
+.llm-warning ul {
+    padding-left: 20px;
+}
+
+.welcome-box p,
+.welcome-box li {
+    line-height: 1.55;
+}
+
+.welcome-box h3 {
+    margin: 20px 0 6px;
+    font-size: 16px;
+}
+
+/* two sources (ideas, patch notes) merge into one result card spanning both rows */
+.pipeline {
+    display: grid;
+    grid-template-columns: 1fr 24px 1fr 24px 1fr;
+    grid-template-areas:
+        "topics  arrow1 ideas      merge result"
+        "updates arrow2 patchnotes merge result";
+    row-gap: 12px;
+}
+
+.area-topics { grid-area: topics; }
+.area-arrow1 { grid-area: arrow1; }
+.area-ideas { grid-area: ideas; }
+.area-updates { grid-area: updates; }
+.area-arrow2 { grid-area: arrow2; }
+.area-patchnotes { grid-area: patchnotes; }
+.area-merge { grid-area: merge; }
+.area-result { grid-area: result; }
+
+.pipeline-step {
+    padding: 14px 16px;
+    background: #1e1e1e;
+    border-radius: 10px;
+}
+
+.pipeline-value {
+    color: #7aa8ff;
+    font-size: 24px;
+    font-weight: bold;
+    white-space: nowrap;
+}
+
+.pipeline-label {
+    margin-top: 4px;
+    color: #999;
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+.pipeline-arrow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #555;
+    font-size: 18px;
+}
+
+.pipeline-result {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    background: rgba(80, 220, 120, 0.08);
+    border: 1px solid rgba(80, 220, 120, 0.4);
+}
+
+.pipeline-result .pipeline-value {
+    color: rgba(80, 220, 120, 0.95);
+    font-size: 32px;
+}
+
+.tone-box {
+    padding: 16px;
+    background: #1e1e1e;
+    border-radius: 10px;
+}
+
+.tone-summary {
+    margin: 0 0 12px;
+    color: #bbb;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.tone-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 4px 0;
+    font-size: 13px;
+}
+
+.tone-name {
+    width: 210px;
+    flex-shrink: 0;
+    color: #ccc;
+}
+
+.tone-bar {
+    flex: 1;
+    height: 8px;
+    background: #2a2a2a;
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.tone-bar > span {
+    display: block;
+    height: 100%;
+    background: rgba(120, 170, 255, 0.8);
+}
+
+.tone-count {
+    width: 60px;
+    text-align: right;
+    color: #999;
+}
+
+.login-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 280px;
+    margin: 16px auto 0;
+    gap: 10px;
+}
+
+.login-box form {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    gap: 10px;
+}
+
+.login-box input {
+    padding: 10px 12px;
+    font-size: 16px;
+    box-sizing: border-box;
+    background: #1e1e1e;
+    color: #e0e0e0;
+    border: 1px solid #333;
+    border-radius: 6px;
+}
+
+.login-box button {
+    padding: 10px 12px;
+    font-size: 15px;
+    background: #6b1f1f;
+    color: #e0e0e0;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.login-box button:hover {
+    background: #7d2424;
+}
+
+.login-message {
+    font-size: 13px;
+    color: #7fd67f;
+    margin: 0;
+}
+
+.login-message.login-message-error {
+    color: #ff8080;
+}
+
+.admin-settings {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    gap: 4px;
+}
+
+.admin-settings .section-heading {
+    margin: 0 0 10px;
+    text-align: center;
+}
+
+.setting-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    background: #1e1e1e;
+    border: 1px solid #333;
+    border-radius: 6px;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.admin-settings-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 10px;
+}
+
+.admin-settings-actions button {
+    flex: 1;
+    padding: 10px 12px;
+    font-size: 14px;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+#settings-save {
+    background: #6b1f1f;
+    color: #e0e0e0;
+}
+
+#settings-save:hover {
+    background: #7d2424;
+}
+
+#settings-logout {
+    background: #1e1e1e;
+    color: #e0e0e0;
+    border: 1px solid #333 !important;
+}
+
+#settings-logout:hover {
+    background: #2a2a2a;
+}
+
+.admin-users {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    gap: 4px;
+    margin-top: 20px;
+}
+
+.admin-users .section-heading {
+    margin: 0 0 10px;
+    text-align: center;
+}
+
+.users-search-input {
+    width: 100%;
+    padding: 10px 12px;
+    font-size: 14px;
+    box-sizing: border-box;
+    background: #1e1e1e;
+    color: #e0e0e0;
+    border: 1px solid #333;
+    border-radius: 6px;
+    margin-bottom: 8px;
+}
+
+#admin-users-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 300px;
+    overflow-y: auto;
+}
+
+.admin-users-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    margin-top: 10px;
+}
+
+.admin-users-pagination button {
+    padding: 6px 14px;
+    font-size: 14px;
+    background: #1e1e1e;
+    color: #e0e0e0;
+    border: 1px solid #333;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.admin-users-pagination button:hover:not(:disabled) {
+    background: #2a2a2a;
+}
+
+.admin-users-pagination button:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.admin-users-pagination span {
+    font-size: 13px;
+    color: #aaa;
+}
+
+/* the 280px login column is too narrow for the visits chart, so it widens once logged in */
+.login-box.admin-mode {
+    width: 640px;
+}
+
+.admin-visits {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    gap: 8px;
+    margin-top: 20px;
+}
+
+.admin-visits .section-heading {
+    margin: 0 0 6px;
+    text-align: center;
+}
+
+.visits-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: #aaa;
+}
+
+.admin-visits input[type="date"] {
+    padding: 6px 8px;
+    font-size: 13px;
+    color-scheme: dark;
+}
+
+.visits-steps {
+    display: flex;
+    gap: 4px;
+    margin-left: auto;
+}
+
+.admin-visits .visits-step-btn,
+.admin-visits #visits-filter-reset {
+    padding: 6px 12px;
+    font-size: 13px;
+    background: #1e1e1e;
+    color: #e0e0e0;
+    border: 1px solid #333;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.admin-visits .visits-step-btn:hover,
+.admin-visits #visits-filter-reset:hover {
+    background: #2a2a2a;
+}
+
+.admin-visits .visits-step-btn.active {
+    background: rgba(120, 170, 255, 0.9);
+    color: #1e1e1e;
+    border-color: rgba(120, 170, 255, 0.9);
+    font-weight: bold;
+}
+
+.visits-summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+}
+
+.admin-visits #visits-filter-reset {
+    padding: 3px 8px;
+    font-size: 12px;
+}
+
+.visits-totals {
+    margin-left: auto;
+    color: #aaa;
+}
+
+.visits-chart-box {
+    position: relative;
+    height: 280px;
+    padding: 12px;
+    background: #1e1e1e;
+    border-radius: 12px;
+}
+
+.visits-table-heading {
+    margin: 14px 0 4px;
+    font-size: 14px;
+    color: #aaa;
+}
+
+.visits-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.visits-table th {
+    padding: 6px 10px;
+    text-align: left;
+    font-weight: normal;
+    color: #888;
+    border-bottom: 1px solid #333;
+}
+
+.visits-table td {
+    padding: 6px 10px;
+    border-bottom: 1px solid #262626;
+}
+
+.visits-table th:not(:first-child),
+.visits-table td:not(:first-child) {
+    width: 90px;
+    text-align: right;
+}
+
+.visits-table tbody tr {
+    cursor: pointer;
+}
+
+.visits-table tbody tr:hover,
+.visits-table tbody tr.active {
+    background: #1e1e1e;
+}
+
+.visits-table tbody tr.active td:first-child {
+    color: rgba(120, 170, 255, 0.9);
+}
+
+.visits-table .visits-empty td {
+    color: #777;
+    cursor: default;
+}
+
+
+/* player search, first thing in the left menu. relative = anchor for the suggestions dropdown,
+   which hangs below the input over the menu items */
+.top-search {
+    position: relative;
+    margin-bottom: 12px;
+    z-index: 20;
+    text-align: left;
+}
+
+
+#nickname-input {
+    width: 100%;
+    padding: 8px;
+    font-size: 13px;
+    box-sizing: border-box;
+    /* darker than the menu (#181818), so it reads as a field cut into it */
+    background: #101010;
+    color: #e0e0e0;
+    border: 1px solid #3a3a3a;
+    border-radius: 6px;
+}
+
+#nickname-input:focus {
+    outline: none;
+    border-color: #a8c8ff;
+}
+
+.top-search-row {
+    display: flex;
+    gap: 4px;
+}
+
+#nickname-input {
+    flex: 1;
+    min-width: 0;
+}
+
+/* same height and frame as the input next to it, so the two read as one control */
+.dice-btn {
+    flex: none;
+    width: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    text-decoration: none;
+    background: #101010;
+    border: 1px solid #3a3a3a;
+    border-radius: 6px;
+}
+
+.dice-btn:hover {
+    border-color: #a8c8ff;
+}
+
+.suggestions {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border: 1px solid #333;
+    background: #1e1e1e;
+    color: #e0e0e0;
+    max-height: 200px;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+.suggestions li {
+    padding: 6px 10px;
+    font-size: 13px;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.suggestions li:hover {
+    background: #2a2a2a;
+}
+
+.hidden {
+    display: none !important;
+}
+
+.profile {
+    text-align: center;
+}
+
+.section-heading {
+    margin: 30px 0 10px;
+    color: #e0e0e0;
+    font-size: 16px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+.not-found-note {
+    max-width: 420px;
+    margin: 16px auto 0;
+    color: #aaa;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.back-link {
+    display: inline-block;
+    margin-top: 20px;
+    color: #7aa8ff;
+}
+
+.avatar {
+    width: 88px;
+    height: 88px;
+    border-radius: 50%;
+}
+
+/* the row is as wide as the nickname, so the nickname stays centered under the avatar
+   and the pin button hangs off its right edge instead of pushing it left */
+.profile-name-row {
+    position: relative;
+    width: fit-content;
+    margin: 0 auto;
+}
+
+.pin-btn {
+    position: absolute;
+    top: 50%;
+    left: calc(100% + 12px);
+    transform: translateY(-50%);
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    font-size: 16px;
+    background: #101010;
+    border: 1px solid #3a3a3a;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+/* not pinned: a grey, dim pin; pinned: the pin in colour with a lit frame */
+.pin-btn:not(.active) {
+    filter: grayscale(1);
+    opacity: 0.6;
+}
+
+.pin-btn:hover {
+    border-color: #a8c8ff;
+    opacity: 1;
+}
+
+.pin-btn.active {
+    border-color: #a8c8ff;
+}
+
+
+
+.personality-box {
+    margin-top: 30px;
+    padding: 20px;
+    background: #1e1e1e;
+    border-radius: 12px;
+    /* wider than tall: the radar's size follows the height, the spare width is room
+       for the long side labels («*Креативность», «Плодовитость»). Chart.js fits them poorly:
+       at 300px both sides ran 2px past the canvas, at 320px there are 8px to spare */
+    width: 320px;
+    height: 260px;
+    position: relative;
+    box-sizing: border-box;
+}
+
+.about-row {
+    display: flex;
+    gap: 16px;
+    width: 600px;
+    max-width: 100%;
+    margin: 30px auto 0;
+}
+
+.about-row .personality-box {
+    margin-top: 0;
+    flex-shrink: 0;
+}
+
+
+
+/* auto margins on the first and last stat center the pair vertically under the heading */
+
+
+
+
+
+.personality-box h2 {
+    margin: 0 0 10px;
+    color: #e0e0e0;
+    font-size: 14px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+/* the round "i" next to «Личность»: opens what the radar axes mean */
+.info-btn {
+    width: 18px;
+    height: 18px;
+    margin-left: 4px;
+    padding: 0;
+    border: 1px solid #777;
+    border-radius: 50%;
+    background: none;
+    color: #aaa;
+    font: italic bold 11px/16px serif;
+    /* the h2 is uppercase, an «I» reads as a letter, not as "info" */
+    text-transform: none;
+    vertical-align: 2px;
+    cursor: pointer;
+}
+
+.info-btn:hover,
+.info-btn:focus-visible {
+    border-color: #78aaff;
+    color: #78aaff;
+}
+
+/* a popover sits in the top layer, centered by the browser; only the card look is set here */
+.axes-help {
+    width: min(420px, calc(100vw - 32px));
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+    padding: 20px;
+    box-sizing: border-box;
+    border: 1px solid #333;
+    border-radius: 12px;
+    background: #1e1e1e;
+    color: #e0e0e0;
+    font-size: 14px;
+    line-height: 1.45;
+}
+
+.axes-help::backdrop {
+    background: rgba(0, 0, 0, 0.5);
+}
+
+.axes-help-intro {
+    margin: 0 0 12px;
+    color: #aaa;
+}
+
+.axes-help dl {
+    margin: 0;
+}
+
+.axes-help dt {
+    margin-top: 10px;
+    font-weight: bold;
+}
+
+.axes-help dd {
+    margin: 2px 0 0;
+}
+
+.axes-help dd.soon {
+    color: #777;
+    font-style: italic;
+}
+
+.axes-help-close {
+    display: block;
+    margin: 16px 0 0 auto;
+    padding: 6px 14px;
+    border: 1px solid #444;
+    border-radius: 8px;
+    background: #2a2a2a;
+    color: #e0e0e0;
+    cursor: pointer;
+}
+
+.activity-box {
+    margin: 20px auto 0;
+    padding: 20px;
+    background: #1e1e1e;
+    border-radius: 12px;
+    width: 600px;
+    height: 360px;
+    position: relative;
+    box-sizing: border-box;
+}
+
+.activity-box h2 {
+    margin: 0 0 10px;
+    color: #e0e0e0;
+    font-size: 14px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+.activity-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+    margin-top: 20px;
+}
+
+.activity-row .activity-box {
+    margin-top: 0;
+}
+
+.metric-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 220px;
+}
+
+.metric-divider {
+    width: 100%;
+    margin: 4px 0;
+    border: none;
+    border-top: 1px solid #333;
+}
+
+.metric-buttons .ai-note {
+    margin: 0;
+}
+
+.metric-btn {
+    padding: 7px 14px;
+    background: #1e1e1e;
+    color: #e0e0e0;
+    border: 1px solid #333;
+    border-radius: 8px;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.metric-btn:hover {
+    background: #2a2a2a;
+}
+
+.metric-btn.active {
+    background: rgba(120, 170, 255, 0.9);
+    color: #1e1e1e;
+    border-color: rgba(120, 170, 255, 0.9);
+    font-weight: bold;
+}
+
+/* hover hint drawn from data-hint, dropped below the button over the ones underneath */
+.metric-btn[data-hint] {
+    position: relative;
+}
+
+.metric-btn[data-hint]:hover::after {
+    content: attr(data-hint);
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    z-index: 10;
+    padding: 8px 10px;
+    background: #2a2a2a;
+    color: #ccc;
+    border: 1px solid #444;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: normal;
+    line-height: 1.4;
+    pointer-events: none;
+}
+
+.range-slider-box {
+    margin: 20px auto 0;
+    padding: 20px;
+    background: #1e1e1e;
+    border-radius: 12px;
+    width: 600px;
+    box-sizing: border-box;
+}
+
+.range-slider-box h2 {
+    margin: 0 0 16px;
+    color: #e0e0e0;
+    font-size: 14px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+.range-slider {
+    position: relative;
+    height: 20px;
+}
+
+.range-track {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    right: 0;
+    height: 4px;
+    transform: translateY(-50%);
+    background: #333;
+    border-radius: 2px;
+}
+
+.range-fill {
+    position: absolute;
+    top: 50%;
+    height: 4px;
+    transform: translateY(-50%);
+    background: rgba(120, 170, 255, 0.9);
+    border-radius: 2px;
+}
+
+.range-input {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 20px;
+    margin: 0;
+    background: transparent;
+    pointer-events: none;
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+.range-input::-webkit-slider-runnable-track {
+    -webkit-appearance: none;
+    background: transparent;
+}
+
+.range-input::-moz-range-track {
+    background: transparent;
+    border: none;
+}
+
+.range-input::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    pointer-events: auto;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: rgba(80, 220, 120, 0.9);
+    border: 2px solid #1e1e1e;
+    cursor: pointer;
+    margin-top: 0;
+}
+
+.range-input::-moz-range-thumb {
+    pointer-events: auto;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: rgba(80, 220, 120, 0.9);
+    border: 2px solid #1e1e1e;
+    cursor: pointer;
+}
+
+.range-labels {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 10px;
+    color: #e0e0e0;
+    font-size: 13px;
+}
+
+.leaders-box {
+    margin: 20px auto 0;
+    padding: 20px;
+    background: #1e1e1e;
+    border-radius: 12px;
+    width: 600px;
+    box-sizing: border-box;
+}
+
+.leaders-box h2 {
+    margin: 0 0 16px;
+    color: #e0e0e0;
+    font-size: 14px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+.leaders-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+}
+
+.leader-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 12px 6px;
+    border-radius: 10px;
+    background: #262626;
+    color: #e0e0e0;
+    text-decoration: none;
+    text-align: center;
+    transition: background 0.15s;
+}
+
+.leader-card[href]:hover {
+    background: #303030;
+}
+
+.leader-avatar {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+}
+
+/* an empty src would show the broken-image icon, so the circle just stays as a placeholder */
+.leader-card.empty .leader-avatar {
+    visibility: hidden;
+}
+
+.leader-name {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: bold;
+    font-size: 14px;
+}
+
+.leader-title {
+    color: #999;
+    font-size: 12px;
+}
+
+.theme-toggle-btn {
+    display: block;
+    margin: 20px auto 0;
+    padding: 10px 20px;
+    background: #1e1e1e;
+    color: #e0e0e0;
+    border: 1px solid #333;
+    border-radius: 8px;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.theme-toggle-btn:hover {
+    background: #2a2a2a;
+}
+
+.theme-list {
+    margin: 16px auto 0;
+    width: 600px;
+    max-width: 100%;
+    text-align: left;
+}
+
+.theme-list.hidden {
+    display: none;
+}
+
+.theme-record {
+    padding: 12px 16px;
+    background: #1e1e1e;
+    border: 1px solid #333;
+    border-radius: 8px;
+    margin-bottom: 8px;
+}
+
+.theme-record-month {
+    color: #7aa8ff;
+    font-size: 12px;
+    font-weight: bold;
+    margin-bottom: 4px;
+}
+
+.theme-record-summary {
+    color: #e0e0e0;
+    font-size: 14px;
+    font-weight: bold;
+    line-height: 1.4;
+    margin-top: 8px;
+}
+
+.theme-record-text {
+    color: #e0e0e0;
+    font-size: 14px;
+    line-height: 1.4;
+}
+
+.theme-record-count {
+    color: #999;
+}
+
+.theme-link {
+    color: #e0e0e0;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.theme-link:hover {
+    color: #fff;
+}
+
+.theme-arrow {
+    display: inline-block;
+    font-size: 11px;
+    color: #aaa;
+}
+
+.theme-messages {
+    margin-top: 6px;
+    padding-left: 12px;
+    border-left: 2px solid #444;
+}
+
+.theme-messages.hidden {
+    display: none;
+}
+
+.theme-message {
+    color: #ccc;
+    font-size: 13px;
+    line-height: 1.4;
+    padding: 6px 0;
+    border-top: 1px solid #333;
+}
+
+.theme-message:first-child {
+    border-top: none;
+}
+
+.theme-message-link {
+    color: #7aa8ff;
+    text-decoration: underline;
+    font-weight: bold;
+}
+
+.theme-message-link:hover {
+    color: #a8c8ff;
+}
+
+.architect-note {
+    margin: -4px auto 12px;
+    color: #888;
+    font-size: 12px;
+}
+
+/* as wide as the list: "Раскрыть все" stays centered, the gear sits at the list's right edge */
+.architect-controls {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    width: 600px;
+    max-width: 100%;
+    margin: 0 auto 12px;
+}
+
+.architect-controls .architect-gear {
+    position: absolute;
+    right: 0;
+    top: 0;
+}
+
+.architect-controls .theme-toggle-btn {
+    margin: 0;
+}
+
+.architect-gear {
+    padding: 10px 14px;
+    font-size: 16px;
+    line-height: 1;
+}
+
+/* not the default list: a hint that some ideas are hidden or added */
+.architect-gear.active {
+    border-color: #78aaff;
+    color: #78aaff;
+}
+
+/* the same top-layer card as .axes-help */
+.architect-settings {
+    width: min(320px, calc(100vw - 32px));
+    padding: 20px;
+    box-sizing: border-box;
+    border: 1px solid #333;
+    border-radius: 12px;
+    background: #1e1e1e;
+    color: #e0e0e0;
+    font-size: 14px;
+}
+
+.architect-settings::backdrop {
+    background: rgba(0, 0, 0, 0.5);
+}
+
+.architect-settings-title {
+    margin-bottom: 12px;
+    font-weight: bold;
+}
+
+.architect-switch {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 0;
+    cursor: pointer;
+}
+
+.architect-switch.disabled {
+    color: #666;
+    cursor: default;
+}
+
+/* a checkbox drawn as a switch: the track is the box, the knob its ::before */
+.architect-switch input {
+    appearance: none;
+    position: relative;
+    width: 34px;
+    height: 20px;
+    margin: 0;
+    border-radius: 10px;
+    background: #444;
+    cursor: inherit;
+    transition: background 0.15s;
+}
+
+.architect-switch input::before {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #e0e0e0;
+    transition: transform 0.15s;
+}
+
+.architect-switch input:checked::before {
+    transform: translateX(14px);
+}
+
+.architect-switch input:disabled {
+    opacity: 0.4;
+}
+
+/* an "on" switch takes its bucket's stripe color, so the popover doubles as the legend */
+.architect-switch-part input:checked {
+    background: rgba(245, 140, 50, 0.9);
+}
+
+.architect-switch-wide input:checked {
+    background: rgba(180, 120, 240, 0.9);
+}
+
+.architect-switch-near input:checked {
+    background: rgba(240, 210, 60, 0.9);
+}
+
+.architect-score {
+    margin-top: 14px;
+}
+
+.architect-score-head {
+    display: flex;
+    justify-content: space-between;
+}
+
+#architect-score-value {
+    color: #78aaff;
+    font-weight: bold;
+}
+
+.architect-score-hint {
+    color: #888;
+    font-size: 12px;
+}
+
+.architect-score input {
+    width: 100%;
+    margin: 8px 0 2px;
+    accent-color: #78aaff;
+}
+
+.architect-score-ticks {
+    display: flex;
+    justify-content: space-between;
+    color: #777;
+    font-size: 11px;
+}
+
+/* the stripe tells the bucket apart: green 'вровень' by default, orange 'частично', violet 'часть патчноута', yellow 'похоже' */
+.architect-news.architect-news-part {
+    border-left-color: rgba(245, 140, 50, 0.9);
+}
+
+.architect-news.architect-news-wide {
+    border-left-color: rgba(180, 120, 240, 0.9);
+}
+
+.architect-news.architect-news-near {
+    border-left-color: rgba(240, 210, 60, 0.9);
+}
+
+.architect-list {
+    margin: 0 auto;
+    width: 600px;
+    max-width: 100%;
+    text-align: left;
+}
+
+.architect-topic {
+    background: #1e1e1e;
+    border: 1px solid #333;
+    border-radius: 8px;
+    margin-bottom: 8px;
+}
+
+.architect-topic > summary {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    list-style: none;
+    cursor: pointer;
+}
+
+/* hide the browser's default triangle, we draw our own arrow below */
+.architect-topic > summary::-webkit-details-marker {
+    display: none;
+}
+
+.architect-topic > summary::before {
+    content: "▶";
+    flex-shrink: 0;
+    font-size: 11px;
+    color: #aaa;
+    transition: transform 0.15s;
+}
+
+.architect-topic[open] > summary::before {
+    transform: rotate(90deg);
+}
+
+.architect-topic > summary {
+    padding: 12px 16px;
+}
+
+.architect-topic-title {
+    flex: 1;
+    color: #e0e0e0;
+    font-size: 14px;
+    font-weight: bold;
+    line-height: 1.4;
+}
+
+.architect-topic > summary:hover .architect-topic-title {
+    color: #fff;
+}
+
+.architect-link {
+    flex-shrink: 0;
+    color: #888;
+    font-size: 14px;
+    text-decoration: none;
+}
+
+.architect-link:hover {
+    color: #7aa8ff;
+}
+
+.architect-news-meta a {
+    color: #a8c8ff;
+    text-decoration: none;
+}
+
+.architect-news-meta a:hover {
+    text-decoration: underline;
+}
+
+.architect-topic-count {
+    flex-shrink: 0;
+    color: #7aa8ff;
+    font-size: 12px;
+    font-weight: bold;
+}
+
+.architect-idea {
+    margin: 0 16px;
+    border-top: 1px solid #333;
+}
+
+.architect-idea:last-child {
+    margin-bottom: 8px;
+}
+
+.architect-idea-head {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 8px 0;
+}
+
+.architect-idea-text {
+    flex: 1;
+    color: #e0e0e0;
+    font-size: 14px;
+    line-height: 1.4;
+}
+
+.architect-idea-days {
+    flex-shrink: 0;
+    font-size: 12px;
+}
+
+/* the longer an idea waited for its patch, the dimmer the "через N дней" text */
+.architect-days-1 {
+    color: #e0e0e0;
+}
+
+.architect-days-2 {
+    color: #b0b0b0;
+}
+
+.architect-days-3 {
+    color: #888;
+}
+
+.architect-days-4 {
+    color: #707070;
+}
+
+.architect-news {
+    margin: 0 0 8px;
+    padding-left: 12px;
+    border-left: 2px solid rgba(80, 220, 120, 0.9);
+}
+
+.architect-news-meta {
+    color: #999;
+    font-size: 12px;
+    margin-bottom: 2px;
+}
+
+.architect-news-text {
+    color: #ccc;
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+/* "Идеи в обновлениях" tab: update / patch note cards reuse the profile's .architect-* styles */
+.architect-box {
+    width: 600px;
+    max-width: 100%;
+    margin: 16px auto 0;
+}
+
+
+.patchnote-total {
+    margin-bottom: 8px;
+    color: #888;
+    font-size: 12px;
+}
+
+a.patchnote {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 12px 16px;
+    text-decoration: none;
+}
+
+a.patchnote:hover {
+    border-color: #555;
+}
+
+a.patchnote:hover .architect-topic-title {
+    color: #fff;
+}
+
+.patchnote-body {
+    flex: 1;
+    min-width: 0;
+}
+
+.patchnote .architect-topic-title {
+    display: block;
+    margin-bottom: 4px;
+    font-weight: normal;
+}
+
+
+/* news page: the full text with patch note quotes marked */
+.news-page {
+    width: 700px;
+    max-width: 100%;
+    text-align: left;
+    /* room to scroll the last lines up to eye level, and for their popover to open below them */
+    padding-bottom: 40vh;
+}
+
+.news-title {
+    margin: 16px 0 6px;
+    font-size: 24px;
+}
+
+.news-meta {
+    color: #999;
+    font-size: 13px;
+}
+
+.news-meta a {
+    color: #a8c8ff;
+    text-decoration: none;
+}
+
+.news-meta a:hover {
+    text-decoration: underline;
+}
+
+.news-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin: 16px 0 8px;
+    font-size: 12px;
+    color: #ccc;
+}
+
+.news-text {
+    margin-top: 12px;
+}
+
+.news-line {
+    margin: 0 0 10px;
+    color: #ddd;
+    font-size: 15px;
+    line-height: 1.6;
+}
+
+/* lines the LLM decided are not changes: headings, intros, decoration */
+.legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+/* a tiny copy of each mark: same fill and same underline as in the text */
+.legend-swatch {
+    width: 14px;
+    height: 10px;
+    border-radius: 2px;
+}
+
+.legend-many {
+    background: rgba(255, 185, 60, 0.35);
+    border-bottom: 2px solid rgba(255, 185, 60, 0.95);
+}
+
+.legend-one {
+    background: rgba(80, 220, 120, 0.35);
+    border-bottom: 2px solid rgba(80, 220, 120, 0.9);
+}
+
+.legend-plain {
+    border-bottom: 2px dashed #7aa8ff;
+}
+
+.legend-skipped {
+    background: #444;
+}
+
+.news-line-skipped {
+    color: #666;
+}
+
+/* a quote some patch note was cut from */
+.pn-mark {
+    border-bottom: 1px dashed #7aa8ff;
+    cursor: pointer;
+}
+
+.pn-mark:hover,
+.pn-mark.active {
+    background: rgba(120, 170, 255, 0.15);
+}
+
+/* ...and one that matches players' implemented ideas */
+.pn-mark.pn-ideas {
+    background: rgba(80, 220, 120, 0.18);
+    border-bottom: 1px solid rgba(80, 220, 120, 0.9);
+    color: #fff;
+}
+
+.pn-mark.pn-ideas:hover,
+.pn-mark.pn-ideas.active {
+    background: rgba(80, 220, 120, 0.32);
+}
+
+/* ...and one that several players asked for */
+.pn-mark.pn-many {
+    background: rgba(255, 185, 60, 0.18);
+    border-bottom-color: rgba(255, 185, 60, 0.95);
+}
+
+.pn-mark.pn-many:hover,
+.pn-mark.pn-many.active {
+    background: rgba(255, 185, 60, 0.32);
+}
+
+.pn-popover {
+    position: absolute;
+    z-index: 10;
+    width: 400px;
+    max-width: calc(100vw - 32px);
+    max-height: 60vh;
+    overflow-y: auto;
+    box-sizing: border-box;
+    padding: 12px 14px;
+    background: #1e1e1e;
+    border: 1px solid #444;
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    text-align: left;
+}
+
+.pn-popover.pinned {
+    border-color: #7aa8ff;
+}
+
+/* several patch notes can share one quote, one card each */
+.pn-card + .pn-card {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid #333;
+}
+
+
+
+.pn-card-text {
+    margin: 0 0 4px;
+    color: #e0e0e0;
+    font-size: 14px;
+    line-height: 1.4;
+}
+
+.pn-card-label {
+    margin-top: 8px;
+    color: #888;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+
+
+.patchnote-authors {
+    color: #888;
+    font-size: 12px;
+}
+
+.patchnote-author {
+    padding: 8px 0;
+    border-top: 1px solid #333;
+}
+
+.patchnote-author:first-child {
+    border-top: none;
+}
+
+.patchnote-author-head {
+    margin-bottom: 4px;
+    color: #999;
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+.patchnote-author-head a {
+    color: #a8c8ff;
+    text-decoration: none;
+}
+
+.patchnote-author-head a:hover {
+    text-decoration: underline;
+}
+
+.patchnote-author-name {
+    color: #e0e0e0;
+}
+
+.patchnote-first {
+    margin-right: 6px;
+    padding: 1px 6px;
+    border: 1px solid rgba(80, 220, 120, 0.9);
+    border-radius: 4px;
+    color: rgba(80, 220, 120, 0.9);
+    font-size: 11px;
+}
+
+.patchnote-author-idea {
+    padding-left: 10px;
+    border-left: 2px solid rgba(80, 220, 120, 0.9);
+    color: #ccc;
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+/* "верно / неверно" under an idea <-> patch note pair (static/votes.js), profile and news card */
+.pair-vote {
+    display: flex;
+    gap: 6px;
+    margin-top: 4px;
+}
+
+.pair-vote-btn {
+    padding: 1px 8px;
+    border: 1px solid #444;
+    border-radius: 10px;
+    background: transparent;
+    font-size: 12px;
+    line-height: 18px;
+    cursor: pointer;
+}
+
+/* ✓ green like the idea marks, ✗ red; the chosen one gets its colour as the border and a tint */
+.pair-vote-yes {
+    color: rgba(80, 220, 120, 0.9);
+}
+
+.pair-vote-no {
+    color: rgba(240, 90, 90, 0.9);
+}
+
+.pair-vote-btn:hover {
+    border-color: #777;
+}
+
+.pair-vote-yes.chosen {
+    border-color: rgba(80, 220, 120, 0.9);
+    background: rgba(80, 220, 120, 0.15);
+}
+
+.pair-vote-no.chosen {
+    border-color: rgba(240, 90, 90, 0.9);
+    background: rgba(240, 90, 90, 0.15);
+}
+
+.pair-vote-btn:disabled {
+    cursor: wait;
+    opacity: 0.6;
+}
+
+.patchnote-authors-more {
+    padding: 6px 0 2px;
+    border-top: 1px solid #333;
+    color: #888;
+    font-size: 12px;
+}
+
+/* news images sit where they stood in the original news */
+.news-image {
+    margin: 4px 0 16px;
+}
+
+.news-image img {
+    display: block;
+    max-width: 100%;
+    border-radius: 6px;
+}
+
+.news-image figcaption {
+    margin-top: 6px;
+    color: #888;
+    font-size: 12px;
+}
+
+/* patch notes the LLM read off a picture */
+.news-image-pn {
+    margin: 6px 0 0;
+    color: #ddd;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+/* the change table some news link to */
+.news-sheet {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    color: #ddd;
+}
+
+.news-sheet td {
+    padding: 5px 8px;
+    border-bottom: 1px solid #333;
+}
+
+/* .pn-mark draws an underline for inline quotes, a row already has its cell borders */
+.news-sheet tr.pn-mark {
+    border-bottom: none;
+}
+
+
+/* "Игроки" tab: players catalog */
+.players-box {
+    width: 920px;
+    max-width: 100%;
+    margin: 16px auto 0;
+    padding-bottom: 40px;
+}
+
+.players-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 8px;
+}
+
+.players-title {
+    margin: 0;
+    font-size: 24px;
+}
+
+.players-total {
+    color: #777;
+    font-size: 16px;
+    font-weight: normal;
+}
+
+.players-random {
+    padding: 6px 12px;
+    font-size: 13px;
+    color: #e0e0e0;
+    text-decoration: none;
+    background: #1e1e1e;
+    border: 1px solid #333;
+    border-radius: 6px;
+}
+
+.players-random:hover {
+    border-color: #a8c8ff;
+}
+
+.players-random.disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.players-random.disabled:hover {
+    border-color: #333;
+}
+
+
+
+
+
+
+.players-filters {
+    margin: 12px 0;
+    font-size: 13px;
+    color: #b0b0b0;
+}
+
+.players-filters summary {
+    cursor: pointer;
+    width: fit-content;
+}
+
+.players-filters summary:hover {
+    color: #e0e0e0;
+}
+
+.players-filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 24px;
+    margin-top: 10px;
+    padding: 12px;
+    background: #1a1a1a;
+    border: 1px solid #2a2a2a;
+    border-radius: 8px;
+}
+
+.players-reset {
+    margin-left: auto;
+    padding: 5px 12px;
+    font-size: 13px;
+    color: #b0b0b0;
+    background: transparent;
+    border: 1px solid #333;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.players-reset:hover {
+    color: #e0e0e0;
+}
+
+.players-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.players-table th {
+    padding: 8px 10px;
+    text-align: right;
+    font-weight: normal;
+    color: #888;
+    border-bottom: 1px solid #333;
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+}
+
+.players-table th:hover {
+    color: #e0e0e0;
+}
+
+/* the arrow comes from data-arrow, set by players.js on the column the table is sorted by */
+.players-table th.sorted {
+    color: #a8c8ff;
+}
+
+.players-table th::after {
+    content: attr(data-arrow);
+}
+
+.players-table td {
+    padding: 6px 10px;
+    text-align: right;
+    border-bottom: 1px solid #262626;
+    white-space: nowrap;
+}
+
+.players-table th:first-child,
+.players-table td:first-child {
+    text-align: left;
+}
+
+.players-table tbody tr:hover {
+    background: #1a1a1a;
+}
+
+.players-table td.muted {
+    color: #555;
+}
+
+.players-table td.players-empty {
+    padding: 24px 10px;
+    text-align: center;
+    color: #777;
+}
+
+.players-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: #e0e0e0;
+    text-decoration: none;
+}
+
+.players-name:hover {
+    color: #a8c8ff;
+}
+
+.players-name img {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+}
+
+
+/* filter fields, shared by the "Игроки" tab and the menu popover (templates/_player_filters.html) */
+.filter-field {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: #b0b0b0;
+}
+
+/* "от" and its input stay on one line, even in the narrow popover */
+.filter-field label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+.filter-field input {
+    width: 72px;
+    box-sizing: border-box;
+    padding: 5px 8px;
+    font-size: 13px;
+    color: #e0e0e0;
+    background: #101010;
+    border: 1px solid #3a3a3a;
+    border-radius: 6px;
+}
+
+.filter-field input:focus {
+    outline: none;
+    border-color: #a8c8ff;
+}
+
+.filter-field input::placeholder {
+    color: #555;
+}
+
+.filters-toggle {
+    position: relative;
+    padding: 0;
+    color: #b0b0b0;
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.filters-toggle:hover,
+.filters-toggle[aria-expanded="true"] {
+    color: #e0e0e0;
+    border-color: #a8c8ff;
+}
+
+/* filters are on: the dice doesn't pick from everyone */
+.filters-toggle.has-filters::after {
+    content: "";
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #a8c8ff;
+}
+
+.dice-btn.disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.filters-popover {
+    position: absolute;
+    top: 0;
+    /* past the menu's right edge: 12px menu padding + a gap */
+    left: calc(100% + 24px);
+    width: 320px;
+    box-sizing: border-box;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    background: #1e1e1e;
+    border: 1px solid #333;
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+.filters-popover-title {
+    font-size: 13px;
+    color: #e0e0e0;
+}
+
+/* in the narrow popover the names form a column, so the inputs line up */
+.filters-popover .filter-name {
+    width: 84px;
+    flex: none;
+}
+
+.filters-popover-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.filters-match {
+    font-size: 12px;
+    color: #888;
+}
+
+
+/* footnote for "*" numbers (templates/_ai_note.html) */
+.ai-note {
+    margin: 8px 0;
+    font-size: 12px;
+    color: #777;
+    line-height: 1.4;
+}
+
+
+/* forum tab: the slider and the leaders as wide as the chart row above them
+   (chart 600 + gap 16 + buttons 220), so all three blocks share both edges */
+.range-slider-box.forum-wide,
+.leaders-box.forum-wide {
+    width: 836px;
+}
+
+
+/* profile: the activity chart and its date slider in one card (review item 16).
+   The inner blocks drop their own card look; the chart keeps its height */
+.chart-card {
+    width: 600px;
+    max-width: 100%;
+    margin: 20px auto 0;
+    padding: 20px;
+    background: #1e1e1e;
+    border-radius: 12px;
+    box-sizing: border-box;
+}
+
+.chart-card .activity-box {
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    background: none;
+    border-radius: 0;
+}
+
+.chart-card .range-slider-box {
+    width: auto;
+    margin: 6px 0 0;
+    padding: 0;
+    background: none;
+    border-radius: 0;
+}
+
+
+/* profile chart: what the ▼ marks mean */
+.chart-legend {
+    margin: -6px 0 6px;
+    font-size: 12px;
+    color: #888;
+    text-align: center;
+}
+
+.patch-mark-sample {
+    color: rgba(255, 185, 60, 0.95);
+}
+
+
+.chart-canvas-wrap {
+    position: relative;
+    height: 290px;
+}
+
+
+/* news page: the text and the "*Чьи идеи вошли" column on its right */
+.news-layout {
+    display: flex;
+    /* not stretch: a stretched column couldn't stick, it would already be as tall as the text */
+    align-items: flex-start;
+    gap: 32px;
+}
+
+.news-authors {
+    position: sticky;
+    top: 24px;
+    width: 220px;
+    /* a big update has dozens of players: the column scrolls on its own instead of running off screen */
+    max-height: calc(100vh - 48px);
+    overflow-y: auto;
+    margin-top: 40px;
+    padding: 14px;
+    box-sizing: border-box;
+    background: #1a1a1a;
+    border: 1px solid #2a2a2a;
+    border-radius: 10px;
+}
+
+.news-authors-title {
+    margin: 0 0 10px;
+    font-size: 13px;
+    color: #e0e0e0;
+}
+
+.news-authors-total {
+    color: #777;
+    font-weight: normal;
+}
+
+.news-authors-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.news-author {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 6px;
+    font-size: 13px;
+    color: #e0e0e0;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.news-author:hover {
+    background: #262626;
+}
+
+.news-author img {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    flex: none;
+}
+
+.news-author a {
+    color: #e0e0e0;
+    text-decoration: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.news-author a:hover {
+    color: #a8c8ff;
+}
+
+.news-author-count {
+    margin-left: auto;
+    color: #777;
+    font-size: 12px;
+}
+
+.news-authors .ai-note {
+    margin-bottom: 0;
+}
+
+/* lines of the player hovered in the right column */
+.pn-mark.pn-lit {
+    outline: 2px solid rgba(255, 255, 255, 0.7);
+    outline-offset: 1px;
+    border-radius: 2px;
+}
+
+
+
+/* profile: the account card next to the radar — label on the left, value on the right */
+.player-info-box {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 20px;
+    background: #1e1e1e;
+    border-radius: 12px;
+    box-sizing: border-box;
+}
+
+.player-info {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 8px 16px;
+    margin: 0;
+    font-size: 14px;
+}
+
+.player-info dt {
+    /* the profile centres its text; labels read better as a left-aligned column */
+    text-align: left;
+    color: #999;
+}
+
+.player-info dd {
+    margin: 0;
+    text-align: right;
+    color: #e0e0e0;
+    font-variant-numeric: tabular-nums;
+}
+
+.player-info-box .ai-note {
+    margin: 14px 0 0;
+}
+
+
+
+/* "Что-то ещё" tab: project totals in frames, the same card look as the leaders under the forum chart */
+.achievements-box {
+    width: 836px;
+    max-width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.achievements-grid {
+    display: grid;
+    /* all four in a row on a wide page, fewer per row when it narrows */
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 12px;
+}
+
+.achievement-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 18px 10px;
+    border-radius: 10px;
+    background: #1e1e1e;
+    border: 1px solid #2a2a2a;
+    text-align: center;
+}
+
+.achievement-number {
+    font-size: 28px;
+    font-weight: bold;
+    color: #e0e0e0;
+    white-space: nowrap;
+}
+
+.achievement-label {
+    font-size: 13px;
+    color: #999;
+}
+
+.achievement-result {
+    padding: 20px 24px;
+}
+
+.achievement-result .achievement-label {
+    font-size: 15px;
+    color: #b0b0b0;
+}
+
+/* the second number in a frame ("на 8 666 патчноутов") is lit up like the main one */
+.achievement-label b {
+    color: #e0e0e0;
+}

@@ -1,7 +1,7 @@
 from sqlalchemy import Column, Integer, BigInteger, Boolean, DateTime, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import UUID
 
-from database.factory import Base
+from database.base import Base
 
 
 class PairVote(Base):

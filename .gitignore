@@ -10,3 +10,5 @@ architect_probe
 runs
 _baseline_author_month_*.csv
 _archive
+.env.*
+!.env.example

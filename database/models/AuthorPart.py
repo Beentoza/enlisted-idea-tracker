@@ -4,7 +4,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import JSONB
 
-from database.factory import Base
+from database.base import Base
 
 
 class AuthorPart(Base):

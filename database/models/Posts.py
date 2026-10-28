@@ -3,7 +3,7 @@ from sqlalchemy import (
     ForeignKey, Index,
 )
 
-from database.factory import Base
+from database.base import Base
 
 
 class Post(Base):

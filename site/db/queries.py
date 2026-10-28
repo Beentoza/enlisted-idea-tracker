@@ -1,0 +1,875 @@
+import uuid
+from datetime import date, datetime
+from typing import Any, Sequence
+
+from sqlalchemy import Date, Float, Row, and_, cast, delete, distinct, func, null, select, tuple_, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from database.models import (
+    AuthorMonth,
+    AuthorPart,
+    PageView,
+    PairVote,
+    PatchBlock,
+    PatchNote,
+    Post,
+    SiteSettings,
+    Suggestion,
+    SuggestionCandidate,
+    SuggestionPatchnote,
+    Topic,
+    Update,
+    User,
+    user_month_stats,
+)
+from player_filters import PlayerFilters, PlayerSort
+
+MONTH_UTC = func.date_trunc("month", Post.created_at.op("AT TIME ZONE")("UTC"))
+TOPIC_MONTH_UTC = func.date_trunc("month", Topic.created_at.op("AT TIME ZONE")("UTC"))
+NEWS_CATEGORY_ID = 11
+
+
+async def search_users(session: AsyncSession, query: str, limit: int = 10) -> list[str]:
+    """Search users by a substring of their nickname, case-insensitive.
+
+    Relies on the DB's C.UTF-8 ctype: under the plain "C" locale Postgres's lower()
+    folds only ASCII and Cyrillic nicknames typed in another case would not match.
+    """
+    stmt = (
+        select(User.username)
+        .where(
+            func.lower(User.username).like(f"%{query.lower()}%"),
+            User.wrapped_eligible.is_(True),
+            User.site_hidden.is_(False),
+        )
+        .order_by(User.username)
+        .limit(limit)
+    )
+    result = await session.execute(stmt)
+    return list(result.scalars().all())
+
+
+async def get_user_by_username(session: AsyncSession, username: str) -> User | None:
+    """Case-insensitive like search_users(), see its docstring.
+
+    Applies the same filters as search_users(): only wrapped_eligible users have a profile,
+    and site_hidden ones 404 exactly like a nonexistent account instead of leaking
+    that it exists but was hidden.
+    """
+    stmt = select(User).where(
+        func.lower(User.username) == username.lower(),
+        User.wrapped_eligible.is_(True),
+        User.site_hidden.is_(False),
+    )
+    result = await session.execute(stmt)
+    return result.scalar_one_or_none()
+
+
+async def get_users_page(
+    session: AsyncSession, offset: int, limit: int, query: str | None = None
+) -> tuple[list[User], int]:
+    """Case-insensitive like search_users(), see its docstring."""
+    conditions = [User.wrapped_eligible.is_(True)]
+    if query:
+        conditions.append(func.lower(User.username).like(f"%{query.lower()}%"))
+
+    count_stmt = select(func.count()).select_from(User).where(*conditions)
+    total = (await session.execute(count_stmt)).scalar_one()
+
+    stmt = (
+        select(User)
+        .where(*conditions)
+        .order_by(User.username)
+        .offset(offset)
+        .limit(limit)
+    )
+    result = await session.execute(stmt)
+    return list(result.scalars().all()), total
+
+
+async def set_user_hidden(session: AsyncSession, username: str, hidden: bool) -> User | None:
+    """Change user's status to hidden or conversely"""
+    stmt = (
+        update(User)
+        .where(func.lower(User.username) == username.lower())
+        .values(site_hidden=hidden)
+        .returning(User)
+    )
+    result = await session.execute(stmt)
+    return result.scalar_one_or_none()
+
+
+async def get_site_settings(session: AsyncSession) -> SiteSettings:
+    stmt = select(SiteSettings).where(SiteSettings.id == 1)
+    result = await session.execute(stmt)
+    return result.scalar_one()
+
+
+async def update_site_settings(session: AsyncSession, fields: dict) -> SiteSettings:
+    """Update given site settings fields and return the row"""
+    if fields:
+        stmt = update(SiteSettings).where(SiteSettings.id == 1).values(**fields)
+        await session.execute(stmt)
+    return await get_site_settings(session)
+
+
+async def get_forum_monthly_activity(session: AsyncSession) -> Sequence[Row[tuple]]:
+    """Count total forum posts grouped by month"""
+    stmt = (
+        select(MONTH_UTC.label("month"), func.count())
+        .group_by(MONTH_UTC)
+        .order_by(MONTH_UTC)
+    )
+    result = await session.execute(stmt)
+    return result.all()
+
+
+async def _count_users_by_month(session: AsyncSession, date_column) -> Sequence[Row[tuple]]:
+    """Count users grouped by the month of the given User date column, skipping users without a date"""
+    month = func.date_trunc("month", date_column.op("AT TIME ZONE")("UTC"))
+    stmt = (
+        select(month.label("month"), func.count().label("users"))
+        .where(date_column.is_not(None))
+        .group_by(month)
+        .order_by(month)
+    )
+    result = await session.execute(stmt)
+    return result.all()
+
+
+async def get_forum_monthly_inflow(session: AsyncSession) -> Sequence[Row[tuple]]:
+    """Users who registered in month N (User.created_at)"""
+    return await _count_users_by_month(session, User.created_at)
+
+
+async def get_forum_monthly_outflow(session: AsyncSession) -> Sequence[Row[tuple]]:
+    """Users whose last visit was in month N (User.last_seen_at), i.e. who left"""
+    return await _count_users_by_month(session, User.last_seen_at)
+
+
+async def get_forum_monthly_topic_stats(session: AsyncSession) -> Sequence[
+    Row[tuple]]:
+    stmt = (
+        select(
+            TOPIC_MONTH_UTC.label("month"),
+            func.coalesce(func.sum(Topic.like_count), 0).label("likes"),
+            func.coalesce(func.sum(Topic.views), 0).label("views"),
+            func.avg(Topic.posts_count).label("avg_posts"),
+            func.count().label("topics"),
+            func.count().filter(Topic.category_id == NEWS_CATEGORY_ID).label("news"),
+        )
+        .group_by(TOPIC_MONTH_UTC)
+        .order_by(TOPIC_MONTH_UTC)
+    )
+    result = await session.execute(stmt)
+    return result.all()
+
+
+async def get_forum_monthly_implemented(session: AsyncSession) -> Sequence[Row[tuple]]:
+    """Ideas implemented per month, dated by the update that first implemented them.
+
+    Same criterion as IMPLEMENTED: relation 'done' and scope 'вровень'. An idea often matches
+    several patch notes, so each one is counted once, in the month of its earliest update.
+    The update date is used rather than the topic date: an idea waits ~9 months for its patch
+    (median), so by topic date the recent years would look empty only because they're not caught up yet.
+    """
+    first_patch = (
+        select(SuggestionPatchnote.suggestion_id, func.min(Update.published_at).label("published_at"))
+        .join(PatchNote, PatchNote.id == SuggestionPatchnote.patchnote_id)
+        .join(Update, Update.news_id == PatchNote.patchnote_topic_id)
+        .where(SuggestionPatchnote.relation == "done", SuggestionPatchnote.scope == "вровень")
+        .group_by(SuggestionPatchnote.suggestion_id)
+        .subquery()
+    )
+    month = func.date_trunc("month", first_patch.c.published_at)
+    stmt = select(month.label("month"), func.count().label("ideas")).group_by(month).order_by(month)
+    result = await session.execute(stmt)
+    return result.all()
+
+
+async def get_achievement_counts(session: AsyncSession) -> Row[tuple]:
+    """Totals for the "Сводка" dashboard, fetched in one round trip via scalar subqueries.
+
+    Players and their posts come from author_month (6 ms) rather than counting post_tag rows
+    (0.7 s): it holds exactly the analyzed authors and their post counts, already summed per month.
+    Suggestions are the topics the ideas were cut from; updates only count news that have patch notes,
+    the rest are events and sales.
+    """
+    stmt = select(
+        select(func.count(func.distinct(AuthorMonth.author_id))).scalar_subquery().label("players"),
+        select(func.sum(AuthorMonth.post_count)).scalar_subquery().label("posts"),
+        select(func.count(func.distinct(Suggestion.topic_id))).scalar_subquery().label("suggestions"),
+        select(func.count()).select_from(Suggestion).scalar_subquery().label("ideas"),
+        select(func.count(func.distinct(PatchNote.patchnote_topic_id))).scalar_subquery().label("updates"),
+        select(func.count()).select_from(PatchNote).scalar_subquery().label("patchnotes"),
+        select(func.count(func.distinct(SuggestionPatchnote.patchnote_id)))
+        .where(*IMPLEMENTED)
+        .scalar_subquery()
+        .label("patchnotes_done"),
+    )
+    result = await session.execute(stmt)
+    return result.one()
+
+
+async def get_tone_counts(session: AsyncSession) -> list[tuple[str, int]]:
+    """How many analyzed posts got each tone, most common first"""
+    stmt = (
+        select(Post.tag, func.count())
+        .where(Post.tag.isnot(None))
+        .group_by(Post.tag)
+        .order_by(func.count().desc())
+    )
+    result = await session.execute(stmt)
+    return [(tag, count) for tag, count in result.all()]
+
+
+async def get_monthly_activity(session: AsyncSession, user_id: int) -> list[AuthorMonth]:
+    stmt = (
+        select(AuthorMonth)
+        .where(AuthorMonth.author_id == user_id)
+        .order_by(AuthorMonth.year_month)
+    )
+    result = await session.execute(stmt)
+    return list(result.scalars().all())
+
+
+async def get_theme_records(session: AsyncSession, user_id: int) -> list[dict]:
+    stmt = (
+        select(AuthorMonth.year_month, AuthorPart.id, AuthorPart.summary, AuthorPart.themes)
+        .join(AuthorPart, AuthorPart.author_month_id == AuthorMonth.id)
+        .where(AuthorMonth.author_id == user_id)
+        .order_by(AuthorMonth.year_month, AuthorPart.part_no)
+    )
+    result = await session.execute(stmt)
+    rows = result.all()
+
+    part_ids = [part_id for _, part_id, _, _ in rows]
+    count_stmt = (
+        select(Post.part_id, Post.theme, func.count())
+        .where(Post.part_id.in_(part_ids), Post.fit.in_(["core", "related"]))
+        .group_by(Post.part_id, Post.theme)
+    )
+    count_result = await session.execute(count_stmt)
+    counts = {(part_id, theme): count for part_id, theme, count in count_result.all()}
+
+    months: dict[str, list[dict]] = {}
+    for year_month, part_id, summary, themes in rows:
+        month_key = year_month.strftime("%Y-%m")
+
+        theme_list = []
+        for theme in themes or []:
+            name = (theme.get("name") or "").strip()
+            if not name:
+                continue
+            count = counts.get((part_id, theme.get("id")), 0)
+            theme_list.append(
+                {"part_id": part_id, "id": theme.get("id"), "text": name, "count": count}
+            )
+
+        summary_text = (summary or "").strip()
+        if not summary_text and not theme_list:
+            continue
+
+        months.setdefault(month_key, []).append(
+            {"summary": summary_text, "themes": theme_list}
+        )
+
+    return [
+        {"month": month, "parts": parts}
+        for month, parts in months.items()
+    ]
+
+
+async def get_theme_messages(session: AsyncSession, user_id: int, part_id: int, theme_id: int) -> list[dict]:
+    """Messages of one theme, limited to the given author so a part_id can't be used to read someone else's"""
+    stmt = (
+        select(Post.text_clean, Post.topic_id, Post.post_number)
+        .join(User, User.user_id == Post.author_user_id)
+        .where(
+            User.id == user_id,
+            Post.part_id == part_id,
+            Post.theme == theme_id,
+            Post.fit.in_(["core", "related"]),
+        )
+        .order_by(Post.created_at, Post.forum_post_id)
+    )
+    result = await session.execute(stmt)
+    return [
+        {"text": text, "topic_id": topic_id, "post_number": post_number}
+        for text, topic_id, post_number in result.all()
+        if text
+    ]
+
+
+async def get_implemented_idea_rows(session: AsyncSession, user_id: int) -> Sequence[Row[tuple]]:
+    """
+    Flat rows for the user's topics: one row per (idea, patch note line) the judge marked 'done' or
+    'near', any scope, with Qwen's ce_score of the pair (None if it has no candidate row).
+    Unfiltered on purpose: the profile caches these per player and every visitor's checkboxes
+    and score threshold pick from them (services.architect.verdict_bucket)
+    """
+    stmt = (
+        select(
+            Topic.topic_id,
+            Topic.title.label("topic_title"),
+            Topic.created_at.label("topic_created_at"),
+            Suggestion.id.label("suggestion_id"),
+            Suggestion.num.label("suggestion_num"),
+            Suggestion.suggestion,
+            PatchNote.patchnote_topic_id.label("news_id"),
+            PatchNote.id.label("patchnote_id"),
+            PatchNote.num.label("patchnote_num"),
+            PatchNote.patchnote,
+            Update.title.label("news_title"),
+            cast(Update.published_at, Date).label("published_at"),
+            SuggestionPatchnote.relation,
+            SuggestionPatchnote.scope,
+            SuggestionCandidate.ce_score,
+        )
+        .join(Suggestion, Suggestion.topic_id == Topic.topic_id)
+        .join(SuggestionPatchnote, SuggestionPatchnote.suggestion_id == Suggestion.id)
+        .join(PatchNote, PatchNote.id == SuggestionPatchnote.patchnote_id)
+        .join(Update, Update.news_id == PatchNote.patchnote_topic_id)
+        .join(User, User.user_id == Topic.author_user_id)
+        # both keys: the candidate table has a row per (idea, line), joined by the idea alone
+        # every judged line would repeat once per candidate of that idea
+        .outerjoin(SuggestionCandidate, and_(
+            SuggestionCandidate.suggestion_id == SuggestionPatchnote.suggestion_id,
+            SuggestionCandidate.patchnote_id == SuggestionPatchnote.patchnote_id,
+        ))
+        .where(User.id == user_id, SuggestionPatchnote.relation.in_(("done", "near")))
+    )
+    result = await session.execute(stmt)
+    return result.all()
+
+
+async def count_topic_suggestions(session: AsyncSession, topic_ids: list[int]) -> dict[int, int]:
+    """Number of ideas extracted from each topic, judged or not ({topic_id: count})"""
+    if not topic_ids:
+        return {}
+    stmt = (
+        select(Suggestion.topic_id, func.count())
+        .where(Suggestion.topic_id.in_(topic_ids))
+        .group_by(Suggestion.topic_id)
+    )
+    result = await session.execute(stmt)
+    return dict(result.all())
+
+
+IMPLEMENTED = (SuggestionPatchnote.relation == "done", SuggestionPatchnote.scope == "вровень")
+
+
+def _icu_lower(column):
+    """lower() that folds Cyrillic too: the "C" locale's plain lower() is ASCII-only (see search_users)"""
+    return func.lower(column.collate("und-x-icu"))
+
+
+def _patchnote_authors():
+    """
+    (patchnote_id, authors) for every patch note line with implemented ideas: how many players
+    asked for it, i.e. distinct topic authors, hidden users left out. Lines without ideas are absent.
+    """
+    return (
+        select(SuggestionPatchnote.patchnote_id, func.count(distinct(Topic.author_user_id)).label("authors"))
+        .join(Suggestion, Suggestion.id == SuggestionPatchnote.suggestion_id)
+        .join(Topic, Topic.topic_id == Suggestion.topic_id)
+        .join(User, User.user_id == Topic.author_user_id)
+        .where(*IMPLEMENTED, User.site_hidden.is_(False))
+        .group_by(SuggestionPatchnote.patchnote_id)
+        .subquery()
+    )
+
+
+async def get_updates_page(
+    session: AsyncSession, query: str | None, offset: int, limit: int
+) -> tuple[Sequence[Row[tuple]], int]:
+    """
+    One page of updates that were cut into patch notes, newest first, and the total count; query matches the title.
+    Each row also has how many patch note lines the update has and how many of them match players' ideas,
+    the same rule that colours the lines on the news page (_patchnote_authors).
+    """
+    authors = _patchnote_authors()
+    counts = (
+        select(
+            PatchNote.patchnote_topic_id.label("news_id"),
+            func.count(PatchNote.id).label("patchnotes"),
+            # count(column) skips NULLs: lines without ideas didn't join a row
+            func.count(authors.c.patchnote_id).label("with_ideas"),
+        )
+        .outerjoin(authors, authors.c.patchnote_id == PatchNote.id)
+        .group_by(PatchNote.patchnote_topic_id)
+        .subquery()
+    )
+    # inner join: an update that wasn't cut into patch notes has no counts row and drops out
+    stmt = select(
+        Update.news_id,
+        Update.title,
+        cast(Update.published_at, Date).label("published_at"),
+        counts.c.patchnotes,
+        counts.c.with_ideas,
+    ).join(counts, counts.c.news_id == Update.news_id)
+    if query:
+        stmt = stmt.where(_icu_lower(Update.title).contains(query.lower(), autoescape=True))
+    total = (await session.execute(select(func.count()).select_from(stmt.subquery()))).scalar_one()
+
+    page_stmt = stmt.order_by(Update.published_at.desc(), Update.news_id.desc()).offset(offset).limit(limit)
+    result = await session.execute(page_stmt)
+    return result.all(), total
+
+
+async def get_update(session: AsyncSession, news_id: int) -> Update | None:
+    return await session.get(Update, news_id)
+
+
+async def get_news_blocks(session: AsyncSession, news_id: int) -> list[PatchBlock]:
+    """Text lines, images and tables of a news item as the LLM split it, in reading order"""
+    stmt = select(PatchBlock).where(PatchBlock.news_id == news_id).order_by(PatchBlock.id)
+    result = await session.execute(stmt)
+    return list(result.scalars().all())
+
+
+async def get_news_patchnotes(session: AsyncSession, news_id: int) -> Sequence[Row[tuple]]:
+    """Patch note lines of a news item, each with how many players asked for it (0 if nobody)"""
+    authors = _patchnote_authors()
+    stmt = (
+        select(
+            PatchNote.id,
+            PatchNote.num,
+            PatchNote.source,
+            PatchNote.source_id,
+            PatchNote.proof,
+            PatchNote.patchnote,
+            func.coalesce(authors.c.authors, 0).label("authors"),
+        )
+        .outerjoin(authors, authors.c.patchnote_id == PatchNote.id)
+        .where(PatchNote.patchnote_topic_id == news_id)
+        .order_by(PatchNote.num)
+    )
+    result = await session.execute(stmt)
+    return result.all()
+
+
+
+async def get_news_idea_authors(session: AsyncSession, news_id: int) -> Sequence[Row[tuple]]:
+    """
+    (patchnote_id, username, avatar_template, has_profile): every player whose implemented idea
+    matches a line of this news, one row per (line, player). Hidden players are left out, the same
+    rule _patchnote_authors uses to colour the lines, so the column and the colours agree.
+    """
+    stmt = (
+        select(
+            SuggestionPatchnote.patchnote_id,
+            User.username,
+            User.avatar_template,
+            User.wrapped_eligible.is_(True).label("has_profile"),
+        )
+        .join(PatchNote, PatchNote.id == SuggestionPatchnote.patchnote_id)
+        .join(Suggestion, Suggestion.id == SuggestionPatchnote.suggestion_id)
+        .join(Topic, Topic.topic_id == Suggestion.topic_id)
+        .join(User, User.user_id == Topic.author_user_id)
+        .where(PatchNote.patchnote_topic_id == news_id, *IMPLEMENTED, User.site_hidden.is_(False))
+        .distinct()
+    )
+    result = await session.execute(stmt)
+    return result.all()
+
+async def get_patchnote_idea_rows(session: AsyncSession, patchnote_id: int) -> Sequence[Row[tuple]]:
+    """One row per implemented idea behind a patch note line, with its topic and author; hidden users left out"""
+    stmt = (
+        select(
+            User.id.label("author_id"),
+            User.username,
+            User.wrapped_eligible.is_(True).label("has_profile"),
+            Topic.topic_id,
+            Topic.title.label("topic_title"),
+            Topic.created_at.label("topic_created_at"),
+            # the opening post's likes, i.e. support for the suggestion itself: Topic.like_count also
+            # counts likes on every reply, so a heated argument would outrank a well-liked idea
+            Post.like_count,
+            Topic.views,
+            Suggestion.id.label("suggestion_id"),
+            Suggestion.num.label("suggestion_num"),
+            Suggestion.suggestion,
+        )
+        .select_from(SuggestionPatchnote)
+        .join(Suggestion, Suggestion.id == SuggestionPatchnote.suggestion_id)
+        .join(Topic, Topic.topic_id == Suggestion.topic_id)
+        .join(Post, (Post.topic_id == Topic.topic_id) & (Post.post_number == 1))
+        .join(User, User.user_id == Topic.author_user_id)
+        .where(SuggestionPatchnote.patchnote_id == patchnote_id, *IMPLEMENTED, User.site_hidden.is_(False))
+    )
+    result = await session.execute(stmt)
+    return result.all()
+
+
+
+Pair = tuple[int, int]  # (suggestion_id, patchnote_id)
+
+
+async def pair_exists(session: AsyncSession, suggestion_id: int, patchnote_id: int) -> bool:
+    """Whether the judge matched this idea with this line at all, so votes can't be cast on made-up pairs"""
+    stmt = select(SuggestionPatchnote.id).where(
+        SuggestionPatchnote.suggestion_id == suggestion_id, SuggestionPatchnote.patchnote_id == patchnote_id
+    )
+    return (await session.execute(stmt.limit(1))).first() is not None
+
+
+async def get_pair_votes(
+    session: AsyncSession, pairs: list[Pair], visitor_id: uuid.UUID | None
+) -> dict[Pair, dict]:
+    """
+    {pair: {"up", "down", "mine"}} for every pair asked, pairs nobody voted on get zeros.
+    mine is the visitor's own vote: True / False, or None if they haven't voted (or have no cookie yet)
+    """
+    votes = {pair: {"up": 0, "down": 0, "mine": None} for pair in pairs}
+    if not pairs:
+        return votes
+    # bool_or over the visitor's single row is just that row's value, NULL when there is none
+    mine = func.bool_or(PairVote.correct).filter(PairVote.visitor_id == visitor_id) if visitor_id else null()
+    stmt = (
+        select(
+            PairVote.suggestion_id,
+            PairVote.patchnote_id,
+            func.count().filter(PairVote.correct.is_(True)).label("up"),
+            func.count().filter(PairVote.correct.is_(False)).label("down"),
+            mine.label("mine"),
+        )
+        .where(tuple_(PairVote.suggestion_id, PairVote.patchnote_id).in_(pairs))
+        .group_by(PairVote.suggestion_id, PairVote.patchnote_id)
+    )
+    for row in (await session.execute(stmt)).all():
+        votes[(row.suggestion_id, row.patchnote_id)] = {"up": row.up, "down": row.down, "mine": row.mine}
+    return votes
+
+
+async def set_pair_vote(
+    session: AsyncSession, suggestion_id: int, patchnote_id: int, visitor_id: uuid.UUID, correct: bool
+) -> None:
+    """
+    Insert the visitor's vote or flip the one they already have. ON CONFLICT instead of
+    select-then-insert: two quick clicks would both see "no vote" and the second insert would fail
+    """
+    stmt = insert(PairVote).values(
+        suggestion_id=suggestion_id, patchnote_id=patchnote_id, visitor_id=visitor_id, correct=correct
+    )
+    stmt = stmt.on_conflict_do_update(
+        index_elements=[PairVote.suggestion_id, PairVote.patchnote_id, PairVote.visitor_id],
+        set_={"correct": correct, "voted_at": func.now()},
+    )
+    await session.execute(stmt)
+
+
+async def delete_pair_vote(session: AsyncSession, suggestion_id: int, patchnote_id: int, visitor_id: uuid.UUID) -> None:
+    """Take the visitor's vote back; nothing happens if there was none"""
+    await session.execute(
+        delete(PairVote).where(
+            PairVote.suggestion_id == suggestion_id,
+            PairVote.patchnote_id == patchnote_id,
+            PairVote.visitor_id == visitor_id,
+        )
+    )
+
+async def add_page_view(
+    session: AsyncSession, route: str, path: str, visitor_id: uuid.UUID, source: str | None
+) -> None:
+    """Record one page open; visited_at is filled by the DB default"""
+    session.add(PageView(route=route, path=path, visitor_id=visitor_id, source=source))
+
+
+async def get_traffic_sources(session: AsyncSession, start: datetime, end: datetime) -> Sequence[Row[tuple]]:
+    """Entries into the site per source over the period, the most visitors first.
+
+    Only rows with a source count: NULL is a click inside the site (or a view recorded
+    before the column existed), so "views" here means entries, not page views.
+    """
+    visitors = func.count(distinct(PageView.visitor_id))
+    stmt = (
+        select(PageView.source, func.count().label("views"), visitors.label("visitors"))
+        .where(*_page_view_filters(start, end), PageView.source.is_not(None))
+        .group_by(PageView.source)
+        .order_by(visitors.desc(), PageView.source)
+    )
+    result = await session.execute(stmt)
+    return result.all()
+
+
+def _page_view_filters(start: datetime, end: datetime, route: str | None = None, path: str | None = None) -> list:
+    """WHERE conditions shared by the stats queries.
+
+    The period is compared on the raw visited_at column (not on date_trunc(visited_at)),
+    so Postgres can use ix_page_views_visited_at for the range scan.
+    """
+    conditions = [PageView.visited_at >= start, PageView.visited_at < end]
+    if route is not None:
+        conditions.append(PageView.route == route)
+    if path is not None:
+        conditions.append(PageView.path == path)
+    return conditions
+
+
+async def get_visit_series(
+    session: AsyncSession,
+    start: datetime,
+    end: datetime,
+    granularity: str,
+    timezone: str,
+    route: str | None = None,
+    path: str | None = None,
+) -> Sequence[Row[tuple]]:
+    """Views and unique visitors per hour/day/month bucket; buckets with no visits are absent"""
+    # local wall-clock time, so a "day" starts at midnight in the stats timezone, not in UTC
+    bucket = func.date_trunc(granularity, PageView.visited_at.op("AT TIME ZONE")(timezone))
+    stmt = (
+        select(
+            bucket.label("bucket"),
+            func.count().label("views"),
+            func.count(distinct(PageView.visitor_id)).label("visitors"),
+        )
+        .where(*_page_view_filters(start, end, route, path))
+        .group_by(bucket)
+        .order_by(bucket)
+    )
+    result = await session.execute(stmt)
+    return result.all()
+
+
+async def get_visit_totals(
+    session: AsyncSession, start: datetime, end: datetime, route: str | None = None, path: str | None = None
+) -> Row[tuple]:
+    """Views and unique visitors over the whole period.
+
+    Visitors can't be summed from get_visit_series: someone who came on 3 days
+    is 1 visitor per day there, but still 1 visitor for the period.
+    """
+    stmt = select(
+        func.count().label("views"),
+        func.count(distinct(PageView.visitor_id)).label("visitors"),
+    ).where(*_page_view_filters(start, end, route, path))
+    result = await session.execute(stmt)
+    return result.one()
+
+
+async def get_route_visits(session: AsyncSession, start: datetime, end: datetime) -> Sequence[Row[tuple]]:
+    """Views and visitors per route template ("/", "/player/{nickname}"), most viewed first"""
+    views = func.count()
+    stmt = (
+        select(PageView.route, views.label("views"), func.count(distinct(PageView.visitor_id)).label("visitors"))
+        .where(*_page_view_filters(start, end))
+        .group_by(PageView.route)
+        .order_by(views.desc())
+    )
+    result = await session.execute(stmt)
+    return result.all()
+
+
+async def get_top_pages(
+    session: AsyncSession, start: datetime, end: datetime, limit: int, query: str | None = None
+) -> Sequence[Row[tuple]]:
+    """Most viewed concrete pages ("/player/_TheLucky_") over the period, optionally only paths containing query"""
+    conditions = _page_view_filters(start, end)
+    if query:
+        # The DB's "C" locale makes plain lower() ASCII-only (see search_users), but lower() under
+        # an ICU collation does full Unicode case folding, so no extra path_lower column is needed.
+        # autoescape: nicknames are full of "_", which LIKE would otherwise treat as "any character"
+        path_lower = func.lower(PageView.path.collate("und-x-icu"))
+        conditions.append(path_lower.contains(query.lower(), autoescape=True))
+
+    views = func.count()
+    stmt = (
+        select(
+            PageView.route,
+            PageView.path,
+            views.label("views"),
+            func.count(distinct(PageView.visitor_id)).label("visitors"),
+        )
+        .where(*conditions)
+        .group_by(PageView.route, PageView.path)
+        .order_by(views.desc(), PageView.path)
+        .limit(limit)
+    )
+    result = await session.execute(stmt)
+    return result.all()
+
+
+async def get_leaders(session: AsyncSession, month_from: date | None, month_to: date) -> dict[str, Row[tuple]]:
+    """Leader of each nomination over the months [month_from, month_to], keyed by nomination.
+
+    Counters (posts, topics) are plain sums. Kindness and influence are ratios, and a ratio
+    over a handful of posts is noise, so they are smoothed: every player gets k imaginary
+    posts at the forum average, (x + k * mean) / (n + k). k is the median n among players
+    in the same period, so "too little data" adapts to the slider window by itself.
+    Ties go to the lowest user id. A nomination with nobody scoring above zero is left out.
+    """
+    stats = user_month_stats.c
+    conditions = [stats.month <= month_to, User.site_hidden.is_(False)]
+    if month_from is not None:
+        conditions.append(stats.month >= month_from)
+    period = (
+        select(
+            stats.user_id,
+            func.sum(stats.posts).label("posts"),
+            func.sum(stats.topics).label("topics"),
+            func.sum(stats.kind_posts).label("kind_posts"),
+            func.sum(stats.tagged_posts).label("tagged_posts"),
+            func.sum(stats.replies).label("replies"),
+            func.sum(stats.reply_likes).label("reply_likes"),
+        )
+        .join(User, User.id == stats.user_id)
+        .where(*conditions)
+        .group_by(stats.user_id)
+        .cte("period")
+    )
+
+    def smoothed(hits, total):
+        """(hits + k * forum mean) / (total + k), k = median total of players who have any"""
+        k = select(func.percentile_cont(0.5).within_group(total)).where(total > 0).scalar_subquery()
+        mean = select(cast(func.sum(hits), Float) / func.nullif(func.sum(total), 0)).scalar_subquery()
+        return (hits + k * mean) / (total + k)
+
+    scores = {
+        "posts": period.c.posts,
+        "topics": period.c.topics,
+        "kind": smoothed(period.c.kind_posts, period.c.tagged_posts),
+        "influence": smoothed(period.c.reply_likes, period.c.replies),
+    }
+    leaders = {}
+    for nomination, score in scores.items():
+        stmt = (
+            select(User.username, User.avatar_template)
+            .join(period, period.c.user_id == User.id)
+            .where(score > 0)
+            .order_by(score.desc(), User.id)
+            .limit(1)
+        )
+        row = (await session.execute(stmt)).first()
+        if row is not None:
+            leaders[nomination] = row
+    return leaders
+
+
+
+async def get_player_totals(session: AsyncSession, user_id: int, month_to: date) -> Row[tuple]:
+    """Posts, topics and likes of one player up to month_to: the same sums the players catalog shows"""
+    stats = user_month_stats.c
+    stmt = select(
+        func.coalesce(func.sum(stats.posts), 0).label("posts"),
+        func.coalesce(func.sum(stats.topics), 0).label("topics"),
+        func.coalesce(func.sum(stats.likes), 0).label("likes"),
+    ).where(stats.user_id == user_id, stats.month <= month_to)
+    return (await session.execute(stmt)).one()
+
+def _players(month_to: date):
+    """
+    One row per player with a profile, hidden ones left out, and the totals the catalog shows.
+    Posts, topics and likes come from user_month_stats up to month_to, cut like the forum chart.
+    Ideas repeat the "Идеи" card on the profile so the two numbers agree: inside one news an idea
+    keeps only its lowest-numbered line (build_architect_topics drops near-duplicates that way),
+    then distinct (news, line) pairs are counted (summarize_architect_topics).
+    """
+    stats = user_month_stats.c
+    activity = (
+        select(
+            stats.user_id,
+            func.sum(stats.posts).label("posts"),
+            func.sum(stats.topics).label("topics"),
+            func.sum(stats.likes).label("likes"),
+        )
+        .where(stats.month <= month_to)
+        .group_by(stats.user_id)
+        .subquery()
+    )
+    idea_lines = (
+        select(
+            Topic.author_user_id,
+            PatchNote.patchnote_topic_id.label("news_id"),
+            func.min(PatchNote.num).label("num"),
+        )
+        .join(Suggestion, Suggestion.topic_id == Topic.topic_id)
+        .join(SuggestionPatchnote, SuggestionPatchnote.suggestion_id == Suggestion.id)
+        .join(PatchNote, PatchNote.id == SuggestionPatchnote.patchnote_id)
+        # inner join like get_implemented_idea_rows: a line whose news isn't imported isn't on the profile either
+        .join(Update, Update.news_id == PatchNote.patchnote_topic_id)
+        .where(*IMPLEMENTED)
+        .group_by(Topic.author_user_id, Suggestion.id, PatchNote.patchnote_topic_id)
+        .subquery()
+    )
+    ideas = (
+        select(
+            idea_lines.c.author_user_id,
+            func.count(distinct(tuple_(idea_lines.c.news_id, idea_lines.c.num))).label("ideas"),
+        )
+        .group_by(idea_lines.c.author_user_id)
+        .subquery()
+    )
+    return (
+        select(
+            User.username,
+            User.avatar_template,
+            User.created_at,
+            User.last_seen_at,
+            func.coalesce(activity.c.posts, 0).label("posts"),
+            func.coalesce(activity.c.topics, 0).label("topics"),
+            func.coalesce(activity.c.likes, 0).label("likes"),
+            func.coalesce(ideas.c.ideas, 0).label("ideas"),
+        )
+        .outerjoin(activity, activity.c.user_id == User.id)
+        .outerjoin(ideas, ideas.c.author_user_id == User.user_id)
+        .where(User.wrapped_eligible.is_(True), User.site_hidden.is_(False))
+        .subquery("players")
+    )
+
+
+def _filter_players(players, filters: PlayerFilters):
+    """SELECT over _players() narrowed by the catalog filters; a filter left empty doesn't narrow"""
+    stmt = select(players)
+    if filters.posts_min is not None:
+        stmt = stmt.where(players.c.posts >= filters.posts_min)
+    if filters.posts_max is not None:
+        stmt = stmt.where(players.c.posts <= filters.posts_max)
+    if filters.likes_min is not None:
+        stmt = stmt.where(players.c.likes >= filters.likes_min)
+    if filters.ideas_min is not None:
+        stmt = stmt.where(players.c.ideas >= filters.ideas_min)
+    return stmt
+
+
+async def get_players_page(
+    session: AsyncSession,
+    filters: PlayerFilters,
+    sort: PlayerSort,
+    descending: bool,
+    month_to: date,
+    offset: int,
+    limit: int,
+) -> tuple[Sequence[Row[tuple]], int]:
+    """One page of the players catalog and how many players match the filters in total"""
+    players = _players(month_to)
+    stmt = _filter_players(players, filters)
+    total = (await session.execute(select(func.count()).select_from(stmt.subquery()))).scalar_one()
+
+    columns = {
+        # ICU so nicks sort like a person expects: case-insensitive, Cyrillic not dumped after Latin
+        "name": players.c.username.collate("und-x-icu"),
+        "posts": players.c.posts,
+        "topics": players.c.topics,
+        "likes": players.c.likes,
+        "ideas": players.c.ideas,
+        "registered": players.c.created_at,
+        "last_seen": players.c.last_seen_at,
+    }
+    column = columns[sort]
+    order = column.desc() if descending else column.asc()
+    # nulls_last: a player without a date sinks either way; the nick breaks ties so pages don't shuffle
+    stmt = stmt.order_by(order.nulls_last(), players.c.username).offset(offset).limit(limit)
+    result = await session.execute(stmt)
+    return result.all(), total
+
+
+async def pick_random_player(session: AsyncSession, filters: PlayerFilters, month_to: date) -> str | None:
+    """Nick of a random player matching the filters, None if nobody does.
+    ORDER BY random() reads every candidate, which is fine for a few hundred profiles."""
+    players = _players(month_to)
+    stmt = _filter_players(players, filters).with_only_columns(players.c.username).order_by(func.random()).limit(1)
+    return (await session.execute(stmt)).scalar_one_or_none()
+

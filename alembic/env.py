@@ -12,7 +12,8 @@ from sqlalchemy import engine_from_config, pool
 
 from alembic import context
 
-from database.factory import Base, DATABASE_URI
+from database.base import Base
+from database.factory import DATABASE_URI
 import database.models   # noqa: F401 — registers the models on Base
 
 config = context.config

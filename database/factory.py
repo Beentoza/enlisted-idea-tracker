@@ -3,7 +3,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from sqlalchemy import create_engine
-from sqlalchemy.orm import declarative_base, sessionmaker
+from sqlalchemy.orm import sessionmaker
 
 from helpers.logger import internal_logger as logger, LOG_LEVEL
 
@@ -56,5 +56,3 @@ try:
 except Exception as e:
     logger.error(f"Error when trying to create engine: {e}")
     raise
-
-Base = declarative_base()

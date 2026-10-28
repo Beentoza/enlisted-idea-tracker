@@ -13,7 +13,8 @@ from database.models.SiteSettings import SiteSettings
 from database.models.PageViews import PageView
 from database.models.SuggestionCandidates import SuggestionCandidate
 from database.models.PairVotes import PairVote
+from database.models.UserMonthStats import user_month_stats
 
 __all__ = ["Topic", "Post", "User", "AuthorMonth",
            "AuthorPart", "Suggestion", "Update", "PatchNote", "PatchBlock",
-           "SuggestionPatchnote", "SiteSettings", "PageView", "SuggestionCandidate", "PairVote"]
+           "SuggestionPatchnote", "SiteSettings", "PageView", "SuggestionCandidate", "PairVote", "user_month_stats"]

@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Поиск игрока — Forum Stats</title>
+    <link rel="stylesheet" href="{{ static_url("style.css") }}">
+</head>
+<body>
+    {% from "_player_filters.html" import filter_fields %}
+    <div class="home-page">
+        {% include "_sidebar.html" %}
+
+        <div class="welcome-box tab-target" data-tab-target="0">
+            <h1>О сайте</h1>
+            {# the month comes from data_end_month in config.py, so the text follows the charts' cutoff #}
+            {% set months_genitive = ["января", "февраля", "марта", "апреля", "мая", "июня",
+                                      "июля", "августа", "сентября", "октября", "ноября", "декабря"] %}
+            {% set data_end_year, data_end_mon = data_end_month.split("-") %}
+            <p>
+                Здесь собрана статистика русской части форума Enlisted и новостей сайта на момент конца
+                <b>{{ months_genitive[data_end_mon | int - 1] }}</b> {{ data_end_year }}.
+            </p>
+
+            <div class="llm-warning">
+                <p>Часть данных обработана с помощью LLM. Они могут содержать ошибки:</p>
+                <ul>
+                    <li>характер сообщений пользователей;</li>
+                    <li>выжимки сообщений за определённый период;</li>
+                    <li>выделение отдельных идей из предложений;</li>
+                    <li>разделение обновлений на патчноуты;</li>
+                    <li>поиск похожих предложений и патчноутов по смыслу.</li>
+                </ul>
+                <p>* Такие данные на сайте помечены звёздочкой.</p>
+            </div>
+
+            <h2 class="section-heading">Что есть на сайте</h2>
+
+            <h3>1. Общая статистика форума</h3>
+            <p>Графики с основными показателями активности форума. Можно посмотреть, как она менялась с течением времени.</p>
+
+            <h3>2. Профили пользователей</h3>
+            <p>Я отбирал пользователей, у которых не менее 300 сообщений или 50 созданных тем.</p>
+            <p>
+                Во вкладке «Игроки» есть список всех таких пользователей с фильтрами и сортировкой.
+                Кнопка 🎲 открывает профиль случайного игрока с учётом выбранных фильтров.
+            </p>
+            <p>В профиле есть:</p>
+            <ul>
+                <li>радар с приблизительными характеристиками пользователя;</li>
+                <li>график количества сообщений по месяцам;</li>
+                <li>выжимки сообщений за выбранные периоды;</li>
+                <li>обсуждаемые пользователем темы;</li>
+                <li>предложения, которые могли быть реализованы в обновлениях игры.</li>
+            </ul>
+            <p>
+                Последний пункт — самый ненадёжный. LLM часто ошибалась при поиске реализованных идей,
+                поэтому советую проверять такие совпадения самостоятельно.
+            </p>
+            <p>
+                Я старался прикладывать ссылки на источники, чтобы вы могли перепроверить результаты LLM
+                и при желании почитать оригинальные сообщения.
+            </p>
+
+            <h3>3. Идеи в обновлениях</h3>
+            <p>
+                Возможность выбрать новость и посмотреть по тексту, какая идея была сделана, сколько идей в новости
+                было сделано и какой пользователь это предлагал, с возможностью смотреть источник.
+            </p>
+        </div>
+
+        {% if section_1_visible %}
+        <div class="activity-row hidden tab-target" data-tab-target="1">
+            <div class="activity-box">
+                <h2>Активность форума</h2>
+                <canvas id="forum-activity-chart"></canvas>
+            </div>
+
+            <div class="metric-buttons">
+                <button class="metric-btn active" data-metric="messages">Сообщения</button>
+                <button class="metric-btn" data-metric="likes">Лайки</button>
+                <button class="metric-btn" data-metric="views"
+                        data-hint="Сумма просмотров тем за этот период (считается дата самой темы, а не просмотра)">Просмотры</button>
+                <button class="metric-btn" data-metric="inflow"
+                        data-hint="Кол-во пользователей, зарегистрировавшихся в этот месяц (скрытые пользователи не учитываются). Анализировались только те пользователи, которые были активны">Приток</button>
+                <button class="metric-btn" data-metric="outflow"
+                        data-hint="Кол-во пользователей, которые в последний раз заходили в этот месяц (скрытые пользователи не учитываются). Анализировались только те пользователи, которые были активны">Отток</button>
+                <button class="metric-btn" data-metric="avg_posts">Среднее кол-во сообщений под темой</button>
+                <button class="metric-btn" data-metric="topics">Темы</button>
+                <button class="metric-btn" data-metric="news">Новости</button>
+                {# one column: a separate one for this button made the row wider than the blocks below #}
+                <hr class="metric-divider">
+                <button class="metric-btn" data-metric="implemented">*Идеи в игре</button>
+                {% include "_ai_note.html" %}
+            </div>
+        </div>
+
+        {% set forum_max_index = (activity_labels|length - 1) if activity_labels else 0 %}
+        <div class="forum-wide range-slider-box hidden tab-target" data-tab-target="1">
+            <h2>Диапазон дат</h2>
+            <div class="range-slider">
+                <div class="range-track"></div>
+                <div class="range-fill" id="forum-range-fill"></div>
+                <input type="range" id="forum-range-min" class="range-input" min="0" max="{{ forum_max_index }}" value="0">
+                <input type="range" id="forum-range-max" class="range-input" min="0" max="{{ forum_max_index }}" value="{{ forum_max_index }}">
+            </div>
+            <div class="range-labels">
+                <span id="forum-range-label-min">{{ activity_labels[0] if activity_labels else "" }}</span>
+                <span id="forum-range-label-max">{{ activity_labels[-1] if activity_labels else "" }}</span>
+            </div>
+        </div>
+
+        {# first render is the full range; the slider then reloads the cards from /api/leaders #}
+        {% set nominations = [("posts", "Больше всего сообщений"), ("topics", "Больше всего тем"),
+                              ("kind", "Самый вежливый"), ("influence", "Самый популярный")] %}
+        <div class="forum-wide leaders-box hidden tab-target" data-tab-target="1">
+            <h2>Лидеры за период</h2>
+            <div class="leaders-grid">
+                {% for key, title in nominations %}
+                {% set leader = leaders.get(key) %}
+                <a class="leader-card{% if not leader %} empty{% endif %}" data-nomination="{{ key }}"
+                   {% if leader %}href="/player/{{ leader.username | urlencode }}"{% endif %}>
+                    <img class="leader-avatar" src="{{ leader.avatar_url if leader else '' }}" alt="">
+                    <span class="leader-name">{{ leader.username if leader else "—" }}</span>
+                    <span class="leader-title">{{ title }}</span>
+                </a>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        {% if section_2_visible %}
+        {# players catalog, filled by static/players.js from /api/players when the tab is first opened #}
+        <div class="players-box hidden tab-target" data-tab-target="2" id="players-box">
+            <div class="players-head">
+                <h2 class="players-title">Игроки <span id="players-total" class="players-total"></span></h2>
+                {# filters.js adds the current filters to href, so the dice picks among the table's players #}
+                <a class="players-random" href="/players/random" data-random-player>🎲 Случайный игрок</a>
+            </div>
+
+            {# the same fields as in the menu's "⋯" and the same values: see templates/_player_filters.html #}
+            <details id="players-filters" class="players-filters">
+                <summary>Фильтры<span id="players-filters-count"></span></summary>
+                <div class="players-filter-row">
+                    {{ filter_fields() }}
+                    <button class="players-reset" type="button" data-filters-reset>Сбросить</button>
+                </div>
+            </details>
+
+            <table class="players-table">
+                <thead>
+                    <tr>
+                        <th data-sort="name">Игрок</th>
+                        <th data-sort="posts">Сообщения</th>
+                        <th data-sort="topics">Темы</th>
+                        <th data-sort="likes">Лайки</th>
+                        <th data-sort="ideas">*Идей в игре</th>
+                        <th data-sort="registered">Регистрация</th>
+                        <th data-sort="last_seen">Последний визит</th>
+                    </tr>
+                </thead>
+                <tbody id="players-rows"></tbody>
+            </table>
+            <button id="players-more" class="theme-toggle-btn hidden" type="button"></button>
+        </div>
+        {% endif %}
+
+        {% if section_3_visible %}
+        {# filled by static/architect.js from /api/patchnotes when the tab is first opened #}
+        <div class="architect-box hidden tab-target" data-tab-target="3" id="architect-box">
+            <input
+                type="text"
+                id="patchnote-search"
+                class="users-search-input"
+                placeholder="Поиск по новостям"
+                autocomplete="off"
+            >
+            <div id="patchnote-total" class="patchnote-total"></div>
+            <div id="patchnote-list" class="architect-list"></div>
+            <button id="patchnote-more" class="theme-toggle-btn hidden" type="button"></button>
+        </div>
+        {% endif %}
+
+        {% if achievements %}
+        {# what the whole project went through, counted by get_achievement_counts once per process (services/cache.py).
+           * marks what the LLM produced, as elsewhere on the site; the player count is plain data #}
+        {% set a = achievements %}
+        <div class="achievements-box hidden tab-target" data-tab-target="4">
+            <div class="achievements-grid">
+                <div class="achievement-card">
+                    <span class="achievement-number">{{ a.players | thousands }}</span>
+                    <span class="achievement-label">{{ a.players | plural("пользователь", "пользователя", "пользователей") }} разобрано</span>
+                </div>
+                <div class="achievement-card">
+                    <span class="achievement-number">*{{ a.posts | thousands }}</span>
+                    <span class="achievement-label">{{ a.posts | plural("сообщению", "сообщениям", "сообщениям") }} проставлен тэг</span>
+                </div>
+                {# what a thing was split into goes under its number: 332 патча → 8 666 патчноутов #}
+                <div class="achievement-card">
+                    <span class="achievement-number">*{{ a.suggestions | thousands }}</span>
+                    <span class="achievement-label">{{ a.suggestions | plural("предложение", "предложения", "предложений") }} разобрано
+                        на <b>{{ a.ideas | thousands }}</b> {{ a.ideas | plural("идею", "идеи", "идей") }}</span>
+                </div>
+                <div class="achievement-card">
+                    <span class="achievement-number">*{{ a.updates | thousands }}</span>
+                    {# "патчей" whatever the number, as the site text has it #}
+                    <span class="achievement-label">патчей разобрано
+                        на <b>{{ a.patchnotes | thousands }}</b> {{ a.patchnotes | plural("патчноут", "патчноута", "патчноутов") }}</span>
+                </div>
+            </div>
+
+            {# the one number that is a result, not a size: a frame across the whole width #}
+            <div class="achievement-card achievement-result">
+                <span class="achievement-label">
+                    *<b>{{ a.patchnotes_done | thousands }}</b>
+                    {{ a.patchnotes_done | plural("патчноут", "патчноута", "патчноутов") }} из {{ a.patchnotes | thousands }}
+                    {{ a.patchnotes_done | plural("совпадает", "совпадают", "совпадают") }} по смыслу с идеями игроков, то есть <b>{{ a.share }}%</b>
+                </span>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="login-box hidden tab-target" data-tab-target="5">
+            <form id="login-form">
+                <input type="text" id="login-username" placeholder="Логин" autocomplete="username">
+                <input type="password" id="login-password" placeholder="Пароль" autocomplete="current-password">
+                <button type="submit">Войти</button>
+            </form>
+            <p id="login-message" class="login-message hidden"></p>
+
+            <div id="admin-settings" class="admin-settings hidden">
+                <h2 class="section-heading">Настройки сайта</h2>
+                <label class="setting-row">
+                    <input type="checkbox" id="setting-section_1_visible">
+                    Раздел 1 — активность форума
+                </label>
+                <label class="setting-row">
+                    <input type="checkbox" id="setting-section_2_visible">
+                    Раздел 2 — поиск игрока
+                </label>
+                <label class="setting-row">
+                    <input type="checkbox" id="setting-section_3_visible">
+                    Раздел 3
+                </label>
+                <label class="setting-row">
+                    <input type="checkbox" id="setting-section_4_visible">
+                    Раздел 4
+                </label>
+                <label class="setting-row">
+                    <input type="checkbox" id="setting-radar_enabled">
+                    Радар личности на странице игрока
+                </label>
+                <label class="setting-row">
+                    <input type="checkbox" id="setting-activity_chart_enabled">
+                    График активности на странице игрока
+                </label>
+                <div class="admin-settings-actions">
+                    <button id="settings-save">Сохранить</button>
+                    <button id="settings-logout" type="button">Выйти</button>
+                </div>
+                <p id="settings-message" class="login-message hidden"></p>
+            </div>
+
+            <div id="admin-visits" class="admin-visits hidden">
+                <h2 class="section-heading">Посещения</h2>
+                <div class="visits-controls">
+                    <input type="date" id="visits-from">
+                    <span>—</span>
+                    <input type="date" id="visits-to">
+                    <div class="visits-steps">
+                        <button type="button" class="visits-step-btn" data-granularity="hour">Часы</button>
+                        <button type="button" class="visits-step-btn active" data-granularity="day">Дни</button>
+                        <button type="button" class="visits-step-btn" data-granularity="month">Месяцы</button>
+                    </div>
+                </div>
+                <div class="visits-summary">
+                    <span id="visits-filter-label">Весь сайт</span>
+                    <button type="button" id="visits-filter-reset" class="hidden">× весь сайт</button>
+                    <span id="visits-totals" class="visits-totals"></span>
+                </div>
+                <div class="visits-chart-box">
+                    <canvas id="visits-chart"></canvas>
+                </div>
+                <p id="visits-message" class="login-message login-message-error hidden"></p>
+
+                {# clicking a row narrows the chart above to that route or page #}
+                <h3 class="visits-table-heading">По типам страниц</h3>
+                <table class="visits-table">
+                    <thead><tr><th>Страница</th><th>Просмотры</th><th>Посетители</th></tr></thead>
+                    <tbody id="visits-routes"></tbody>
+                </table>
+                <h3 class="visits-table-heading">Самые посещаемые</h3>
+                <input
+                    type="text"
+                    id="visits-search"
+                    class="users-search-input"
+                    placeholder="Поиск страницы, например ник игрока"
+                    autocomplete="off"
+                >
+                <table class="visits-table">
+                    <thead><tr><th>Страница</th><th>Просмотры</th><th>Посетители</th></tr></thead>
+                    <tbody id="visits-pages"></tbody>
+                </table>
+                {# entries into the site, not clickable: the chart can't be narrowed to a source #}
+                <h3 class="visits-table-heading">Откуда приходят</h3>
+                <table class="visits-table">
+                    <thead><tr><th>Источник</th><th>Заходы</th><th>Посетители</th></tr></thead>
+                    <tbody id="visits-sources"></tbody>
+                </table>
+            </div>
+
+            <div id="admin-users" class="admin-users hidden">
+                <h2 class="section-heading">Пользователи</h2>
+                <input
+                    type="text"
+                    id="users-search"
+                    class="users-search-input"
+                    placeholder="Поиск по нику"
+                    autocomplete="off"
+                >
+                <div id="admin-users-list"></div>
+                <div class="admin-users-pagination">
+                    <button id="users-prev" type="button">←</button>
+                    <span id="users-page-label"></span>
+                    <button id="users-next" type="button">→</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ static_url("search.js") }}"></script>
+    {# before the inline script below: its ?tab=2 / ?tab=3 landing click needs the players.js / architect.js listeners #}
+    <script src="{{ static_url("utils.js") }}"></script>
+    <script src="{{ static_url("filters.js") }}"></script>
+    <script src="{{ static_url("pinned.js") }}"></script>
+    <script src="{{ static_url("architect.js") }}"></script>
+    <script src="{{ static_url("players.js") }}"></script>
+    <script src="{{ static_url("chart.umd.js") }}"></script>
+    <script>
+        const forumActivityLabels = {{ activity_labels | tojson }};
+        const forumMetrics = {
+            messages: { label: "Сообщений", values: {{ activity_values | tojson }} },
+            likes: { label: "Лайков", values: {{ likes_values | tojson }} },
+            views: { label: "Просмотров", values: {{ views_values | tojson }} },
+            inflow: { label: "Пришло", values: {{ inflow_values | tojson }} },
+            outflow: { label: "Ушло", values: {{ outflow_values | tojson }} },
+            avg_posts: { label: "Среднее кол-во сообщений под темой", values: {{ avg_posts_values | tojson }} },
+            topics: { label: "Тем", values: {{ topics_values | tojson }} },
+            news: { label: "Новостей", values: {{ news_values | tojson }} },
+            implemented: { label: "*Идей в игре", values: {{ implemented_values | tojson }} },
+        };
+
+        let forumCurrentMetric = "messages";
+        let forumActivityValues = forumMetrics[forumCurrentMetric].values;
+        let forumActivityChart = null;
+        let forumCurrentLabels = forumActivityLabels.slice();
+
+        function renderForumActivityChart() {
+            if (forumActivityChart) {
+                return;
+            }
+
+            forumActivityChart = new Chart(document.getElementById("forum-activity-chart"), {
+                type: "line",
+                data: {
+                    labels: forumCurrentLabels,
+                    datasets: [{
+                        label: forumMetrics[forumCurrentMetric].label,
+                        data: forumActivityValues.slice(),
+                        fill: true,
+                        tension: 0.3,
+                        backgroundColor: "rgba(120, 170, 255, 0.15)",
+                        borderColor: "rgba(120, 170, 255, 0.9)",
+                        pointBackgroundColor: "rgba(80, 220, 120, 0.9)",
+                        pointBorderColor: "rgba(80, 220, 120, 0.9)",
+                        pointRadius: 3,
+                    }],
+                },
+                options: {
+                    maintainAspectRatio: false,
+                    animation: false,
+                    scales: {
+                        x: {
+                            ticks: {
+                                color: "#e0e0e0",
+                                autoSkip: false,
+                                padding: 12,
+                                maxRotation: 0,
+                                callback: function (value, index) {
+                                    const year = forumCurrentLabels[index].split("-")[0];
+                                    const prevYear = index > 0 ? forumCurrentLabels[index - 1].split("-")[0] : null;
+                                    return year !== prevYear ? year : "";
+                                },
+                            },
+                            grid: { color: "rgba(255, 255, 255, 0.1)" },
+                        },
+                        y: {
+                            beginAtZero: true,
+                            ticks: { color: "#e0e0e0", padding: 10 },
+                            grid: { color: "rgba(255, 255, 255, 0.1)" },
+                        },
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: function (context) {
+                                    return context.formattedValue;
+                                },
+                            },
+                        },
+                    },
+                },
+            });
+
+            updateForumRangeSlider();
+        }
+
+        const forumTabBtn = document.querySelector('.tab-btn[data-tab="1"]');
+        if (forumTabBtn) {
+            forumTabBtn.addEventListener("click", renderForumActivityChart);
+        }
+
+        const forumRangeMin = document.getElementById("forum-range-min");
+        const forumRangeMax = document.getElementById("forum-range-max");
+        const forumRangeFill = document.getElementById("forum-range-fill");
+        const forumRangeLabelMin = document.getElementById("forum-range-label-min");
+        const forumRangeLabelMax = document.getElementById("forum-range-label-max");
+
+        function updateForumRangeSlider() {
+            const minVal = parseInt(forumRangeMin.value, 10);
+            const maxVal = parseInt(forumRangeMax.value, 10);
+            const maxIndex = parseInt(forumRangeMin.max, 10) || 1;
+
+            const minPercent = (minVal / maxIndex) * 100;
+            const maxPercent = (maxVal / maxIndex) * 100;
+            forumRangeFill.style.left = minPercent + "%";
+            forumRangeFill.style.width = (maxPercent - minPercent) + "%";
+
+            const minMonth = forumActivityLabels[minVal] || "";
+            const maxMonth = forumActivityLabels[maxVal] || "";
+            forumRangeLabelMin.textContent = minMonth;
+            forumRangeLabelMax.textContent = maxMonth;
+
+            forumCurrentLabels = forumActivityLabels.slice(minVal, maxVal + 1);
+
+            if (forumActivityChart) {
+                forumActivityChart.data.labels = forumCurrentLabels;
+                forumActivityChart.data.datasets[0].data = forumActivityValues.slice(minVal, maxVal + 1);
+                forumActivityChart.update("none");
+            }
+        }
+
+        function switchForumMetric(metricKey, clickedBtn) {
+            forumCurrentMetric = metricKey;
+            forumActivityValues = forumMetrics[metricKey].values;
+
+            document.querySelectorAll(".metric-btn").forEach((btn) => {
+                btn.classList.toggle("active", btn === clickedBtn);
+            });
+
+            if (forumActivityChart) {
+                forumActivityChart.data.datasets[0].label = forumMetrics[metricKey].label;
+            }
+
+            updateForumRangeSlider();
+        }
+
+        document.querySelectorAll(".metric-btn").forEach((btn) => {
+            btn.addEventListener("click", () => switchForumMetric(btn.dataset.metric, btn));
+        });
+
+        if (forumRangeMin && forumRangeMax) {
+            // both handles may sit on the same month (a one-month range). Dragging a handle past
+            // the other pushes it along instead of blocking: the two inputs overlap, and a block
+            // would leave the top handle stuck when both meet at an end of the track
+            forumRangeMin.addEventListener("input", function () {
+                if (parseInt(forumRangeMin.value, 10) > parseInt(forumRangeMax.value, 10)) {
+                    forumRangeMax.value = forumRangeMin.value;
+                }
+                updateForumRangeSlider();
+            });
+            forumRangeMax.addEventListener("input", function () {
+                if (parseInt(forumRangeMax.value, 10) < parseInt(forumRangeMin.value, 10)) {
+                    forumRangeMin.value = forumRangeMax.value;
+                }
+                updateForumRangeSlider();
+            });
+            updateForumRangeSlider();
+
+            // registered after the pushing listeners above, so it sees the corrected values
+            forumRangeMin.addEventListener("input", scheduleLeadersLoad);
+            forumRangeMax.addEventListener("input", scheduleLeadersLoad);
+        }
+
+        let leadersTimer = null;
+        let leadersRequestId = 0;
+
+        function scheduleLeadersLoad() {
+            // dragging fires "input" dozens of times a second; only ask once the hand stops
+            clearTimeout(leadersTimer);
+            leadersTimer = setTimeout(loadLeaders, 300);
+        }
+
+        async function loadLeaders() {
+            const requestId = ++leadersRequestId;
+            const params = new URLSearchParams({
+                date_from: forumActivityLabels[parseInt(forumRangeMin.value, 10)],
+                date_to: forumActivityLabels[parseInt(forumRangeMax.value, 10)],
+            });
+            try {
+                const response = await fetch(`/api/leaders?${params}`);
+                if (!response.ok) {
+                    return;
+                }
+                const data = await response.json();
+                // responses can arrive out of order: drop this one if the slider has moved on
+                if (requestId !== leadersRequestId) {
+                    return;
+                }
+                renderLeaders(data.leaders);
+            } catch (error) {
+                console.error("Не удалось загрузить лидеров", error);
+            }
+        }
+
+        function renderLeaders(leaders) {
+            document.querySelectorAll(".leader-card").forEach((card) => {
+                const leader = leaders[card.dataset.nomination];
+                card.classList.toggle("empty", !leader);
+                card.querySelector(".leader-name").textContent = leader ? leader.username : "—";
+                card.querySelector(".leader-avatar").src = leader ? leader.avatar_url : "";
+                if (leader) {
+                    card.href = "/player/" + encodeURIComponent(leader.username);
+                } else {
+                    card.removeAttribute("href");
+                }
+            });
+        }
+
+        const landingTab = new URLSearchParams(window.location.search).get("tab");
+        if (landingTab) {
+            const landingTabBtn = document.querySelector(`.tab-btn[data-tab="${landingTab}"]`);
+            if (landingTabBtn) {
+                landingTabBtn.click();
+            }
+            history.replaceState(null, "", "/");
+        }
+    </script>
+</body>
+</html>

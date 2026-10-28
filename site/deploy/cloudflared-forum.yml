@@ -1,0 +1,18 @@
+# /etc/cloudflared-forum/config.yml (root:forum 640) for the named tunnel "forum".
+# The tunnel id is not a secret; the credentials JSON next to it is, and never goes into the repo.
+# The account cert used to create the tunnel stays in /root/.cloudflared and the service doesn't need it.
+#
+# Set up 2026-10-15:
+#   cloudflared tunnel login                       (as root; the user authorizes in the browser)
+#   cloudflared tunnel create forum
+#   cloudflared tunnel route dns forum enlistedforumdata.ru
+#   cloudflared tunnel route dns forum www.enlistedforumdata.ru
+tunnel: bcb81b8d-9910-4a80-bf1f-43228c943c78
+credentials-file: /etc/cloudflared-forum/bcb81b8d-9910-4a80-bf1f-43228c943c78.json
+ingress:
+  - hostname: enlistedforumdata.ru
+    service: http://127.0.0.1:8081
+  - hostname: www.enlistedforumdata.ru
+    service: http://127.0.0.1:8081
+  # anything else that reaches this tunnel gets a 404 instead of the site
+  - service: http_status:404

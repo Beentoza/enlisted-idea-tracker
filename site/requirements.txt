@@ -1,0 +1,26 @@
+# Версии зафиксированы по рабочему локальному окружению (Python 3.13)
+
+# ASGI-приложение
+fastapi==0.141.1
+uvicorn[standard]==0.52.4
+
+# база
+SQLAlchemy==2.0.54
+asyncpg==0.31.0
+alembic==1.20.0
+
+# настройки и схемы
+pydantic==2.13.5
+pydantic-settings==2.15.0
+
+# шаблоны
+Jinja2==3.1.6
+
+# аутентификация админки
+python-jose[cryptography]==3.5.0
+bcrypt==5.0.0
+# OAuth2PasswordRequestForm принимает form-data, без этого FastAPI падает на старте
+python-multipart==0.0.32
+
+# zoneinfo для stats_timezone=Europe/Moscow
+tzdata==2026.5

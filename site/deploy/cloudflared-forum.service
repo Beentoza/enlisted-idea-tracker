@@ -1,0 +1,47 @@
+[Unit]
+# Cloudflare named tunnel "forum": cloudflared opens an outbound connection to Cloudflare,
+# which serves https://enlistedforumdata.ru (and www) through it. Nothing listens on a
+# public port, so ufw stays untouched and the box's IP is never exposed as a web server -
+# which matters here, the same IP is a live proxy for real users.
+#
+# Tunnel id, credentials and the hostname -> 127.0.0.1:8081 rules live in
+# /etc/cloudflared-forum/ (see cloudflared-forum.yml next to this file). It replaced a quick
+# tunnel (a random *.trycloudflare.com name on every restart) on 2026-10-15.
+Description=Cloudflare tunnel enlistedforumdata.ru -> forum site on 127.0.0.1:8081
+Documentation=https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/
+After=network-online.target caddy.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=forum
+Group=forum
+# everything it needs is in --config, but cloudflared still looks for a HOME;
+# PrivateTmp gives it a throwaway one
+Environment=HOME=/tmp
+ExecStart=/usr/local/bin/cloudflared tunnel \
+    --no-autoupdate \
+    --loglevel info \
+    --metrics 127.0.0.1:20241 \
+    --config /etc/cloudflared-forum/config.yml \
+    run
+Restart=always
+RestartSec=10
+
+# same reasoning as forum.service: if something here eats RAM, the OOM killer must
+# reach for the tunnel, not for xray
+MemoryHigh=100M
+MemoryMax=170M
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

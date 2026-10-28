@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>{{ update.title if update else "Новость не найдена" }} — Forum Stats</title>
+    <link rel="stylesheet" href="{{ static_url("style.css") }}">
+</head>
+<body>
+    <div class="home-page">
+        {% include "_sidebar.html" %}
+
+        {# the text and, on its right, the players whose ideas got into it (review item 20):
+           beside the text instead of above it, so a player and their lines are on screen together #}
+        <div class="news-layout">
+        <div class="news-page tab-target" data-tab-target="3">
+            {% if update is none %}
+            <h1 class="news-title">Новость не найдена</h1>
+            {% else %}
+            <h1 class="news-title">{{ update.title }}</h1>
+            <div class="news-meta">
+                {{ update.published_at.strftime("%d.%m.%Y") }} ·
+                <a href="{{ news_url }}" target="_blank" rel="noopener">Открыть на сайте игры ↗</a>
+            </div>
+
+            {# 0 players: plain patch note, 1: green, 2 and more: amber #}
+            {% macro mark_class(authors) %}pn-mark{% if authors > 1 %} pn-ideas pn-many{% elif authors == 1 %} pn-ideas{% endif %}{% endmacro %}
+            {# a piece covered by several patch notes takes the colour of the most asked-for one #}
+            {% macro ids_class(ids) %}
+                {%- set ns = namespace(authors=0) -%}
+                {%- for id in ids %}{% if patchnote_data[id].authors > ns.authors %}{% set ns.authors = patchnote_data[id].authors %}{% endif %}{% endfor -%}
+                {{ mark_class(ns.authors) }}
+            {%- endmacro %}
+
+            {% if has_blocks %}
+            {# plain text with a small sample of each mark: the marks themselves are clickable,
+               and copying them here made the legend look like a row of links #}
+            <div class="news-legend">
+                <span class="legend-item"><i class="legend-swatch legend-many"></i>идея нескольких игроков</span>
+                <span class="legend-item"><i class="legend-swatch legend-one"></i>идея одного игрока</span>
+                <span class="legend-item"><i class="legend-swatch legend-plain"></i>патчноут</span>
+                <span class="legend-item"><i class="legend-swatch legend-skipped"></i>ИИ пропустил</span>
+            </div>
+            {% endif %}
+
+            {# every marked piece has data-ids; news.js turns them into the popover #}
+            <div class="news-text">
+                {% for item in news_body["items"] %}
+                {% if item.kind == "line" %}
+                {% set skipped = item.verdict in ["skip", "decor"] %}
+                <p class="news-line{% if skipped %} news-line-skipped{% endif %}"
+                   {%- if skipped %} title="ИИ пропустил{% if item.note %}: {{ item.note }}{% endif %}"{% endif %}>
+                    {%- for segment in item.segments -%}
+                    {%- if segment.ids -%}
+                    <span class="{{ ids_class(segment.ids) }}" data-ids="{{ segment.ids | join(',') }}">{{ segment.text }}</span>
+                    {%- else -%}
+                    {{ segment.text }}
+                    {%- endif -%}
+                    {%- endfor -%}
+                </p>
+                {% else %}
+                <figure class="news-image">
+                    <img src="{{ item.url }}" alt="{{ item.caption or item.note or '' }}" loading="lazy"
+                         {%- if item.note %} title="ИИ видит: {{ item.note }}"{% endif %}>
+                    {% if item.caption %}<figcaption>{{ item.caption }}</figcaption>{% endif %}
+                    {# what the LLM read off the picture: it has no quote in the text #}
+                    {% for patchnote in item.patchnotes %}
+                    <p class="news-image-pn">
+                        <span class="{{ mark_class(patchnote.authors) }}" data-ids="{{ patchnote.id }}">{{ patchnote.patchnote }}</span>
+                    </p>
+                    {% endfor %}
+                </figure>
+                {% endif %}
+                {% endfor %}
+            </div>
+
+            {% if news_body.sheet %}
+            <h2 class="section-heading">Таблица изменений из новости</h2>
+            <table class="news-sheet">
+                {% for row in news_body.sheet %}
+                {% set ids = row.patchnotes | map(attribute="id") | list %}
+                <tr{% if ids %} class="{{ ids_class(ids) }}" data-ids="{{ ids | join(',') }}"{% endif %}>
+                    {% for cell in row.cells %}<td>{{ cell }}</td>{% endfor %}
+                </tr>
+                {% endfor %}
+            </table>
+            {% endif %}
+
+            {% if news_body.unplaced %}
+            <h2 class="section-heading">Не нашлось в тексте</h2>
+            <div class="news-text">
+                {% for patchnote in news_body.unplaced %}
+                <p class="news-line">
+                    <span class="{{ mark_class(patchnote.authors) }}" data-ids="{{ patchnote.id }}">{{ patchnote.patchnote }}</span>
+                </p>
+                {% endfor %}
+            </div>
+            {% endif %}
+            {% endif %}
+        </div>
+
+        {% if idea_authors %}
+        <aside class="news-authors">
+            <h2 class="news-authors-title">*Чьи идеи вошли <span class="news-authors-total">{{ idea_authors | length }}</span></h2>
+            <ul class="news-authors-list">
+                {% for author in idea_authors %}
+                {# hover lights up the author's lines, a click scrolls to the first one (static/news.js) #}
+                <li class="news-author" data-ids="{{ author.ids | join(',') }}">
+                    {% if author.avatar_url %}<img src="{{ author.avatar_url }}" alt="" loading="lazy">{% endif %}
+                    {% if author.has_profile %}
+                    <a href="/player/{{ author.username | urlencode }}">{{ author.username }}</a>
+                    {% else %}
+                    <span>{{ author.username }}</span>
+                    {% endif %}
+                    <span class="news-author-count" title="Строк этой новости">{{ author.ids | length }}</span>
+                </li>
+                {% endfor %}
+            </ul>
+            {% include "_ai_note.html" %}
+        </aside>
+        {% endif %}
+        </div>
+    </div>
+
+    <div id="pn-popover" class="pn-popover hidden"></div>
+
+    <script src="{{ static_url("search.js") }}"></script>
+    <script src="{{ static_url("utils.js") }}"></script>
+    <script src="{{ static_url("filters.js") }}"></script>
+    <script src="{{ static_url("pinned.js") }}"></script>
+    <script src="{{ static_url("votes.js") }}"></script>
+    <script>
+        const patchnoteData = {{ (patchnote_data or {}) | tojson }};
+    </script>
+    <script src="{{ static_url("news.js") }}"></script>
+</body>
+</html>

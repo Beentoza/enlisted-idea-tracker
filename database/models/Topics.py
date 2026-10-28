@@ -6,7 +6,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import ARRAY
 
-from database.factory import Base
+from database.base import Base
 
 
 class TopicStatus(str, enum.Enum):

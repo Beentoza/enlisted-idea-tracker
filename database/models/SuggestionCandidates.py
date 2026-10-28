@@ -3,7 +3,7 @@ from sqlalchemy import (
     ForeignKey, UniqueConstraint, REAL, DateTime, text
 )
 
-from database.factory import Base
+from database.base import Base
 
 
 

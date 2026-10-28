@@ -3,7 +3,7 @@ from sqlalchemy import (
     ForeignKey, UniqueConstraint
 )
 
-from database.factory import Base
+from database.base import Base
 
 
 class SuggestionPatchnote(Base):

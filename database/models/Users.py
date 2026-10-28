@@ -2,7 +2,7 @@ from sqlalchemy import (
     Column, Integer, SmallInteger, BigInteger, Text, Boolean, DateTime, Float,
 )
 
-from database.factory import Base
+from database.base import Base
 
 
 class User(Base):

@@ -1,6 +1,6 @@
 from sqlalchemy import Column, Integer, Boolean
 
-from database.factory import Base
+from database.base import Base
 
 
 class SiteSettings(Base):

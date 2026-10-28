@@ -1,7 +1,7 @@
 from sqlalchemy import Column, BigInteger, Text, DateTime, func
 from sqlalchemy.dialects.postgresql import UUID
 
-from database.factory import Base
+from database.base import Base
 
 
 class PageView(Base):

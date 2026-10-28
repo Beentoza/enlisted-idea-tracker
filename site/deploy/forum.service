@@ -1,0 +1,28 @@
+[Unit]
+Description=Forum site (FastAPI + uvicorn)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=forum
+Group=forum
+WorkingDirectory=/opt/forum
+# bound to localhost on purpose: the only way in is the reverse proxy
+# access logging is off because log_requests middleware already writes every request
+ExecStart=/opt/forum/.venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access-log
+Restart=always
+RestartSec=3
+
+# a production proxy/VPN for real people lives on this box. if the site ever leaks
+# memory, the OOM killer must take the site, not xray
+MemoryHigh=300M
+MemoryMax=420M
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target
