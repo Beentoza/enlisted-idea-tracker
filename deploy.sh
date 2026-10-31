@@ -1,13 +1,7 @@
 #!/bin/bash
-
-set -e
+set -euo pipefail
 
 cd /root/ForumStatistic
-
-git fetch origin master
-git reset --hard origin/master
-
-source venv/bin/activate
-pip install -r requirements.txt -q
-
-echo "Forum Statistic: server code updated to origin/master (nothing started)."
+archive_path=${1:?Usage: bash deploy.sh ARCHIVE_PATH COMMIT_SHA}
+revision=${2:?Usage: bash deploy.sh ARCHIVE_PATH COMMIT_SHA}
+exec python3 scripts/deploy.py --archive "$archive_path" --revision "$revision"

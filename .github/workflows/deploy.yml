@@ -1,24 +1,58 @@
 name: Deploy Forum Statistic
 
-# Trigger: any push to master. workflow_dispatch allows a manual run from the Actions tab.
-# The deploy only syncs code to the VPS: it does not run main.py, a systemd service
-# or migrations.
 on:
   push:
-    branches:
-      - master
+    branches: [master]
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-forum-nl
+  cancel-in-progress: false
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      # Connect to the VPS over SSH (HOST/USERNAME/SSH_KEY secrets are set in the repo settings)
-      - name: Deploy to VPS
-        uses: appleboy/ssh-action@master
+      - uses: actions/checkout@v4
         with:
-          host: ${{ secrets.HOST }}
-          username: ${{ secrets.USERNAME }}
-          key: ${{ secrets.SSH_KEY }}
-          # Run through `bash` explicitly so the file does not need the +x bit (otherwise exit 126).
-          script: bash /root/ForumStatistic/deploy.sh
+          persist-credentials: false
+
+      - name: Prepare SSH
+        env:
+          NL_KEY: ${{ secrets.NL_DEPLOY_KEY }}
+        run: |
+          test -n "$NL_KEY"
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$NL_KEY" > ~/.ssh/forum_nl
+          chmod 600 ~/.ssh/forum_nl
+          cp .github/deploy_known_hosts ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<'SSH_CONFIG'
+          Host forum-nl
+            HostName deploy.example.invalid
+            User root
+            IdentityFile ~/.ssh/forum_nl
+          Host *
+            BatchMode yes
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            ConnectTimeout 20
+          SSH_CONFIG
+
+      - name: Upload and deploy source
+        run: |
+          git archive --format=tar.gz HEAD \
+            architect database constants helpers forum annotation alembic .github scripts \
+            deploy.sh alembic.ini requirements.txt requirements-gpu.txt requirements-qwen.txt \
+            > forum-release.tar.gz
+          release_dir="/root/backup/forum-releases/${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          ssh forum-nl "mkdir -p '$release_dir'"
+          scp forum-release.tar.gz scripts/deploy.py "forum-nl:$release_dir/"
+          ssh forum-nl "python3 '$release_dir/deploy.py' --archive '$release_dir/forum-release.tar.gz' --revision '$GITHUB_SHA'"
+
+      - name: Remove temporary SSH keys
+        if: always()
+        run: rm -f ~/.ssh/forum_nl
