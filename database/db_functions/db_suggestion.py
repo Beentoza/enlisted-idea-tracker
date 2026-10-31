@@ -14,7 +14,7 @@ Commit belongs to UnitOfWork
 """
 from datetime import datetime, timezone, timedelta
 
-from sqlalchemy import select, update, delete, func, exists, or_
+from sqlalchemy import select, update, delete, func, exists, or_, desc
 
 import constants
 from database.models.Topics import Topic
@@ -404,3 +404,13 @@ def update_suggestions_check_time(session, ids):
         .where(Suggestion.id.in_(ids))
         .values(last_checked_at=datetime.now(timezone.utc))
     )
+
+def get_suggestions_for_matching(session):
+    stmt = (
+        select(Suggestion.id, Suggestion.suggestion, Suggestion.embedding, Topic.created_at)
+        .join(Topic, Topic.topic_id==Suggestion.topic_id)
+        .where(Suggestion.embedding.is_not(None))
+        .order_by(Suggestion.id)
+    )
+    result = session.execute(stmt)
+    return result.all()

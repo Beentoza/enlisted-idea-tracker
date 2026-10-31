@@ -19,6 +19,7 @@ class Suggestion(Base):
     patchnote_ids = Column(ARRAY(Integer), nullable=True)
     anchor = Column(Text, nullable=True)
     embedding = Column(ARRAY(REAL), nullable=True)
+    qwen_embedding = Column(ARRAY(REAL), nullable=True)
 
     judge_created_at = Column(DateTime(timezone=True), nullable=True)
     judge_model = Column(Text, nullable=True)

@@ -11,8 +11,7 @@ SUG_CATS = (12, 58, 59, 60, 61, 62)
 # selector stops taking a topic once cut_retries reaches this cap.
 MAX_CUT_RETRIES = 4
 
-# How many minutes a topic may stay claimed (cut_model set, cut_status NULL)
-# before it is considered stuck.
+# Age of an abandoned claim before cleanup. Live local tasks are excluded.
 CUT_DEADLINE_MIN = 15
 
 CUT_SWEEPER_POLL_SEC = 5 * 60
@@ -21,9 +20,7 @@ CUT_SWEEPER_POLL_SEC = 5 * 60
 # not this topic. The worker then sleeps instead of aborting the run, so a short
 # proxy outage does not kill an unattended run.
 CUT_FAILS_BEFORE_SLEEP = 10
-# The sleep is deliberately longer than CUT_DEADLINE_MIN: the topic stays claimed,
-# the sweeper releases it and another worker picks it up. This does not duplicate
-# data, because cut_success deletes the topic's rows before inserting.
+# Live tasks retain their claims through waits and API retries.
 CUT_SLEEP_AFTER_FAILS_SEC = 60 * 30
 
 

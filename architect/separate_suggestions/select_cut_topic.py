@@ -1,3 +1,6 @@
+from types import SimpleNamespace
+from sqlalchemy import select
+from database.models.Topics import Topic
 import constants
 from database.uow import UnitOfWork
 from database.db_functions import db_suggestion
@@ -21,10 +24,11 @@ def cut_topic(model):
         if topic is None:
             return None
         db_suggestion.update_topic(uow.session, topic.topic_id, model_name)
+        claimed_at = uow.session.scalar(select(Topic.cut_started_at).where(Topic.topic_id == topic.topic_id))
 
     logger.info(f"{model_name}: took topic {topic.topic_id}, "
                 f"{topic.tokens_input} in / {topic.tokens_output} out")
-    return topic
+    return SimpleNamespace(**dict(topic._mapping), claimed_at=claimed_at)
 
 
 def body_by_topic(topic_id):

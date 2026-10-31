@@ -121,13 +121,23 @@ def set_embeddings(session, rows):
     session.execute(update(PatchNote), rows)
     return len(rows)
 
-def get_patchnote_data(session):
+def get_patchnote_data(session, limit):
     result = (
         session.execute
             (
             select(PatchNote.id, PatchNote.proof, PatchNote.change, PatchNote.scope, PatchNote.patchnote, PatchNote.embedding, Update.published_at)
             .join(Update, PatchNote.patchnote_topic_id==Update.news_id)
+            .where(PatchNote.checked==False)
             .order_by(PatchNote.id)
+            .limit(limit)
                 )
             )
     return result.all()
+
+
+def mark_patchnotes_checked(session, ids):
+    session.execute(
+        update(PatchNote)
+        .where(PatchNote.id.in_(ids))
+        .values(checked=True)
+    )

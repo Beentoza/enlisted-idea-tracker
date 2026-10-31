@@ -1,64 +1,96 @@
+"""One new change -> earlier ideas; downstream Qwen reranker/judge stay separate."""
+
 import numpy as np
 
 import constants
-from architect.add_embeddings.select_embeddings import unembedded_rows
-from database.uow import UnitOfWork
-from database.db_functions import db_suggestion, db_patchnote, db_candidates
 from architect.find_candidates import scoring
+from architect.find_candidates import reverse_settings as settings
+from architect.find_candidates.reverse_retrieval import IdeaIndex
+from database.db_functions import db_candidates, db_patchnote, db_suggestion, db_qwen_embeddings
+from database.models.PatchNotes import PatchNote
+from database.models.Suggestions import Suggestion
+from database.uow import UnitOfWork
+from helpers.logger import internal_logger as logger
+
 
 def get_patchnotes():
     with UnitOfWork() as uow:
-        return db_patchnote.get_patchnote_data(uow.session)
+        return db_patchnote.get_patchnote_data(uow.session, settings.CHANGE_BATCH)
+
 
 def get_ideas():
     with UnitOfWork() as uow:
-        return db_suggestion.get_suggestions_data(uow.session, constants.EMBED_DB_BATCH)
+        return db_suggestion.get_suggestions_for_matching(uow.session)
 
-def save_candidates(idea_rows, candidates):
-    ids = [row.id for row in idea_rows]
-    candidates = [
-        {"suggestion_id": suggestion_id, "patchnote_id": patchnote_id}
-        for suggestion_id, pairs in candidates
-        for patchnote_id, _ in pairs
-    ]
-    with UnitOfWork() as uow:
-        db_suggestion.update_suggestions_check_time(uow.session, ids)
-        db_candidates.add_candidates(uow.session, candidates)
 
-def pick_candidates(idea_rows, patchnote_rows, word_index, pat_matrix, model):
-    w = scoring.word_scores(word_index, [r.suggestion for r in idea_rows])
-    e = scoring.emb_scores(pat_matrix, [r.embedding for r in idea_rows])
+def qwen_vectors(model, rows):
+    by_id = {}
+    for start in range(0, len(rows), 512):
+        with UnitOfWork() as uow:
+            values = db_qwen_embeddings.get_vectors(
+                uow.session, model, [row.id for row in rows[start:start + 512]],
+            )
+        by_id.update({row.id: row.qwen_embedding for row in values})
+    missing = [row.id for row in rows if by_id.get(row.id) is None]
+    if missing:
+        raise RuntimeError(
+            f"{model.__tablename__}: missing Qwen vectors for {len(missing)} rows. "
+            "Run python -m architect.add_embeddings.qwen first."
+        )
+    return [by_id[row.id] for row in rows]
+
+
+def pick_candidates(ideas, changes, pools, model):
     result = []
-    for i, row in enumerate(idea_rows):
-        mask = np.array([patchnote_row.published_at > row.last_checked_at for patchnote_row in patchnote_rows])
-        w[i][~mask] = e[i][~mask] = -np.inf
-        a = np.argsort(-w[i], kind="stable")[:10]
-        b = np.argsort(-e[i], kind="stable")[:10]
-        a = [j for j in a if w[i][j] > 0]
-        b = [j for j in b if e[i][j] > -np.inf]
-        cand = list(dict.fromkeys( a + b))
-        scores = scoring.rerank(model, row.suggestion, [patchnote_rows[j] for j in cand])
-        best = sorted(zip(cand, scores), key=lambda p: p[1], reverse=True)[:constants.CAND_KEEP]
-        if not best or best[0][1] < constants.CAND_MIN_CE:
-            best = []
-        result.append((row.id, [(patchnote_rows[j].id, score) for j, score in best]))
-
+    for change, pool in zip(changes, pools):
+        pairs = [(ideas[i].suggestion, f"{change.patchnote} ({change.proof})") for i in pool]
+        if not pairs:
+            continue
+        scores = model.predict(
+            pairs, batch_size=constants.CAND_RERANK_GPU_BATCH, show_progress_bar=False,
+        )
+        scores = np.asarray(scores).reshape(-1)
+        if len(scores) != len(pool) or not np.isfinite(scores).all():
+            raise ValueError("BGE returned invalid scores")
+        # Keep every passing pair, not the old per-idea top6 limit.
+        result.extend(
+            {"suggestion_id": ideas[i].id, "patchnote_id": change.id}
+            for i, value in zip(pool, scores) if value >= settings.BGE_MIN_SCORE
+        )
     return result
 
-def get_patchnote_data(patchnote_rows):
-    return scoring.fit_words(patchnote_rows), scoring.fit_embeddings(patchnote_rows)
+
+def save_candidates(changes, candidates):
+    # Empty candidate lists still complete a change. Both writes commit together.
+    with UnitOfWork() as uow:
+        db_candidates.add_candidates(uow.session, candidates)
+        db_patchnote.mark_patchnotes_checked(uow.session, [row.id for row in changes])
+
 
 def main():
-    patchnote_rows = get_patchnotes()
-    word_index, pat_matrix = get_patchnote_data(patchnote_rows)
-    model = scoring.load_reranker()
-    while True:
-        idea_rows = get_ideas()
-        if not idea_rows:
-            break
-
-        candidates = pick_candidates(idea_rows, patchnote_rows, word_index, pat_matrix, model)
-        save_candidates(idea_rows, candidates)
+    changes = get_patchnotes()
+    if not changes:
+        logger.info("No unchecked changes")
+        return
+    ideas = get_ideas()
+    if not ideas:
+        # No prepared corpus is not evidence of zero matches; leave changes pending.
+        logger.warning("No FRIDA-ready ideas; changes remain unchecked")
+        return
+    index = IdeaIndex(ideas, qwen_vectors(Suggestion, ideas))
+    model = None
+    while changes:
+        # Fail before any checked flags are written if preparation is incomplete.
+        if any(row.embedding is None for row in changes):
+            raise RuntimeError("Missing FRIDA vectors. Run architect.add_embeddings.main first.")
+        pools = index.retrieve(changes, qwen_vectors(PatchNote, changes), settings.TOP_K)
+        if model is None and any(pools):
+            model = scoring.load_reranker()
+        candidates = pick_candidates(ideas, changes, pools, model)
+        save_candidates(changes, candidates)
+        logger.info(f"Reverse: {len(changes)} changes, {sum(map(len, pools))} retrieved pairs, "
+                    f"{len(candidates)} passing BGE")
+        changes = get_patchnotes()
 
 
 if __name__ == "__main__":

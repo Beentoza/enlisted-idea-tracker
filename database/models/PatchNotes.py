@@ -1,6 +1,6 @@
 from sqlalchemy import (
     Column, Integer, SmallInteger, Text, REAL,
-    ForeignKey, ForeignKeyConstraint, UniqueConstraint
+    ForeignKey, ForeignKeyConstraint, UniqueConstraint, Boolean, false
 )
 
 from sqlalchemy.dialects.postgresql import ARRAY
@@ -25,7 +25,8 @@ class PatchNote(Base):
     patchnote = Column(Text, nullable=False)
     flag = Column(Text, nullable=True)
     embedding = Column(ARRAY(REAL), nullable=True)
-
+    qwen_embedding = Column(ARRAY(REAL), nullable=True)
+    checked = Column(Boolean, nullable=False, server_default=false())
     __table_args__ = (
         UniqueConstraint("patchnote_topic_id", "num",
                          name="uq_patch_notes_topic_num"),

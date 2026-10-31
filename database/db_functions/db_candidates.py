@@ -1,4 +1,5 @@
 from sqlalchemy import select, update
+from sqlalchemy.dialects.postgresql import insert
 
 from helpers.logger import internal_logger as logger
 from database.models.SuggestionCandidates import SuggestionCandidate
@@ -14,7 +15,11 @@ def add_candidates(session, rows):
         for row in rows
     ]
     if block_rows:
-        session.execute(SuggestionCandidate.__table__.insert(), block_rows)
+        # Existing forward-pass candidates keep their Qwen scores.
+        stmt = insert(SuggestionCandidate.__table__).on_conflict_do_nothing(
+            constraint="uq_suggestion_patchnote_candidates_pair"
+        )
+        session.execute(stmt, block_rows)
 
 
 def get_unscored(session, limit):

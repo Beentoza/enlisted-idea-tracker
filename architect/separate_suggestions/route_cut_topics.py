@@ -1,10 +1,23 @@
+from sqlalchemy import select
+from database.models.Topics import Topic
 from database.uow import UnitOfWork
 from database.db_functions import db_suggestion
 from helpers.logger import internal_logger as logger
 
 
+def _owns_claim(session, topic_id, claimed_at):
+    # Serialize every result for this topic, including deletion of old rows.
+    topic = session.execute(select(Topic).where(Topic.topic_id == topic_id)
+                            .with_for_update()).scalar_one()
+    if topic.cut_status is True or (claimed_at is not None and
+            (topic.cut_model is None or topic.cut_started_at != claimed_at)):
+        logger.warning(f"topic {topic_id}: ignored stale cut result")
+        return False
+    return True
+
+
 def route_topic(topic_id: int, ideas: list[tuple[str, str | None]] | None,
-                reason: str, dropped: int = 0) -> None:
+                reason: str, dropped: int = 0, claimed_at=None) -> None:
     """Deciding where the answer goes: ideas of a good one to suggestions, a bad
     one back to the pool with retries+1 and the reason written down.
 
@@ -21,11 +34,15 @@ def route_topic(topic_id: int, ideas: list[tuple[str, str | None]] | None,
     """
     if ideas is None:
         with UnitOfWork() as uow:
+            if not _owns_claim(uow.session, topic_id, claimed_at):
+                return
             db_suggestion.cut_failed(uow.session, topic_id, reason)
         logger.info(f"topic {topic_id} marked failed: {reason}")
         return
 
     with UnitOfWork() as uow:
+        if not _owns_claim(uow.session, topic_id, claimed_at):
+            return
         rows = db_suggestion.cut_success(uow.session, topic_id, ideas, dropped)
 
     if rows:
@@ -34,7 +51,7 @@ def route_topic(topic_id: int, ideas: list[tuple[str, str | None]] | None,
         logger.info(f"topic {topic_id}: no requests to devs, closed empty")
 
 
-def mark_oversized(topic_id: int) -> None:
+def mark_oversized(topic_id: int, claimed_at=None) -> None:
     """Closing the topic for good instead of sending it back for the same answer.
 
     Not the same as a failed answer in route_topic: MAX_TOKENS is about this
@@ -42,11 +59,13 @@ def mark_oversized(topic_id: int) -> None:
     the same place.
     """
     with UnitOfWork() as uow:
+        if not _owns_claim(uow.session, topic_id, claimed_at):
+            return
         db_suggestion.cut_oversized(uow.session, topic_id)
     logger.error(f"topic {topic_id} closed as oversized, no retries left on purpose")
 
 
-def release_topic(topic_id: int) -> None:
+def release_topic(topic_id: int, claimed_at=None) -> None:
     """Giving the topic back without spending an attempt on it.
 
     Not the same as a failed answer in route_topic: the model never answered, so there is
@@ -54,5 +73,7 @@ def release_topic(topic_id: int) -> None:
     otherwise the topic hangs staked out and waits for the sweeper.
     """
     with UnitOfWork() as uow:
+        if not _owns_claim(uow.session, topic_id, claimed_at):
+            return
         db_suggestion.release_topic(uow.session, topic_id)
     logger.info(f"topic {topic_id} released back to the pool")
