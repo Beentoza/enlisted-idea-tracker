@@ -13,14 +13,24 @@ from database.uow import UnitOfWork
 from helpers.logger import internal_logger as logger
 
 
-def get_patchnotes():
+def get_matching_boundary():
     with UnitOfWork() as uow:
-        return db_patchnote.get_patchnote_data(uow.session, settings.CHANGE_BATCH)
+        uow.session.connection(
+            execution_options={"isolation_level": "REPEATABLE READ"},
+        )
+        return db_suggestion.get_last_data_checked_suggestion(uow.session)
 
 
-def get_ideas():
+def get_patchnotes(until):
     with UnitOfWork() as uow:
-        return db_suggestion.get_suggestions_for_matching(uow.session)
+        return db_patchnote.get_patchnote_data(
+            uow.session, settings.CHANGE_BATCH, until,
+        )
+
+
+def get_ideas(until):
+    with UnitOfWork() as uow:
+        return db_suggestion.get_suggestions_for_matching(uow.session, until)
 
 
 def qwen_vectors(model, rows):
@@ -68,11 +78,17 @@ def save_candidates(changes, candidates):
 
 
 def main():
-    changes = get_patchnotes()
-    if not changes:
-        logger.info("No unchecked changes")
+    # Keep one boundary for the entire run: the idea index is also built once.
+    until = get_matching_boundary()
+    if until is None:
+        logger.info("No suggestion topics; changes remain unchecked")
         return
-    ideas = get_ideas()
+    logger.info(f"Reverse matching boundary (exclusive): {until}")
+    changes = get_patchnotes(until)
+    if not changes:
+        logger.info("No unchecked changes before the matching boundary")
+        return
+    ideas = get_ideas(until)
     if not ideas:
         # No prepared corpus is not evidence of zero matches; leave changes pending.
         logger.warning("No FRIDA-ready ideas; changes remain unchecked")
@@ -90,7 +106,7 @@ def main():
         save_candidates(changes, candidates)
         logger.info(f"Reverse: {len(changes)} changes, {sum(map(len, pools))} retrieved pairs, "
                     f"{len(candidates)} passing BGE")
-        changes = get_patchnotes()
+        changes = get_patchnotes(until)
 
 
 if __name__ == "__main__":
