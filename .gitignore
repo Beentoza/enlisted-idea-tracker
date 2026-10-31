@@ -12,3 +12,7 @@ _baseline_author_month_*.csv
 _archive
 .env.*
 !.env.example
+
+.deploy.lock
+
+.deployed-revision
