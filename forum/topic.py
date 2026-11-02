@@ -1,4 +1,5 @@
-import requests
+import argparse
+from itertools import count
 import time
 from helpers.logger import internal_logger as logger
 from forum.dates import parse_forum_ts
@@ -8,27 +9,21 @@ from database.db_functions.db_topic import add_topic, get_last_posted
 from database.db_functions.db_post import add_post, count_topic_posts
 from database.db_functions.db_user import add_users_bulk
 from database.models.Topics import TopicStatus
-from forum.api import get, minimal_timesleep
+from forum.api import FORUM_BASES, get, minimal_timesleep
 
 
 TOPICS_PAGE_LIST = 30
-path = get(f'/about.json')
-
-topic_count = path['about']['stats']['topic_count']
-posts_count = path['about']['stats']['post_count']
-user_count = path['about']['stats']['user_count']
-topic_cycles = (topic_count+29) // TOPICS_PAGE_LIST
-
-def collect_changed(full=False):
+def collect_changed(full=False, forum="ru"):
+    FORUM_BASES[forum]
     changed, seen, unchanged = [], set(), 0
-    for topic_page in range(topic_cycles+1):
+    for topic_page in count():
         time.sleep(minimal_timesleep)
-        topics = read_topic_page(topic_page)['topic_list']['topics']
+        topics = read_topic_page(topic_page, forum=forum)['topic_list']['topics']
         if not topics:
             break
 
         with UnitOfWork() as uow:
-            known = get_last_posted(uow.session, [t['id'] for t in topics])
+            known = get_last_posted(uow.session, [t['id'] for t in topics], forum=forum)
 
         for t in topics:
             if t['id'] in seen:
@@ -48,28 +43,32 @@ def collect_changed(full=False):
     return changed
 
 
-def topic_searching(full=False):
-    changed = collect_changed(full)
-    logger.info(f"{len(changed)} topics to read, oldest first")
+def topic_searching(full=False, forum="ru"):
+    changed = collect_changed(full, forum=forum)
+    failed = []
+    logger.info(f"[{forum}] {len(changed)} topics to read, oldest first")
     for topic_slug, topic_id in reversed(changed):
         try:
             with UnitOfWork() as uow:
                 authors = {}   # distinct topic authors, upserted in one batch before commit
-                known_posts = count_topic_posts(uow.session, topic_id)
-                cycles = read_topic_head(uow.session, topic_slug, topic_id, authors)
+                known_posts = count_topic_posts(uow.session, topic_id, forum=forum)
+                cycles = read_topic_head(uow.session, topic_slug, topic_id, authors, forum=forum)
 
                 for topic_messages_page in range(max(2, known_posts // 20), cycles+1):
                     logger.debug(f"Intopic page {topic_messages_page}")
                     time.sleep(minimal_timesleep)
-                    read_topic_messages(uow.session, topic_slug, topic_id, topic_messages_page, authors)
+                    read_topic_messages(uow.session, topic_slug, topic_id, topic_messages_page, authors, forum=forum)
 
-                add_users_bulk(uow.session, authors)
+                add_users_bulk(uow.session, authors, forum=forum)
         except Exception as e:
-            logger.error(f"Topic {topic_id} failed, skipping: {e}")
+            failed.append(topic_id)
+            logger.error(f"[{forum}] Topic {topic_id} failed, skipping: {e}")
             continue
+    logger.info(f"[{forum}] Topics saved: {len(changed) - len(failed)}, failed: {len(failed)}")
+    return failed
 
-def read_topic_page(topic_page):
-    result = get(f'/latest.json?page={topic_page}')
+def read_topic_page(topic_page, forum="ru"):
+    result = get(f'/latest.json?page={topic_page}', forum=forum)
     return  result
 
 
@@ -93,7 +92,7 @@ def _collect_author(p, authors):
     }
 
 
-def save_posts(session, posts, authors):
+def save_posts(session, posts, authors, forum="ru"):
     """Writes post_stream['posts'] through add_post and collects their authors
     into the `authors` accumulator (batch upsert into users at the end of the
     UoW). Service posts (post_type != 1) are skipped.
@@ -105,6 +104,7 @@ def save_posts(session, posts, authors):
         text_clean = clean_cooked(p.get('cooked'))
         add_post(
             session,
+            forum=forum,
             forum_post_id=p['id'],
             topic_id=p['topic_id'],
             post_number=p.get('post_number'),
@@ -118,16 +118,20 @@ def save_posts(session, posts, authors):
             version=p.get('version'),
         )
 
-def read_topic_head(session, topic_slug, topic_id, authors):
-    topic = get(f'/t/{topic_slug}/{topic_id}.json')
+def read_topic_head(session, topic_slug, topic_id, authors, forum="ru"):
+    topic = get(f'/t/{topic_slug}/{topic_id}.json', forum=forum)
+    creator = topic.get('details', {}).get('created_by') or {}
+    if creator.get('id') is not None:
+        _collect_author({**creator, 'user_id': creator['id']}, authors)
     logger.info(f"Reading topic id {topic_id}: {topic_slug}, posts {topic['posts_count']}, created at {topic['created_at'][:10]}, last posted at {topic['last_posted_at'][:10]}")
     logger.debug('Intopic page 1')
 
     # The forum author_user_id (topic['user_id']) comes with the payload, so store it right away.
     add_topic(
         session,
+        forum=forum,
         topic_id=topic['id'],
-        author_user_id=topic.get('user_id'),
+        author_user_id=topic.get('user_id', creator.get('id')),
         title=topic.get('title'),
         slug=topic.get('slug'),
         category_id=topic.get('category_id'),
@@ -146,7 +150,7 @@ def read_topic_head(session, topic_slug, topic_id, authors):
     )
 
     # page 1 posts come in the same payload (post_stream['posts']); save them in the same session
-    save_posts(session, topic['post_stream'].get('posts', []), authors)
+    save_posts(session, topic['post_stream'].get('posts', []), authors, forum=forum)
 
     # stream holds the ids of all posts in the topic; 20 posts per page gives the page count
     messages_len = len(topic['post_stream']['stream'])
@@ -155,7 +159,15 @@ def read_topic_head(session, topic_slug, topic_id, authors):
 
 
 
-def read_topic_messages(session, topic_slug: str, topic_id: int, page: int, authors):
+def read_topic_messages(session, topic_slug: str, topic_id: int, page: int, authors, forum="ru"):
     """Reads one page of the topic's posts and saves them."""
-    data = get(f"/t/{topic_slug}/{topic_id}.json?page={page}")
-    save_posts(session, data['post_stream'].get('posts', []), authors)
+    data = get(f"/t/{topic_slug}/{topic_id}.json?page={page}", forum=forum)
+    save_posts(session, data['post_stream'].get('posts', []), authors, forum=forum)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--forum", choices=FORUM_BASES, default="ru")
+    parser.add_argument("--full", action="store_true")
+    args = parser.parse_args()
+    raise SystemExit(1 if topic_searching(full=args.full, forum=args.forum) else 0)

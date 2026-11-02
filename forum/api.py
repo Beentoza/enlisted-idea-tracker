@@ -8,15 +8,20 @@ minimal_timesleep = 0.02
 
 
 BASE = "https://forum-ru.enlisted.net"
+FORUM_BASES = {
+    "ru": BASE,
+    "en": "https://forum.enlisted.net",
+}
 S = requests.Session()
 S.headers["User-Agent"] = "forum_statistic_gathering"
 
 
 
-def get(path):
+def get(path, forum="ru"):
+    base = FORUM_BASES[forum]
     for attempt in range(10):
         try:
-            r = S.get(f"{BASE}{path}", timeout=(10, 30))
+            r = S.get(f"{base}{path}", timeout=(10, 30))
         except requests.exceptions.RequestException as e:
             logger.warning(f"Attempt {attempt} network error on {path}: {e}")
             time.sleep(5)

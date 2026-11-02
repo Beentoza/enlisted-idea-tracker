@@ -25,6 +25,19 @@ Goes through topics and messages and adds them to the database. Message authors 
 By default only changed topics are read (newer `last_posted_at`). It stops after `TOPICS_PAGE_LIST` unchanged topics in a row.
 Full pass: `topic_searching(full=True)`
 
+English forum: `python -m forum.topic --forum en`
+
+Full English pass: `python -m forum.topic --forum en --full`
+
+Russian forum: `python -m forum.topic --forum ru` (the default).
+
+Both forums use the same crawler. Topics, messages and message authors are saved
+with their source forum; matching external IDs from different forums stay separate.
+The first English pass reads the available topic history. Subsequent passes use
+the same changed-topic rule as the Russian forum. A full pass disables that stop rule.
+This command only collects forum data. It does not enrich profiles or run AI stages.
+Failed topics are rolled back and counted; the command exits with code 1 if any failed.
+
 # add_user_manual.py
 
 A script for manually adding users whose account is unavailable, by a link to any of their posts
