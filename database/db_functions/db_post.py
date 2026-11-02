@@ -2,6 +2,8 @@ from sqlalchemy import update, select, func
 from sqlalchemy.dialects.postgresql import insert
 
 from database.models.Posts import Post
+from database.models.Topics import Topic
+from database.models.Users import User
 from helpers.logger import internal_logger as logger
 
 
@@ -18,6 +20,7 @@ def add_post(
     like_count=0,
     reads=None,
     version=None,
+    forum="ru",
 ):
     """Insert or update a post in the given session via PG UPSERT (ON CONFLICT).
     Only execute; commit/rollback belong to UnitOfWork.
@@ -30,7 +33,8 @@ def add_post(
     overwrite existing annotations.
     """
     values = dict(
-        topic_id=topic_id,
+        topic_id=select(Topic.id).where(Topic.forum == forum, Topic.topic_id == topic_id).scalar_subquery(),
+        author_id=select(User.id).where(User.forum == forum, User.user_id == author_user_id).scalar_subquery(),
         post_number=post_number,
         author_user_id=author_user_id,
         reply_to_post_number=reply_to_post_number,
@@ -41,8 +45,8 @@ def add_post(
         reads=reads,
         version=version,
     )
-    stmt = insert(Post).values(forum_post_id=forum_post_id, **values).on_conflict_do_update(
-        index_elements=["forum_post_id"],
+    stmt = insert(Post).values(forum=forum, forum_post_id=forum_post_id, **values).on_conflict_do_update(
+        index_elements=["forum", "forum_post_id"],
         set_=values,                        # forum_post_id and annotations are not in set_
     )
     session.execute(stmt)
@@ -92,8 +96,10 @@ def update_post_tag_in_part(session, part_id, post_id, tag, theme=None, fit=None
     return result.rowcount
 
 
-def count_topic_posts(session, topic_id):
+def count_topic_posts(session, topic_id, forum="ru"):
     logger.debug("Called function")
     return session.execute(
-        select(func.count()).select_from(Post).where(Post.topic_id == topic_id)
+        select(func.count()).select_from(Post)
+        .join(Topic, Post.topic_id == Topic.id)
+        .where(Topic.forum == forum, Topic.topic_id == topic_id)
     ).scalar()

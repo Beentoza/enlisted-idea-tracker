@@ -27,7 +27,7 @@ from services.architect import build_architect_topics, build_patch_marks, summar
 from services.avatars import avatar_url
 from services.cache import player_cache
 from services.leaders import parse_month
-from services.links import FORUM_TOPIC_URL
+from services.links import FORUM_TOPIC_URLS
 from services.months import month_range
 from templating import templates
 
@@ -227,7 +227,7 @@ async def player_page(
             # the gear is highlighted when the list isn't the default one
             "filters_changed": bool(filters.show) or filters.min_score != DEFAULT_MIN_SCORE,
             "filters_cookie": FILTERS_COOKIE,
-            "forum_topic_url": FORUM_TOPIC_URL,
+            "forum_topic_urls": FORUM_TOPIC_URLS,
             "section_1_visible": settings.section_1_visible,
             "section_3_visible": settings.section_3_visible,
             "section_4_visible": settings.section_4_visible,
@@ -260,7 +260,7 @@ async def _load_player_stats(uow: UnitOfWork, user_id: int) -> dict:
     # every done/near pair, unfiltered: the cache key is only user.id, so a list already cut by
     # one visitor's checkboxes would be served to everyone after them. player_page filters a copy
     idea_rows = await get_implemented_idea_rows(uow.session, user_id)
-    idea_totals = await count_topic_suggestions(uow.session, list({row.topic_id for row in idea_rows}))
+    idea_totals = await count_topic_suggestions(uow.session, list({row.topic_pk for row in idea_rows}))
     # the card and the chart marks stay done + 'вровень' with no score threshold, whatever the visitor picks
     exact_topics = build_architect_topics([row for row in idea_rows if verdict_bucket(row) == "exact"], idea_totals)
     architect_summary = summarize_architect_topics(exact_topics)

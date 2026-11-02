@@ -2,6 +2,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
 from database.models.Topics import Topic
+from database.models.Users import User
 from helpers.logger import internal_logger as logger
 
 
@@ -24,6 +25,7 @@ def add_topic(
     word_count=None,
     status=None,
     pinned_at=None,
+    forum="ru",
 ):
     """Insert or update a topic in the given session via PG UPSERT (ON CONFLICT).
     Only execute; commit/rollback belong to UnitOfWork (same contract as add_user).
@@ -34,6 +36,7 @@ def add_topic(
     page transaction, while UPSERT raises no error.
     """
     values = dict(
+        author_id=select(User.id).where(User.forum == forum, User.user_id == author_user_id).scalar_subquery(),
         author_user_id=author_user_id,
         title=title,
         slug=slug,
@@ -51,24 +54,25 @@ def add_topic(
         status=status,
         pinned_at=pinned_at,
     )
-    stmt = insert(Topic).values(topic_id=topic_id, **values).on_conflict_do_update(
-        index_elements=["topic_id"],
+    stmt = insert(Topic).values(forum=forum, topic_id=topic_id, **values).on_conflict_do_update(
+        index_elements=["forum", "topic_id"],
         set_=values,
     )
-    session.execute(stmt)
+    internal_id = session.execute(stmt.returning(Topic.id)).scalar_one()
     logger.debug(f"Upserted topic {topic_id}: {title}")
+    return internal_id
 
 
 def get_title_created(session, topic_id):
     logger.debug("Called function")
     return session.execute(
-        select(Topic.title, Topic.created_at).where(Topic.topic_id == topic_id)
+        select(Topic.title, Topic.created_at).where(Topic.id == topic_id)
     ).first()
 
 
-def get_last_posted(session, topic_ids):
+def get_last_posted(session, topic_ids, forum="ru"):
     logger.debug("Called function")
     rows = session.execute(
-        select(Topic.topic_id, Topic.last_posted_at).where(Topic.topic_id.in_(topic_ids))
+        select(Topic.topic_id, Topic.last_posted_at).where(Topic.forum == forum, Topic.topic_id.in_(topic_ids))
     ).all()
     return dict(rows)

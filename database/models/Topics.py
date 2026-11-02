@@ -2,7 +2,7 @@ import enum
 
 from sqlalchemy import (
     Column, Integer, BigInteger, SmallInteger, Text, Boolean, DateTime,
-    Enum as SAEnum, text,
+    Enum as SAEnum, text, UniqueConstraint, ForeignKeyConstraint,
 )
 from sqlalchemy.dialects.postgresql import ARRAY
 
@@ -46,8 +46,12 @@ class Topic(Base):
     """
     __tablename__ = "topics"
 
+    forum = Column(Text, nullable=False, server_default="ru")
+
     # --- identity and content ----------------------------------------------
-    topic_id = Column(BigInteger, primary_key=True)   # data['id'], forum id, not autoincrement
+    id = Column(BigInteger, primary_key=True, autoincrement=True)
+    author_id = Column(Integer, nullable=True, index=True)
+    topic_id = Column(BigInteger, nullable=False, autoincrement=False)   # data['id'], forum id, not autoincrement
     title = Column(Text, nullable=True)               # data['title'] (fancy_title is a duplicate, not stored)
     slug = Column(Text, nullable=True)                # data['slug'], to rebuild the URL
     category_id = Column(Integer, nullable=True, index=True)  # data['category_id']
@@ -94,3 +98,10 @@ class Topic(Base):
     cut_retries = Column(SmallInteger, nullable=False, server_default=text("0"))
     cut_fail_reason = Column(Text, nullable=True)
     cut_dropped_ideas = Column(SmallInteger, nullable=False, server_default=text("0"))
+    __table_args__ = (
+        UniqueConstraint("forum", "topic_id", name="uq_topics_forum_topic_id"),
+        UniqueConstraint("id", "forum", name="uq_topics_identity"),
+        ForeignKeyConstraint(["author_id", "forum", "author_user_id"],
+                             ["users.id", "users.forum", "users.user_id"],
+                             name="fk_topics_author_identity"),
+    )

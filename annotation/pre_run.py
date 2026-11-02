@@ -28,24 +28,26 @@ update users set wrapped_checked_at = now(), wrapped_eligible = false
 
 sql_mark_eligible = f"""
 update users set wrapped_eligible = True from
-(select author_user_id
+(select author_id
 from topics
-group by author_user_id
+where forum = 'ru'
+group by author_id
 having count(*) >= {topics_count} union
-select author_user_id
+select author_id
 from posts
-group by author_user_id
+where forum = 'ru'
+group by author_id
 having count(*) >= {posts_count}) p
-where p.author_user_id = users.user_id
+where p.author_id = users.id and users.forum = 'ru'
 """
 
 # posts of this users
 sql_corpus = f"""
 select p.id, p.forum_post_id, p.text_clean, p.created_at, p.part_id, u.id as author_id
 from posts p
-join users u on u.user_id = p.author_user_id
-where p.part_id is not null
-   or (u.wrapped_eligible is true and length(p.text_clean) > {min_text_length})
+join users u on u.id = p.author_id
+where u.forum = 'ru' and (p.part_id is not null
+   or (u.wrapped_eligible is true and length(p.text_clean) > {min_text_length}))
 """
 
 

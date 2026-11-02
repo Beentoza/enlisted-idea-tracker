@@ -1,5 +1,5 @@
 from sqlalchemy import (
-    Column, Integer, SmallInteger, BigInteger, Text, Boolean, DateTime, Float,
+    Column, Integer, SmallInteger, BigInteger, Text, Boolean, DateTime, Float, UniqueConstraint,
 )
 
 from database.base import Base
@@ -8,8 +8,10 @@ from database.base import Base
 class User(Base):
     __tablename__ = "users"
 
+    forum = Column(Text, nullable=False, server_default="ru")
+
     id = Column(Integer, primary_key=True)
-    user_id = Column(BigInteger, nullable=False, unique=True, index=True)
+    user_id = Column(BigInteger, nullable=False, index=True)
     username = Column(Text, nullable=True)
     avatar_template = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=True, index=True)
@@ -42,3 +44,8 @@ class User(Base):
     pixelstorm_id = Column(Text, nullable=True)
 
     site_hidden = Column(Boolean, nullable=False, server_default="false") # True hides the user on the website
+
+    __table_args__ = (
+        UniqueConstraint("forum", "user_id", name="uq_users_forum_user_id"),
+        UniqueConstraint("id", "forum", "user_id", name="uq_users_identity"),
+    )

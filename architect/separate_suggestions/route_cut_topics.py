@@ -7,7 +7,7 @@ from helpers.logger import internal_logger as logger
 
 def _owns_claim(session, topic_id, claimed_at):
     # Serialize every result for this topic, including deletion of old rows.
-    topic = session.execute(select(Topic).where(Topic.topic_id == topic_id)
+    topic = session.execute(select(Topic).where(Topic.id == topic_id)
                             .with_for_update()).scalar_one()
     if topic.cut_status is True or (claimed_at is not None and
             (topic.cut_model is None or topic.cut_started_at != claimed_at)):

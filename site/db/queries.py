@@ -40,6 +40,7 @@ async def search_users(session: AsyncSession, query: str, limit: int = 10) -> li
         select(User.username)
         .where(
             func.lower(User.username).like(f"%{query.lower()}%"),
+            User.forum == "ru",
             User.wrapped_eligible.is_(True),
             User.site_hidden.is_(False),
         )
@@ -59,6 +60,7 @@ async def get_user_by_username(session: AsyncSession, username: str) -> User | N
     """
     stmt = select(User).where(
         func.lower(User.username) == username.lower(),
+        User.forum == "ru",
         User.wrapped_eligible.is_(True),
         User.site_hidden.is_(False),
     )
@@ -70,7 +72,7 @@ async def get_users_page(
     session: AsyncSession, offset: int, limit: int, query: str | None = None
 ) -> tuple[list[User], int]:
     """Case-insensitive like search_users(), see its docstring."""
-    conditions = [User.wrapped_eligible.is_(True)]
+    conditions = [User.forum == "ru", User.wrapped_eligible.is_(True)]
     if query:
         conditions.append(func.lower(User.username).like(f"%{query.lower()}%"))
 
@@ -92,7 +94,7 @@ async def set_user_hidden(session: AsyncSession, username: str, hidden: bool) ->
     """Change user's status to hidden or conversely"""
     stmt = (
         update(User)
-        .where(func.lower(User.username) == username.lower())
+        .where(User.forum == "ru", func.lower(User.username) == username.lower())
         .values(site_hidden=hidden)
         .returning(User)
     )
@@ -130,7 +132,7 @@ async def _count_users_by_month(session: AsyncSession, date_column) -> Sequence[
     month = func.date_trunc("month", date_column.op("AT TIME ZONE")("UTC"))
     stmt = (
         select(month.label("month"), func.count().label("users"))
-        .where(date_column.is_not(None))
+        .where(User.forum == "ru", date_column.is_not(None))
         .group_by(month)
         .order_by(month)
     )
@@ -159,6 +161,7 @@ async def get_forum_monthly_topic_stats(session: AsyncSession) -> Sequence[
             func.count().label("topics"),
             func.count().filter(Topic.category_id == NEWS_CATEGORY_ID).label("news"),
         )
+        .where(Topic.forum == "ru")
         .group_by(TOPIC_MONTH_UTC)
         .order_by(TOPIC_MONTH_UTC)
     )
@@ -216,7 +219,7 @@ async def get_tone_counts(session: AsyncSession) -> list[tuple[str, int]]:
     """How many analyzed posts got each tone, most common first"""
     stmt = (
         select(Post.tag, func.count())
-        .where(Post.tag.isnot(None))
+        .where(Post.forum == "ru", Post.tag.isnot(None))
         .group_by(Post.tag)
         .order_by(func.count().desc())
     )
@@ -284,8 +287,9 @@ async def get_theme_records(session: AsyncSession, user_id: int) -> list[dict]:
 async def get_theme_messages(session: AsyncSession, user_id: int, part_id: int, theme_id: int) -> list[dict]:
     """Messages of one theme, limited to the given author so a part_id can't be used to read someone else's"""
     stmt = (
-        select(Post.text_clean, Post.topic_id, Post.post_number)
-        .join(User, User.user_id == Post.author_user_id)
+        select(Post.text_clean, Topic.topic_id, Post.post_number)
+        .join(Topic, Topic.id == Post.topic_id)
+        .join(User, User.id == Post.author_id)
         .where(
             User.id == user_id,
             Post.part_id == part_id,
@@ -312,6 +316,8 @@ async def get_implemented_idea_rows(session: AsyncSession, user_id: int) -> Sequ
     stmt = (
         select(
             Topic.topic_id,
+            Topic.id.label("topic_pk"),
+            Topic.forum,
             Topic.title.label("topic_title"),
             Topic.created_at.label("topic_created_at"),
             Suggestion.id.label("suggestion_id"),
@@ -327,11 +333,11 @@ async def get_implemented_idea_rows(session: AsyncSession, user_id: int) -> Sequ
             SuggestionPatchnote.scope,
             SuggestionCandidate.ce_score,
         )
-        .join(Suggestion, Suggestion.topic_id == Topic.topic_id)
+        .join(Suggestion, Suggestion.topic_id == Topic.id)
         .join(SuggestionPatchnote, SuggestionPatchnote.suggestion_id == Suggestion.id)
         .join(PatchNote, PatchNote.id == SuggestionPatchnote.patchnote_id)
         .join(Update, Update.news_id == PatchNote.patchnote_topic_id)
-        .join(User, User.user_id == Topic.author_user_id)
+        .join(User, User.id == Topic.author_id)
         # both keys: the candidate table has a row per (idea, line), joined by the idea alone
         # every judged line would repeat once per candidate of that idea
         .outerjoin(SuggestionCandidate, and_(
@@ -371,10 +377,10 @@ def _patchnote_authors():
     asked for it, i.e. distinct topic authors, hidden users left out. Lines without ideas are absent.
     """
     return (
-        select(SuggestionPatchnote.patchnote_id, func.count(distinct(Topic.author_user_id)).label("authors"))
+        select(SuggestionPatchnote.patchnote_id, func.count(distinct(Topic.author_id)).label("authors"))
         .join(Suggestion, Suggestion.id == SuggestionPatchnote.suggestion_id)
-        .join(Topic, Topic.topic_id == Suggestion.topic_id)
-        .join(User, User.user_id == Topic.author_user_id)
+        .join(Topic, Topic.id == Suggestion.topic_id)
+        .join(User, User.id == Topic.author_id)
         .where(*IMPLEMENTED, User.site_hidden.is_(False))
         .group_by(SuggestionPatchnote.patchnote_id)
         .subquery()
@@ -462,12 +468,12 @@ async def get_news_idea_authors(session: AsyncSession, news_id: int) -> Sequence
             SuggestionPatchnote.patchnote_id,
             User.username,
             User.avatar_template,
-            User.wrapped_eligible.is_(True).label("has_profile"),
+            and_(User.forum == "ru", User.wrapped_eligible.is_(True)).label("has_profile"),
         )
         .join(PatchNote, PatchNote.id == SuggestionPatchnote.patchnote_id)
         .join(Suggestion, Suggestion.id == SuggestionPatchnote.suggestion_id)
-        .join(Topic, Topic.topic_id == Suggestion.topic_id)
-        .join(User, User.user_id == Topic.author_user_id)
+        .join(Topic, Topic.id == Suggestion.topic_id)
+        .join(User, User.id == Topic.author_id)
         .where(PatchNote.patchnote_topic_id == news_id, *IMPLEMENTED, User.site_hidden.is_(False))
         .distinct()
     )
@@ -480,8 +486,10 @@ async def get_patchnote_idea_rows(session: AsyncSession, patchnote_id: int) -> S
         select(
             User.id.label("author_id"),
             User.username,
-            User.wrapped_eligible.is_(True).label("has_profile"),
+            and_(User.forum == "ru", User.wrapped_eligible.is_(True)).label("has_profile"),
             Topic.topic_id,
+            Topic.id.label("topic_pk"),
+            Topic.forum,
             Topic.title.label("topic_title"),
             Topic.created_at.label("topic_created_at"),
             # the opening post's likes, i.e. support for the suggestion itself: Topic.like_count also
@@ -494,9 +502,9 @@ async def get_patchnote_idea_rows(session: AsyncSession, patchnote_id: int) -> S
         )
         .select_from(SuggestionPatchnote)
         .join(Suggestion, Suggestion.id == SuggestionPatchnote.suggestion_id)
-        .join(Topic, Topic.topic_id == Suggestion.topic_id)
-        .join(Post, (Post.topic_id == Topic.topic_id) & (Post.post_number == 1))
-        .join(User, User.user_id == Topic.author_user_id)
+        .join(Topic, Topic.id == Suggestion.topic_id)
+        .join(Post, (Post.topic_id == Topic.id) & (Post.post_number == 1))
+        .join(User, User.id == Topic.author_id)
         .where(SuggestionPatchnote.patchnote_id == patchnote_id, *IMPLEMENTED, User.site_hidden.is_(False))
     )
     result = await session.execute(stmt)
@@ -781,25 +789,25 @@ def _players(month_to: date):
     )
     idea_lines = (
         select(
-            Topic.author_user_id,
+            Topic.author_id,
             PatchNote.patchnote_topic_id.label("news_id"),
             func.min(PatchNote.num).label("num"),
         )
-        .join(Suggestion, Suggestion.topic_id == Topic.topic_id)
+        .join(Suggestion, Suggestion.topic_id == Topic.id)
         .join(SuggestionPatchnote, SuggestionPatchnote.suggestion_id == Suggestion.id)
         .join(PatchNote, PatchNote.id == SuggestionPatchnote.patchnote_id)
         # inner join like get_implemented_idea_rows: a line whose news isn't imported isn't on the profile either
         .join(Update, Update.news_id == PatchNote.patchnote_topic_id)
         .where(*IMPLEMENTED)
-        .group_by(Topic.author_user_id, Suggestion.id, PatchNote.patchnote_topic_id)
+        .group_by(Topic.author_id, Suggestion.id, PatchNote.patchnote_topic_id)
         .subquery()
     )
     ideas = (
         select(
-            idea_lines.c.author_user_id,
+            idea_lines.c.author_id,
             func.count(distinct(tuple_(idea_lines.c.news_id, idea_lines.c.num))).label("ideas"),
         )
-        .group_by(idea_lines.c.author_user_id)
+        .group_by(idea_lines.c.author_id)
         .subquery()
     )
     return (
@@ -814,8 +822,8 @@ def _players(month_to: date):
             func.coalesce(ideas.c.ideas, 0).label("ideas"),
         )
         .outerjoin(activity, activity.c.user_id == User.id)
-        .outerjoin(ideas, ideas.c.author_user_id == User.user_id)
-        .where(User.wrapped_eligible.is_(True), User.site_hidden.is_(False))
+        .outerjoin(ideas, ideas.c.author_id == User.id)
+        .where(User.forum == "ru", User.wrapped_eligible.is_(True), User.site_hidden.is_(False))
         .subquery("players")
     )
 

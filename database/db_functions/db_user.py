@@ -2,23 +2,24 @@ from sqlalchemy import select, update, func
 from sqlalchemy.dialects.postgresql import insert
 from database.models.Users import User
 from database.models.Posts import Post
+from database.models.Topics import Topic
 from helpers.logger import internal_logger as logger
 
-def get_all_users(session):
+def get_all_users(session, forum="ru"):
     """Return all users as a list of (user_id, username), for the enrichment
     pass (dates from the profile). Only select; UnitOfWork owns the transaction.
     """
-    return session.execute(select(User.user_id, User.username)).all()
+    return session.execute(select(User.user_id, User.username).where(User.forum == forum)).all()
 
 
-def update_user_dates(session, user_id, created_at=None, last_seen_at=None, hidden=None):
+def update_user_dates(session, user_id, created_at=None, last_seen_at=None, hidden=None, forum="ru"):
     session.execute(
         update(User)
-        .where(User.user_id == user_id)
+        .where(User.forum == forum, User.user_id == user_id)
         .values(created_at=func.least(created_at, User.created_at,
-                                      select(func.min(Post.created_at)).where(Post.author_user_id==User.user_id).scalar_subquery()
+                                      select(func.min(Post.created_at)).where(Post.author_id==User.id).scalar_subquery()
                                       ), last_seen_at=func.greatest(last_seen_at, User.last_seen_at,
-                                                                  select(func.max(Post.created_at)).where(Post.author_user_id==User.user_id).scalar_subquery()
+                                                                  select(func.max(Post.created_at)).where(Post.author_id==User.id).scalar_subquery()
                                                                   ), hidden=hidden)
     )
 
@@ -31,6 +32,7 @@ def add_user(
     hidden=None,
     primary_group_name=None,
     pixelstorm_id=None,
+    forum="ru",
 ):
     """Insert or update a user in the given session via PG UPSERT (ON CONFLICT).
     Only execute; commit/rollback belong to UnitOfWork.
@@ -48,6 +50,7 @@ def add_user(
     changes (rename, group change) still go through: a non-NULL excluded wins.
     """
     ins = insert(User).values(
+        forum=forum,
         user_id=user_id,
         username=username,
         avatar_template=avatar_template,
@@ -57,7 +60,7 @@ def add_user(
     )
     x = ins.excluded  # values proposed for insertion
     stmt = ins.on_conflict_do_update(
-        index_elements=["user_id"],
+        index_elements=["forum", "user_id"],
         set_={
             "username": func.coalesce(x.username, User.username),
             "avatar_template": func.coalesce(x.avatar_template, User.avatar_template),
@@ -67,6 +70,7 @@ def add_user(
         },
     )
     session.execute(stmt)
+    _link_authors(session, [user_id], forum)
     logger.debug(f"Upserted user {username}")
 
 
@@ -77,7 +81,7 @@ _POST_USER_FIELDS = (
 )
 
 
-def add_users_bulk(session, users_by_id):
+def add_users_bulk(session, users_by_id, forum="ru"):
     """Bulk user upsert: one multi-row INSERT ... ON CONFLICT instead of an
     execute per user. Used by the post crawl, where authors are many and
     repeat: distinct users are collected per UoW and written at once.
@@ -91,14 +95,28 @@ def add_users_bulk(session, users_by_id):
     if not users_by_id:
         return
     rows = [
-        {"user_id": uid, **{f: fields.get(f) for f in _POST_USER_FIELDS}}
+        {"forum": forum, "user_id": uid, **{f: fields.get(f) for f in _POST_USER_FIELDS}}
         for uid, fields in users_by_id.items()
     ]
     ins = insert(User).values(rows)
     x = ins.excluded
     stmt = ins.on_conflict_do_update(
-        index_elements=["user_id"],
+        index_elements=["forum", "user_id"],
         set_={f: func.coalesce(getattr(x, f), getattr(User, f)) for f in _POST_USER_FIELDS},
     )
     session.execute(stmt)
+    _link_authors(session, list(users_by_id), forum)
     logger.debug(f"Bulk upserted {len(rows)} users")
+
+
+def _link_authors(session, user_ids, forum):
+    for model in (Topic, Post):
+        session.execute(
+            update(model)
+            .where(model.forum == forum, User.forum == forum,
+                   model.author_user_id == User.user_id,
+                   User.user_id.in_(user_ids),
+                   model.author_id.is_distinct_from(User.id))
+            .values(author_id=User.id)
+            .execution_options(synchronize_session=False)
+        )

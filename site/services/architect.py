@@ -28,8 +28,10 @@ def build_architect_topics(rows: Sequence[Row[tuple]], totals: dict[int, int]) -
     """
     topics: dict[int, dict] = {}
     for row in rows:
-        topic = topics.setdefault(row.topic_id, {
+        topic = topics.setdefault(row.topic_pk, {
             "topic_id": row.topic_id,
+            "topic_pk": row.topic_pk,
+            "forum": row.forum,
             "title": row.topic_title,
             "created_at": row.topic_created_at,
             "ideas": {},
@@ -69,10 +71,11 @@ def build_architect_topics(rows: Sequence[Row[tuple]], totals: dict[int, int]) -
             })
         architect_topics.append({
             "topic_id": topic["topic_id"],
+            "forum": topic["forum"],
             "title": topic["title"],
             "created_at": topic["created_at"],
             "done": len(ideas),
-            "total": totals.get(topic["topic_id"], len(ideas)),
+            "total": totals.get(topic["topic_pk"], len(ideas)),
             "ideas": ideas,
         })
 
@@ -146,7 +149,7 @@ def pick_idea_authors(rows: Sequence[Row[tuple]], popular_limit: int = 4) -> tup
     """
     by_topic: dict[int, Row[tuple]] = {}
     for row in sorted(rows, key=lambda row: row.suggestion_num):
-        by_topic.setdefault(row.topic_id, row)
+        by_topic.setdefault(row.topic_pk, row)
     if not by_topic:
         return [], 0
 

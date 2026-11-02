@@ -154,7 +154,7 @@
                         <summary>
                             <span class="architect-topic-title">{{ topic.title }}</span>
                             {# a link inside <summary> opens the topic instead of toggling the block #}
-                            <a class="architect-link" href="{{ forum_topic_url.format(topic.topic_id) }}" target="_blank" rel="noopener" title="Открыть тему на форуме">↗</a>
+                            <a class="architect-link" href="{{ forum_topic_urls[topic.forum].format(topic.topic_id) }}" target="_blank" rel="noopener" title="Открыть тему на форуме">↗</a>
                             <span class="architect-topic-count">{{ topic.done }} из {{ topic.total }} {{ ideas_word(topic.total) }}</span>
                         </summary>
                         {% for idea in topic.ideas %}

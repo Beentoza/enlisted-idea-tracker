@@ -31,6 +31,7 @@ from helpers.logger import internal_logger as logger
 # status IS NOT TRUE rather than != True: comparing with NULL yields NULL, and
 # a fresh topic would drop out of the selection. Same set as _FREE in db_authorpart.
 _FREE = (
+    Topic.forum == "ru",
     Topic.category_id.in_(constants.SUG_CATS),
     Topic.cut_model.is_(None),
     Topic.cut_status.is_not(True),
@@ -38,7 +39,7 @@ _FREE = (
 )
 
 _COLS = (
-    Topic.topic_id,
+    Topic.id.label("topic_id"),
     Topic.cut_tokens_input.label("tokens_input"),
     Topic.cut_tokens_output.label("tokens_output"),
 )
@@ -103,8 +104,8 @@ def get_topic_body(session, topic_id):
     """
     logger.debug("Called function")
     stmt = (select(Topic.title, Post.cooked, Post.text_clean)
-            .join(Post, Post.topic_id == Topic.topic_id)
-            .where(Topic.topic_id == topic_id, Post.post_number == 1)
+            .join(Post, Post.topic_id == Topic.id)
+            .where(Topic.id == topic_id, Post.post_number == 1)
             .order_by(Post.forum_post_id)
             .limit(1))
     return session.execute(stmt).first()
@@ -126,7 +127,7 @@ def get_bugged_topics(session, timer):
     logger.debug("Called function")
     cutoff = datetime.now(timezone.utc) - timedelta(minutes=timer)
     rows = session.execute(
-        select(Topic.topic_id)
+        select(Topic.id.label("topic_id"))
         .where(Topic.cut_status.is_not(True),
                Topic.cut_model.is_not(None),
                Topic.cut_started_at < cutoff)
@@ -139,13 +140,13 @@ def get_bugged_topics(session, timer):
 def get_topics_without_budget(session):
     logger.debug("Called function")
     first_post = (select(Post.cooked, Post.text_clean)
-                  .where(Post.topic_id == Topic.topic_id, Post.post_number == 1)
+                  .where(Post.topic_id == Topic.id, Post.post_number == 1)
                   .order_by(Post.forum_post_id)
                   .limit(1)
                   .lateral())
-    stmt = (select(Topic.topic_id, Topic.title, first_post.c.cooked, first_post.c.text_clean)
+    stmt = (select(Topic.id.label("topic_id"), Topic.title, first_post.c.cooked, first_post.c.text_clean)
             .join(first_post, first_post.c.cooked.is_not(None))
-            .where(Topic.category_id.in_(constants.SUG_CATS),
+            .where(Topic.forum == "ru", Topic.category_id.in_(constants.SUG_CATS),
                    Topic.title.is_not(None),
                    Topic.cut_tokens_input.is_(None))
             .order_by(Topic.topic_id))
@@ -158,7 +159,10 @@ def get_topics_without_budget(session):
 
 def set_cut_budgets(session, rows):
     logger.debug("Called function")
-    session.execute(update(Topic), rows)
+    values = [{"id": row["topic_id"],
+               **{key: value for key, value in row.items() if key != "topic_id"}}
+              for row in rows]
+    session.execute(update(Topic), values)
     return len(rows)
 
 
@@ -173,7 +177,7 @@ def update_topic(session, topic_id, model):
     logger.debug("Called function")
     result = session.execute(
         update(Topic)
-        .where(Topic.topic_id == topic_id)
+        .where(Topic.id == topic_id)
         .values(cut_model=model, cut_started_at=datetime.now(timezone.utc))
     )
     return result.rowcount
@@ -201,7 +205,7 @@ def cut_success(session, topic_id, ideas, dropped=0):
     session.execute(delete(Suggestion).where(Suggestion.topic_id == topic_id))
     result = session.execute(
         select(Topic.created_at)
-        .where(Topic.topic_id==topic_id))
+        .where(Topic.id==topic_id))
     created_at = result.scalar()
 
 
@@ -214,7 +218,7 @@ def cut_success(session, topic_id, ideas, dropped=0):
 
     session.execute(
         update(Topic)
-        .where(Topic.topic_id == topic_id)
+        .where(Topic.id == topic_id)
         .values(cut_status=True, cut_fail_reason=None, cut_dropped_ideas=dropped)
     )
     return len(rows)
@@ -237,7 +241,7 @@ def cut_failed(session, topic_id, reason):
     logger.debug("Called function")
     result = session.execute(
         update(Topic)
-        .where(Topic.topic_id == topic_id)
+        .where(Topic.id == topic_id)
         .values(cut_status=False, cut_model=None, cut_started_at=None,
                 cut_retries=Topic.cut_retries + 1, cut_fail_reason=reason)
     )
@@ -259,7 +263,7 @@ def cut_oversized(session, topic_id):
     logger.debug("Called function")
     result = session.execute(
         update(Topic)
-        .where(Topic.topic_id == topic_id)
+        .where(Topic.id == topic_id)
         .values(cut_status=False, cut_model=None, cut_started_at=None,
                 cut_retries=constants.MAX_CUT_RETRIES, cut_fail_reason="max_tokens")
     )
@@ -280,7 +284,7 @@ def release_topic(session, topic_id):
     logger.debug("Called function")
     result = session.execute(
         update(Topic)
-        .where(Topic.topic_id == topic_id)
+        .where(Topic.id == topic_id)
         .values(cut_model=None, cut_status=None, cut_started_at=None)
     )
     return result.rowcount
@@ -408,7 +412,7 @@ def update_suggestions_check_time(session, ids):
 def get_suggestions_for_matching(session, until=None):
     stmt = (
         select(Suggestion.id, Suggestion.suggestion, Suggestion.embedding, Topic.created_at)
-        .join(Topic, Topic.topic_id==Suggestion.topic_id)
+        .join(Topic, Topic.id==Suggestion.topic_id)
         .where(Suggestion.embedding.is_not(None))
         .order_by(Suggestion.id)
     )
@@ -426,13 +430,14 @@ def get_last_data_checked_suggestion(session):
     stmt = (
         select(Topic.created_at)
         .where(
+            Topic.forum == "ru",
             Topic.category_id.in_(constants.SUG_CATS),
             or_(
                 # Not cut yet, with attempts remaining.
                 and_(Topic.cut_status.is_not(True),
                      Topic.cut_retries < constants.MAX_CUT_RETRIES),
                 exists().where(
-                    Suggestion.topic_id == Topic.topic_id,
+                    Suggestion.topic_id == Topic.id,
                     or_(
                         Suggestion.embedding.is_(None),
                         Suggestion.qwen_embedding.is_(None),
@@ -447,7 +452,7 @@ def get_last_data_checked_suggestion(session):
     if data is None:
         stmt = (
             select(Topic.created_at)
-            .where(Topic.category_id.in_(constants.SUG_CATS))
+            .where(Topic.forum == "ru", Topic.category_id.in_(constants.SUG_CATS))
             .order_by(Topic.created_at.desc())
             .limit(1)
         )

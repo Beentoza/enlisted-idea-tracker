@@ -5,6 +5,7 @@ from database.models.Users import User
 from database.models.AuthorMonth import AuthorMonth
 from database.models.AuthorPart import AuthorPart
 from database.models.Suggestions import Suggestion
+from database.models.SuggestionTranslations import SuggestionTranslation
 from database.models.Updates import Update
 from database.models.PatchNotes import PatchNote
 from database.models.PatchBlocks import PatchBlock
@@ -17,6 +18,6 @@ from database.models.UserMonthStats import user_month_stats
 from database.models.SuggestionSimilarCandidates import SuggestionSimilarCandidate
 
 __all__ = ["Topic", "Post", "User", "AuthorMonth",
-           "AuthorPart", "Suggestion", "Update", "PatchNote", "PatchBlock",
+           "AuthorPart", "Suggestion", "SuggestionTranslation", "Update", "PatchNote", "PatchBlock",
            "SuggestionPatchnote", "SiteSettings", "PageView", "SuggestionCandidate", "PairVote", "user_month_stats",
            "SuggestionSimilarCandidate"]

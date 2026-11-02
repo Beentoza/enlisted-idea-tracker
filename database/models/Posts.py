@@ -1,6 +1,6 @@
 from sqlalchemy import (
     Column, Integer, BigInteger, SmallInteger, Text, DateTime,
-    ForeignKey, Index,
+    ForeignKey, Index, UniqueConstraint, ForeignKeyConstraint,
 )
 
 from database.base import Base
@@ -9,9 +9,12 @@ from database.base import Base
 class Post(Base):
     __tablename__ = "posts"
 
+    forum = Column(Text, nullable=False, server_default="ru")
+
     id = Column(Integer, primary_key=True)  # internal id
-    forum_post_id = Column(BigInteger, nullable=False, unique=True)  # post['id']
-    topic_id = Column(BigInteger, ForeignKey("topics.topic_id"), nullable=False, index=True)
+    forum_post_id = Column(BigInteger, nullable=False)  # post['id']
+    topic_id = Column(BigInteger, nullable=False, index=True)
+    author_id = Column(Integer, nullable=True, index=True)
     post_number = Column(Integer, nullable=True)  # number in the topic
 
 
@@ -40,6 +43,12 @@ class Post(Base):
     fit = Column(Text, nullable=True)            # core / related / none
 
     __table_args__ = (
+        UniqueConstraint("forum", "forum_post_id", name="uq_posts_forum_post_id"),
+        ForeignKeyConstraint(["topic_id", "forum"], ["topics.id", "topics.forum"],
+                             name="fk_posts_topic_identity"),
+        ForeignKeyConstraint(["author_id", "forum", "author_user_id"],
+                             ["users.id", "users.forum", "users.user_id"],
+                             name="fk_posts_author_identity"),
 
         Index("ix_posts_topic_post_number", "topic_id", "post_number"),
         Index("ix_posts_author_created", "author_user_id", "created_at"),

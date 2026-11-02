@@ -12,7 +12,7 @@ class Suggestion(Base):
     __tablename__ = "suggestions"
 
     id = Column(Integer, primary_key=True)
-    topic_id = Column(BigInteger, ForeignKey("topics.topic_id", name="fk_suggestions_topic"),
+    topic_id = Column(BigInteger, ForeignKey("topics.id", name="fk_suggestions_topic"),
                       nullable=False)
     num = Column(SmallInteger, nullable=False)
     suggestion = Column(Text, nullable=False)
@@ -20,6 +20,7 @@ class Suggestion(Base):
     anchor = Column(Text, nullable=True)
     embedding = Column(ARRAY(REAL), nullable=True)
     qwen_embedding = Column(ARRAY(REAL), nullable=True)
+    qwen_embedding_en = Column(ARRAY(REAL), nullable=True)
 
     judge_created_at = Column(DateTime(timezone=True), nullable=True)
     judge_model = Column(Text, nullable=True)

@@ -29,7 +29,7 @@ from schemas import (
     UpdateListResponse,
 )
 from services.architect import pick_idea_authors
-from services.links import FORUM_TOPIC_URL, NEWS_URL
+from services.links import FORUM_TOPIC_URLS, NEWS_URL
 from services.news import build_news_body, group_idea_authors
 from templating import templates
 
@@ -75,7 +75,7 @@ async def patchnote_ideas(request: Request, patchnote_id: int, uow: UnitOfWork =
             username=row.username,
             has_profile=row.has_profile,
             topic_title=row.topic_title,
-            topic_url=FORUM_TOPIC_URL.format(row.topic_id),
+            topic_url=FORUM_TOPIC_URLS[row.forum].format(row.topic_id),
             topic_created_at=row.topic_created_at.date(),
             topic_likes=row.like_count or 0,
             suggestion_id=row.suggestion_id,
