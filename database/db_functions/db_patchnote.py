@@ -22,34 +22,34 @@ _FREE = (
 
 
 
-def get_topic(session):
+async def get_topic(session):
     logger.debug("Called function")
     stmt = (select(Update.news_id, Update.title, Update.text, Update.images)
             .where(*_FREE)
             .order_by(Update.news_id)
             .limit(1)
             .with_for_update(skip_locked=True))
-    return session.execute(stmt).first()
+    return (await session.execute(stmt)).first()
 
 
 
-def get_bugged_updates(session, timer):
+async def get_bugged_updates(session, timer):
     logger.debug("Called function")
     cutoff = datetime.now(timezone.utc) - timedelta(minutes=timer)
-    rows = session.execute(
+    rows = (await session.execute(
         select(Update.news_id)
         .where(Update.status.is_not(True),
                Update.took_at.is_not(None),
                Update.took_at < cutoff)
         .order_by(Update.news_id)
         .with_for_update(skip_locked=True)
-    ).all()
+    )).all()
     return rows
 
 
-def update_topic(session, note_id):
+async def update_topic(session, note_id):
     logger.debug("Called function")
-    result = session.execute(
+    result = await session.execute(
         update(Update)
         .where(Update.news_id == note_id)
         .values(took_at=datetime.now(timezone.utc))
@@ -57,10 +57,10 @@ def update_topic(session, note_id):
     return result.rowcount
 
 
-def successful_patchnote(session, note_id, blocks, notes):
+async def successful_patchnote(session, note_id, blocks, notes):
     logger.debug("Called function")
-    session.execute(delete(PatchNote).where(PatchNote.patchnote_topic_id == note_id))
-    session.execute(delete(PatchBlock).where(PatchBlock.news_id == note_id))
+    await session.execute(delete(PatchNote).where(PatchNote.patchnote_topic_id == note_id))
+    await session.execute(delete(PatchBlock).where(PatchBlock.news_id == note_id))
 
     block_rows = [
         {"news_id": note_id, "source": block["source"], "source_id": block["source_id"],
@@ -68,7 +68,7 @@ def successful_patchnote(session, note_id, blocks, notes):
         for block in blocks
     ]
     if block_rows:
-        session.execute(PatchBlock.__table__.insert(), block_rows)
+        await session.execute(PatchBlock.__table__.insert(), block_rows)
 
     note_rows = [
         {"patchnote_topic_id": note_id, "num": num, "source": note["source"],
@@ -78,9 +78,9 @@ def successful_patchnote(session, note_id, blocks, notes):
         for num, note in enumerate(notes, start=1)
     ]
     if note_rows:
-        session.execute(PatchNote.__table__.insert(), note_rows)
+        await session.execute(PatchNote.__table__.insert(), note_rows)
 
-    session.execute(
+    await session.execute(
         update(Update)
         .where(Update.news_id == note_id)
         .values(status=True)
@@ -88,18 +88,18 @@ def successful_patchnote(session, note_id, blocks, notes):
     return len(note_rows)
 
 
-def failed_patchnote(session, note_id):
+async def failed_patchnote(session, note_id):
     logger.debug("Called function")
-    session.execute(
+    await session.execute(
         update(Update)
         .where(Update.news_id == note_id)
         .values(status=False, took_at=None, retries=func.coalesce(Update.retries, 0) + 1)
     )
 
 
-def release_patchnote(session, note_id):
+async def release_patchnote(session, note_id):
     logger.debug("Called function")
-    result = session.execute(
+    result = await session.execute(
         update(Update)
         .where(Update.news_id == note_id)
         .values(status=None, took_at=None)
@@ -107,23 +107,23 @@ def release_patchnote(session, note_id):
     return result.rowcount
 
 
-def get_unembedded(session, limit):
+async def get_unembedded(session, limit):
     logger.debug("Called function")
     stmt = (select(PatchNote.id, PatchNote.patchnote)
             .where(PatchNote.embedding.is_(None))
             .order_by(PatchNote.id)
             .limit(limit))
-    return session.execute(stmt).all()
+    return (await session.execute(stmt)).all()
 
 
-def set_embeddings(session, rows):
+async def set_embeddings(session, rows):
     logger.debug("Called function")
-    session.execute(update(PatchNote), rows)
+    await session.execute(update(PatchNote), rows)
     return len(rows)
 
-def get_patchnote_data(session, limit, until):
+async def get_patchnote_data(session, limit, until):
     result = (
-        session.execute
+        await session.execute
             (
             select(PatchNote.id, PatchNote.proof, PatchNote.change, PatchNote.scope, PatchNote.patchnote, PatchNote.embedding, Update.published_at)
             .join(Update, PatchNote.patchnote_topic_id==Update.news_id)
@@ -135,8 +135,8 @@ def get_patchnote_data(session, limit, until):
     return result.all()
 
 
-def mark_patchnotes_checked(session, ids):
-    session.execute(
+async def mark_patchnotes_checked(session, ids):
+    await session.execute(
         update(PatchNote)
         .where(PatchNote.id.in_(ids))
         .values(checked=True)

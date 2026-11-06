@@ -10,11 +10,11 @@ from get_data.gather_news import fetch
 from format_data.architect.separate_patchnotes import AI_request, validate_response
 
 
-def take_update(*, session_local):
+async def take_update(*, session_local):
     """Taking update topic which is not taken yet or failed"""
     logger.debug("Called function")
-    with UnitOfWork(session_local) as uow:
-        data = db_patchnote.get_topic(uow.session) # id, title, text, images
+    async with UnitOfWork(session_local) as uow:
+        data = await db_patchnote.get_topic(uow.session) # id, title, text, images
 
     if data:
         logger.debug(f"Took topic {data[0]}")
@@ -73,14 +73,14 @@ def validate_answer(response, sent_blocks, sent_images):
     return validate_response.format_answer(response, sent_blocks, sent_images)
 
 
-def store_patchnotes(note_id, blocks, patchnotes, *, session_local):
-    with UnitOfWork(session_local) as uow:
-        return db_patchnote.successful_patchnote(uow.session, note_id, blocks, patchnotes)
+async def store_patchnotes(note_id, blocks, patchnotes, *, session_local):
+    async with UnitOfWork(session_local) as uow:
+        return await db_patchnote.successful_patchnote(uow.session, note_id, blocks, patchnotes)
 
 
-def drop_patchnote(note_id, *, session_local):
-    with UnitOfWork(session_local) as uow:
-        db_patchnote.failed_patchnote(uow.session, note_id)
+async def drop_patchnote(note_id, *, session_local):
+    async with UnitOfWork(session_local) as uow:
+        await db_patchnote.failed_patchnote(uow.session, note_id)
 
 
 async def sweep_orphans(*, session_local) -> None:
@@ -89,10 +89,10 @@ async def sweep_orphans(*, session_local) -> None:
     logger.info("Cleaner started work")
     while True:
 
-        with UnitOfWork(session_local) as uow:
-            rows = db_patchnote.get_bugged_updates(uow.session, constants.PATCH_DEADLINE_MIN)
+        async with UnitOfWork(session_local) as uow:
+            rows = await db_patchnote.get_bugged_updates(uow.session, constants.PATCH_DEADLINE_MIN)
             for (news_id,) in rows:
-                db_patchnote.release_patchnote(uow.session, news_id)
+                await db_patchnote.release_patchnote(uow.session, news_id)
 
         await asyncio.sleep(constants.PATCH_SWEEPER_POLL_SEC)
 
@@ -101,24 +101,24 @@ async def launch_patchnotes(worker_no: int = 0, *, session_local) -> None:
     tag = f"{constants.LLM_MODEL}#{worker_no}"
     logger.info(f"{tag} started work")
     while True:
-        data = take_update(session_local=session_local)
+        data = await take_update(session_local=session_local)
         if data is None:
             logger.info(f"{tag}: no free updates left, band is closed")
             break
 
-        request_text, sent_blocks, sent_images = serialize(data)
+        request_text, sent_blocks, sent_images = await asyncio.to_thread(serialize, data)
         logger.info(f"{tag}: update {data['id']} serialized into {len(request_text)} parts")
 
-        ai_response = AI_request.separate(request_text)
+        ai_response = await asyncio.to_thread(AI_request.separate, request_text)
 
         edits, blocks, fail_reason = await asyncio.to_thread(
             validate_answer, ai_response, sent_blocks, sent_images)
 
         if edits is None:
             logger.warning(f"{tag}: update {data['id']} dropped: {fail_reason}")
-            await asyncio.to_thread(drop_patchnote, data['id'], session_local=session_local)
+            await drop_patchnote(data['id'], session_local=session_local)
         else:
-            stored = await asyncio.to_thread(store_patchnotes, data['id'], blocks, edits, session_local=session_local)
+            stored = await store_patchnotes(data['id'], blocks, edits, session_local=session_local)
             logger.success(f"{tag}: update {data['id']} stored {stored} patchnotes "
                            f"from {len(blocks)} blocks")
 
@@ -145,7 +145,7 @@ async def router() -> None:
             await asyncio.get_running_loop().shutdown_default_executor()
         logger.info("All workers are done, cleaner stopped")
     finally:
-        engine.dispose()
+        await engine.dispose()
 
 
 if __name__ == "__main__":

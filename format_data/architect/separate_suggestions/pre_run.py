@@ -1,3 +1,4 @@
+import asyncio
 import constants
 from database.factory import create_session_factory
 from database.uow import UnitOfWork
@@ -14,19 +15,19 @@ def _budget(topic_id, title, cooked, text_clean):
     return {"topic_id": topic_id, "cut_tokens_input": tokens_input, "cut_tokens_output": tokens_output}
 
 
-def pre_run():
+async def pre_run():
     engine, session_local = create_session_factory(
         constants.SYNC_POOL_SIZE, constants.SYNC_MAX_OVERFLOW, constants.SYNC_POOL_TIMEOUT,
     )
     try:
-        with UnitOfWork(session_local) as uow:
-            rows = [_budget(*row) for row in db_suggestion.get_topics_without_budget(uow.session)]
-            db_suggestion.set_cut_budgets(uow.session, rows)
+        async with UnitOfWork(session_local) as uow:
+            rows = [_budget(*row) for row in await db_suggestion.get_topics_without_budget(uow.session)]
+            await db_suggestion.set_cut_budgets(uow.session, rows)
         logger.info(f"topics.cut_tokens: {len(rows)} rows")
         logger.success("pre_run done")
     finally:
-        engine.dispose()
+        await engine.dispose()
 
 
 if __name__ == "__main__":
-    pre_run()
+    asyncio.run(pre_run())

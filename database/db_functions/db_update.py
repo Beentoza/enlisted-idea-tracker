@@ -4,7 +4,7 @@ from sqlalchemy.dialects.postgresql import insert
 from database.models.Updates import Update
 from helpers.logger import internal_logger as logger
 
-def add_update(session, news_id, title, text, published_at, site_tag=None, images=None):
+async def add_update(session, news_id, title, text, published_at, site_tag=None, images=None):
     """Insert or update a news item in the given session via PG UPSERT.
     Only execute; commit/rollback belong to UnitOfWork (same contract as add_topic).
 
@@ -26,14 +26,14 @@ def add_update(session, news_id, title, text, published_at, site_tag=None, image
         index_elements=["news_id"],
         set_=values,
     )
-    session.execute(stmt)
+    await session.execute(stmt)
     logger.debug(f"Upserted news {news_id}: {title}")
 
 
-def get_stored_news_ids(session):
+async def get_stored_news_ids(session):
     """Ids of news already stored in the database, for an incremental run.
 
     Returns a set: the crawl checks the news list against it before opening an
     article, so what is saved is requests to the external site, not database rows.
     """
-    return {row[0] for row in session.execute(select(Update.news_id)).all()}
+    return {row[0] for row in (await session.execute(select(Update.news_id))).all()}

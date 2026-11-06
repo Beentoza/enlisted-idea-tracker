@@ -7,7 +7,7 @@ from database.db_functions import db_suggestion
 from helpers.logger import internal_logger as logger
 
 
-def cut_topic(model, *, session_local):
+async def cut_topic(model, *, session_local):
     """Taking one free topic and staking it out with model + created_at.
 
     No gathering into a batch, unlike select_parts: one topic = one request.
@@ -19,27 +19,27 @@ def cut_topic(model, *, session_local):
     is the only thing keeping two workers off the same topic.
     """
     budget_input, budget_output, model_name = model
-    with UnitOfWork(session_local) as uow:
-        topic = db_suggestion.get_topic_for_cut(uow.session, budget_input, budget_output)
+    async with UnitOfWork(session_local) as uow:
+        topic = await db_suggestion.get_topic_for_cut(uow.session, budget_input, budget_output)
         if topic is None:
             return None
-        db_suggestion.update_topic(uow.session, topic.topic_id, model_name)
-        claimed_at = uow.session.scalar(select(Topic.cut_started_at).where(Topic.id == topic.topic_id))
+        await db_suggestion.update_topic(uow.session, topic.topic_id, model_name)
+        claimed_at = await uow.session.scalar(select(Topic.cut_started_at).where(Topic.id == topic.topic_id))
 
     logger.info(f"{model_name}: took topic {topic.topic_id}, "
                 f"{topic.tokens_input} in / {topic.tokens_output} out")
     return SimpleNamespace(**dict(topic._mapping), claimed_at=claimed_at)
 
 
-def body_by_topic(topic_id, *, session_local):
+async def body_by_topic(topic_id, *, session_local):
     """Getting the text of a staked out topic: title + body of the first post.
 
     Second request and not columns of cut_topic: that one holds the lock till
     the end of the staking transaction, and dragging two Text fields through it
     is what makes the shortest transaction of the run heavy.
     """
-    with UnitOfWork(session_local) as uow:
-        row = db_suggestion.get_topic_body(uow.session, topic_id)
+    async with UnitOfWork(session_local) as uow:
+        row = await db_suggestion.get_topic_body(uow.session, topic_id)
 
     if row is None or row.cooked is None:
         logger.warning(f"topic {topic_id} was taken, but there's no first post for it")

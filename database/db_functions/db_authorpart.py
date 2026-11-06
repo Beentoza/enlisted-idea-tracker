@@ -67,7 +67,7 @@ _COLS = (
 # GETTERS — selection and claiming
 # --------------------------------------------------------------------------
 
-def get_initial_giant_part(session):
+async def get_initial_giant_part(session):
     """Seed for the LLM lane: the heaviest free part within its budget.
 
     The budget check is a strict "less than": a part exactly at the model's
@@ -81,10 +81,10 @@ def get_initial_giant_part(session):
             .order_by(AuthorPart.tokens_input.desc())
             .limit(1)
             .with_for_update(skip_locked=True))
-    return session.execute(stmt).first()
+    return (await session.execute(stmt)).first()
 
 
-def get_small_for_slm_part(session):
+async def get_small_for_slm_part(session):
     """Seed for the SLM lane: the lightest free part whose whole cell fits.
 
     The predicate is per cell, see the module docstring. A budget check on the
@@ -97,10 +97,10 @@ def get_small_for_slm_part(session):
             .order_by(AuthorPart.tokens_input.asc())
             .limit(1)
             .with_for_update(skip_locked=True))
-    return session.execute(stmt).first()
+    return (await session.execute(stmt)).first()
 
 
-def get_remains_part_for_llm(session, tokens_input, tokens_output):
+async def get_remains_part_for_llm(session, tokens_input, tokens_output):
     """Top-up for the same request: a part that fits in the remaining budget.
 
     Called only while fewer than LLM_CELLS_PER_REQUEST parts are collected.
@@ -114,10 +114,10 @@ def get_remains_part_for_llm(session, tokens_input, tokens_output):
             .order_by((AuthorPart.tokens_input / AuthorPart.tokens_output).desc())
             .limit(1)
             .with_for_update(skip_locked=True))
-    return session.execute(stmt).first()
+    return (await session.execute(stmt)).first()
 
 
-def get_remains_part_for_slm(session, tokens_input, tokens_output):
+async def get_remains_part_for_slm(session, tokens_input, tokens_output):
     """Top-up for the SLM. The per-cell lane rule holds here too.
 
     Without this condition the top-up would pull into an SLM request a part
@@ -133,10 +133,10 @@ def get_remains_part_for_slm(session, tokens_input, tokens_output):
             .order_by((AuthorPart.tokens_input / AuthorPart.tokens_output).asc())
             .limit(1)
             .with_for_update(skip_locked=True))
-    return session.execute(stmt).first()
+    return (await session.execute(stmt)).first()
 
 
-def get_bugged_parts(session, timer):
+async def get_bugged_parts(session, timer):
     """Orphans: the part is claimed (model is set) but no status ever arrived.
 
     created_at is set by update_part at request time, so "stuck longer than
@@ -155,14 +155,14 @@ def get_bugged_parts(session, timer):
     held until the UnitOfWork commits, i.e. until release_part is done.
     """
     cutoff = datetime.now(timezone.utc) - timedelta(minutes=timer)
-    rows = session.execute(
+    rows = (await session.execute(
         select(AuthorPart.id)
         .where(AuthorPart.status.is_not(True),
                AuthorPart.model.is_not(None),
                AuthorPart.created_at < cutoff)
         .order_by(AuthorPart.id)
         .with_for_update(skip_locked=True)
-    ).all()
+    )).all()
     return rows
 
 
@@ -170,7 +170,7 @@ def get_bugged_parts(session, timer):
 # SETTERS
 # --------------------------------------------------------------------------
 
-def update_part(session, part_id, model):
+async def update_part(session, part_id, model):
     """Claim a part: set model and the request time.
 
     created_at means "when the part was sent to the model", not "when the row
@@ -183,7 +183,7 @@ def update_part(session, part_id, model):
     middle of collecting a batch, the parts claimed so far stay claimed.
     """
     logger.debug("Called function")
-    result = session.execute(
+    result = await session.execute(
         update(AuthorPart)
         .where(AuthorPart.id == part_id)
         .values(model=model, created_at=datetime.now(timezone.utc))
@@ -191,22 +191,22 @@ def update_part(session, part_id, model):
     return result.rowcount
 
 
-def part_success_status(session, part_id, summary=None, themes=None):
+async def part_success_status(session, part_id, summary=None, themes=None):
     """The part came back whole (or lost less than the threshold)."""
-    result = session.execute(
+    result = await session.execute(
         update(AuthorPart)
         .values(status=True, summary=summary, themes=themes)
         .where(AuthorPart.id == part_id))
     return result.rowcount
 
 
-def part_failed_status(session, part_id):
+async def part_failed_status(session, part_id):
     """The part is rejected: remove the claim and increment retries.
 
     The part goes straight back to the pool; _FREE stops selecting it at
     MAX_PART_RETRIES.
     """
-    result = session.execute(
+    result = await session.execute(
         update(AuthorPart)
         .values(status=False, model=None, created_at=None,
                 retries=AuthorPart.retries + 1)
@@ -214,7 +214,7 @@ def part_failed_status(session, part_id):
     return result.rowcount
 
 
-def release_part(session, part_id):
+async def release_part(session, part_id):
     """Return the part to the pool: remove the claim and everything the leaf wrote.
 
     themes=null(), not None. The column is JSONB, and SQLAlchemy JSON types by
@@ -226,7 +226,7 @@ def release_part(session, part_id):
     The sweeper returns a part to the pool after a stuck request, and if it
     also reset the counter, a part with broken text would loop forever.
     """
-    result = session.execute(
+    result = await session.execute(
         update(AuthorPart)
         .values(model=None, status=None, created_at=None,
                 summary=None, themes=null())

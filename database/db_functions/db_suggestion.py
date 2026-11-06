@@ -63,7 +63,7 @@ _JUDGE_FREE = (
 # GETTERS — selection and claiming
 # --------------------------------------------------------------------------
 
-def get_topic_for_cut(session, tokens_input, tokens_output):
+async def get_topic_for_cut(session, tokens_input, tokens_output):
     """A free topic that fits in the model budget. One topic = one request.
 
     There is no top-up, and there should not be: a batch puts the answers for
@@ -89,10 +89,10 @@ def get_topic_for_cut(session, tokens_input, tokens_output):
             .order_by(Topic.topic_id)
             .limit(1)
             .with_for_update(skip_locked=True))
-    return session.execute(stmt).first()
+    return (await session.execute(stmt)).first()
 
 
-def get_topic_body(session, topic_id):
+async def get_topic_body(session, topic_id):
     """Body of the claimed topic: the title and first post, i.e. what goes to the model.
 
     A separate query, not extra columns in get_topic_for_cut: that selection
@@ -108,10 +108,10 @@ def get_topic_body(session, topic_id):
             .where(Topic.id == topic_id, Post.post_number == 1)
             .order_by(Post.forum_post_id)
             .limit(1))
-    return session.execute(stmt).first()
+    return (await session.execute(stmt)).first()
 
 
-def get_bugged_topics(session, timer):
+async def get_bugged_topics(session, timer):
     """Orphans: the topic is claimed (cut_model is set) but no status ever arrived.
 
     Same predicate as get_bugged_parts. cut_started_at is set by update_topic
@@ -126,18 +126,18 @@ def get_bugged_topics(session, timer):
     """
     logger.debug("Called function")
     cutoff = datetime.now(timezone.utc) - timedelta(minutes=timer)
-    rows = session.execute(
+    rows = (await session.execute(
         select(Topic.id.label("topic_id"))
         .where(Topic.cut_status.is_not(True),
                Topic.cut_model.is_not(None),
                Topic.cut_started_at < cutoff)
         .order_by(Topic.topic_id)
         .with_for_update(skip_locked=True)
-    ).all()
+    )).all()
     return rows
 
 
-def get_topics_without_budget(session):
+async def get_topics_without_budget(session):
     logger.debug("Called function")
     first_post = (select(Post.cooked, Post.text_clean)
                   .where(Post.topic_id == Topic.id, Post.post_number == 1)
@@ -150,23 +150,23 @@ def get_topics_without_budget(session):
                    Topic.title.is_not(None),
                    Topic.cut_tokens_input.is_(None))
             .order_by(Topic.topic_id))
-    return session.execute(stmt).all()
+    return (await session.execute(stmt)).all()
 
 
 # --------------------------------------------------------------------------
 # SETTERS
 # --------------------------------------------------------------------------
 
-def set_cut_budgets(session, rows):
+async def set_cut_budgets(session, rows):
     logger.debug("Called function")
     values = [{"id": row["topic_id"],
                **{key: value for key, value in row.items() if key != "topic_id"}}
               for row in rows]
-    session.execute(update(Topic), values)
+    await session.execute(update(Topic), values)
     return len(rows)
 
 
-def update_topic(session, topic_id, model):
+async def update_topic(session, topic_id, model):
     """Claim a topic: set cut_model and the request time.
 
     cut_started_at is "when the topic was sent to the model". The sweeper uses
@@ -175,7 +175,7 @@ def update_topic(session, topic_id, model):
     invisible to the sweeper.
     """
     logger.debug("Called function")
-    result = session.execute(
+    result = await session.execute(
         update(Topic)
         .where(Topic.id == topic_id)
         .values(cut_model=model, cut_started_at=datetime.now(timezone.utc))
@@ -183,7 +183,7 @@ def update_topic(session, topic_id, model):
     return result.rowcount
 
 
-def cut_success(session, topic_id, ideas, dropped=0):
+async def cut_success(session, topic_id, ideas, dropped=0):
     """The topic is cut: write the suggestions and close it with status=True.
 
     ideas is a sequence of (suggestion, anchor) pairs in the order of the
@@ -202,8 +202,8 @@ def cut_success(session, topic_id, ideas, dropped=0):
     Returns the number of suggestions written.
     """
     logger.debug("Called function")
-    session.execute(delete(Suggestion).where(Suggestion.topic_id == topic_id))
-    result = session.execute(
+    await session.execute(delete(Suggestion).where(Suggestion.topic_id == topic_id))
+    result = await session.execute(
         select(Topic.created_at)
         .where(Topic.id==topic_id))
     created_at = result.scalar()
@@ -214,9 +214,9 @@ def cut_success(session, topic_id, ideas, dropped=0):
         for num, (suggestion, anchor) in enumerate(ideas, start=1)
     ]
     if rows:
-        session.execute(Suggestion.__table__.insert(), rows)
+        await session.execute(Suggestion.__table__.insert(), rows)
 
-    session.execute(
+    await session.execute(
         update(Topic)
         .where(Topic.id == topic_id)
         .values(cut_status=True, cut_fail_reason=None, cut_dropped_ideas=dropped)
@@ -224,7 +224,7 @@ def cut_success(session, topic_id, ideas, dropped=0):
     return len(rows)
 
 
-def cut_failed(session, topic_id, reason):
+async def cut_failed(session, topic_id, reason):
     """The topic is rejected: remove the claim and increment the retry counter.
 
     cut_model and cut_started_at are reset, so the topic goes straight back to
@@ -239,7 +239,7 @@ def cut_failed(session, topic_id, reason):
     Returns rowcount: 0 means there is no topic with this id.
     """
     logger.debug("Called function")
-    result = session.execute(
+    result = await session.execute(
         update(Topic)
         .where(Topic.id == topic_id)
         .values(cut_status=False, cut_model=None, cut_started_at=None,
@@ -248,7 +248,7 @@ def cut_failed(session, topic_id, reason):
     return result.rowcount
 
 
-def cut_oversized(session, topic_id):
+async def cut_oversized(session, topic_id):
     """The answer did not fit in the output limit: close the topic without retries.
 
     That is the difference from cut_failed. Network errors and 429 are worth
@@ -261,7 +261,7 @@ def cut_oversized(session, topic_id):
     indistinguishable from one that failed every attempt.
     """
     logger.debug("Called function")
-    result = session.execute(
+    result = await session.execute(
         update(Topic)
         .where(Topic.id == topic_id)
         .values(cut_status=False, cut_model=None, cut_started_at=None,
@@ -270,7 +270,7 @@ def cut_oversized(session, topic_id):
     return result.rowcount
 
 
-def release_topic(session, topic_id):
+async def release_topic(session, topic_id):
     """Return the topic to the pool: remove the claim without setting a status.
 
     retries is left untouched on purpose: releasing is not undoing an attempt.
@@ -282,7 +282,7 @@ def release_topic(session, topic_id):
     DELETE in cut_success on the next successful pass.
     """
     logger.debug("Called function")
-    result = session.execute(
+    result = await session.execute(
         update(Topic)
         .where(Topic.id == topic_id)
         .values(cut_model=None, cut_status=None, cut_started_at=None)
@@ -290,32 +290,32 @@ def release_topic(session, topic_id):
     return result.rowcount
 
 
-def get_unembedded(session, limit):
+async def get_unembedded(session, limit):
     logger.debug("Called function")
     stmt = (select(Suggestion.id, Suggestion.suggestion)
             .where(Suggestion.embedding.is_(None))
             .order_by(Suggestion.id)
             .limit(limit))
-    return session.execute(stmt).all()
+    return (await session.execute(stmt)).all()
 
 
-def set_embeddings(session, rows):
+async def set_embeddings(session, rows):
     logger.debug("Called function")
-    session.execute(update(Suggestion), rows)
+    await session.execute(update(Suggestion), rows)
     return len(rows)
 
 
-def get_suggestion_for_judge(session):
+async def get_suggestion_for_judge(session):
     logger.debug("Called function")
     stmt = (select(Suggestion.id, Suggestion.topic_id, Suggestion.suggestion)
             .where(*_JUDGE_FREE)
             .order_by(Suggestion.id)
             .limit(1)
             .with_for_update(skip_locked=True))
-    return session.execute(stmt).first()
+    return (await session.execute(stmt)).first()
 
 
-def get_judge_candidates(session, suggestion_id):
+async def get_judge_candidates(session, suggestion_id):
     logger.debug("Called function")
     stmt = (select(PatchNote.id, PatchNote.type, PatchNote.scope, PatchNote.proof,
                    PatchNote.patchnote, Update.published_at)
@@ -323,12 +323,12 @@ def get_judge_candidates(session, suggestion_id):
             .join(Update, Update.news_id == PatchNote.patchnote_topic_id)
             .where(SuggestionCandidate.suggestion_id == suggestion_id, *_PENDING_PAIR)
             .order_by(SuggestionCandidate.ce_score.desc(), PatchNote.id))
-    return session.execute(stmt).all()
+    return (await session.execute(stmt)).all()
 
 
-def update_suggestion_judge(session, suggestion_id, model):
+async def update_suggestion_judge(session, suggestion_id, model):
     logger.debug("Called function")
-    result = session.execute(
+    result = await session.execute(
         update(Suggestion)
         .where(Suggestion.id == suggestion_id)
         .values(judge_model=model, judge_status=None, judge_created_at=datetime.now(timezone.utc))
@@ -336,7 +336,7 @@ def update_suggestion_judge(session, suggestion_id, model):
     return result.rowcount
 
 
-def judge_success(session, suggestion_id, verdicts, missing=0):
+async def judge_success(session, suggestion_id, verdicts, missing=0):
     logger.debug("Called function")
     rows = [
         {"suggestion_id": suggestion_id, "patchnote_id": patchnote_id,
@@ -344,9 +344,9 @@ def judge_success(session, suggestion_id, verdicts, missing=0):
         for patchnote_id, relation, scope, judge_expl in verdicts
     ]
     if rows:
-        session.execute(SuggestionPatchnote.__table__.insert(), rows)
+        await session.execute(SuggestionPatchnote.__table__.insert(), rows)
 
-    session.execute(
+    await session.execute(
         update(Suggestion)
         .where(Suggestion.id == suggestion_id)
         .values(judge_status=True,
@@ -356,9 +356,9 @@ def judge_success(session, suggestion_id, verdicts, missing=0):
     return len(rows)
 
 
-def judge_failed(session, suggestion_id, reason):
+async def judge_failed(session, suggestion_id, reason):
     logger.debug("Called function")
-    result = session.execute(
+    result = await session.execute(
         update(Suggestion)
         .where(Suggestion.id == suggestion_id)
         .values(judge_status=False, judge_model=None, judge_created_at=None,
@@ -367,9 +367,9 @@ def judge_failed(session, suggestion_id, reason):
     return result.rowcount
 
 
-def release_suggestion_judge(session, suggestion_id):
+async def release_suggestion_judge(session, suggestion_id):
     logger.debug("Called function")
-    result = session.execute(
+    result = await session.execute(
         update(Suggestion)
         .where(Suggestion.id == suggestion_id)
         .values(judge_model=None, judge_status=None, judge_created_at=None)
@@ -377,21 +377,21 @@ def release_suggestion_judge(session, suggestion_id):
     return result.rowcount
 
 
-def get_bugged_judges(session, timer):
+async def get_bugged_judges(session, timer):
     logger.debug("Called function")
     cutoff = datetime.now(timezone.utc) - timedelta(minutes=timer)
-    rows = session.execute(
+    rows = (await session.execute(
         select(Suggestion.id)
         .where(Suggestion.judge_status.is_not(True),
                Suggestion.judge_model.is_not(None),
                Suggestion.judge_created_at < cutoff)
         .order_by(Suggestion.id)
         .with_for_update(skip_locked=True)
-    ).all()
+    )).all()
     return rows
 
-def get_suggestions_data(session, limit):
-    result = session.execute(
+async def get_suggestions_data(session, limit):
+    result = await session.execute(
         select(Suggestion.id, Suggestion.suggestion, Suggestion.embedding, Suggestion.last_checked_at)
         .where(Suggestion.embedding.is_not(None),
                Suggestion.last_checked_at < select(
@@ -402,14 +402,14 @@ def get_suggestions_data(session, limit):
 
     return result.all()
 
-def update_suggestions_check_time(session, ids):
-    session.execute(
+async def update_suggestions_check_time(session, ids):
+    await session.execute(
         update(Suggestion)
         .where(Suggestion.id.in_(ids))
         .values(last_checked_at=datetime.now(timezone.utc))
     )
 
-def get_suggestions_for_matching(session, until=None):
+async def get_suggestions_for_matching(session, until=None):
     stmt = (
         select(Suggestion.id, Suggestion.suggestion, Suggestion.embedding, Topic.created_at)
         .join(Topic, Topic.id==Suggestion.topic_id)
@@ -418,10 +418,10 @@ def get_suggestions_for_matching(session, until=None):
     )
     if until is not None:
         stmt = stmt.where(Topic.created_at < until)
-    result = session.execute(stmt)
+    result = await session.execute(stmt)
     return result.all()
 
-def get_last_data_checked_suggestion(session):
+async def get_last_data_checked_suggestion(session):
     """Return the earliest unfinished suggestion topic, or the latest topic date.
 
     The caller supplies a REPEATABLE READ transaction so both queries use
@@ -448,7 +448,7 @@ def get_last_data_checked_suggestion(session):
         .order_by(Topic.created_at.asc())
         .limit(1)
     )
-    data = session.execute(stmt).scalar()
+    data = (await session.execute(stmt)).scalar()
     if data is None:
         stmt = (
             select(Topic.created_at)
@@ -456,5 +456,5 @@ def get_last_data_checked_suggestion(session):
             .order_by(Topic.created_at.desc())
             .limit(1)
         )
-        data = session.execute(stmt).scalar()
+        data = (await session.execute(stmt)).scalar()
     return data

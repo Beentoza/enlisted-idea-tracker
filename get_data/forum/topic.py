@@ -1,3 +1,4 @@
+import asyncio
 import constants
 import argparse
 from itertools import count
@@ -15,7 +16,7 @@ from get_data.forum.api import FORUM_BASES, get, minimal_timesleep
 
 
 TOPICS_PAGE_LIST = 30
-def collect_changed(full=False, forum="ru", *, session_local):
+async def collect_changed(full=False, forum="ru", *, session_local):
     FORUM_BASES[forum]
     changed, seen, unchanged = [], set(), 0
     for topic_page in count():
@@ -24,8 +25,8 @@ def collect_changed(full=False, forum="ru", *, session_local):
         if not topics:
             break
 
-        with UnitOfWork(session_local) as uow:
-            known = get_last_posted(uow.session, [t['id'] for t in topics], forum=forum)
+        async with UnitOfWork(session_local) as uow:
+            known = await get_last_posted(uow.session, [t['id'] for t in topics], forum=forum)
 
         for t in topics:
             if t['id'] in seen:
@@ -45,27 +46,27 @@ def collect_changed(full=False, forum="ru", *, session_local):
     return changed
 
 
-def topic_searching(full=False, forum="ru"):
+async def topic_searching(full=False, forum="ru"):
     engine, session_local = create_session_factory(
         constants.SYNC_POOL_SIZE, constants.SYNC_MAX_OVERFLOW, constants.SYNC_POOL_TIMEOUT,
     )
     try:
-        changed = collect_changed(full, forum=forum, session_local=session_local)
+        changed = await collect_changed(full, forum=forum, session_local=session_local)
         failed = []
         logger.info(f"[{forum}] {len(changed)} topics to read, oldest first")
         for topic_slug, topic_id in reversed(changed):
             try:
-                with UnitOfWork(session_local) as uow:
+                async with UnitOfWork(session_local) as uow:
                     authors = {}   # distinct topic authors, upserted in one batch before commit
-                    known_posts = count_topic_posts(uow.session, topic_id, forum=forum)
-                    cycles = read_topic_head(uow.session, topic_slug, topic_id, authors, forum=forum)
+                    known_posts = await count_topic_posts(uow.session, topic_id, forum=forum)
+                    cycles = await read_topic_head(uow.session, topic_slug, topic_id, authors, forum=forum)
 
                     for topic_messages_page in range(max(2, known_posts // 20), cycles+1):
                         logger.debug(f"Intopic page {topic_messages_page}")
                         time.sleep(minimal_timesleep)
-                        read_topic_messages(uow.session, topic_slug, topic_id, topic_messages_page, authors, forum=forum)
+                        await read_topic_messages(uow.session, topic_slug, topic_id, topic_messages_page, authors, forum=forum)
 
-                    add_users_bulk(uow.session, authors, forum=forum)
+                    await add_users_bulk(uow.session, authors, forum=forum)
             except Exception as e:
                 failed.append(topic_id)
                 logger.error(f"[{forum}] Topic {topic_id} failed, skipping: {e}")
@@ -73,7 +74,7 @@ def topic_searching(full=False, forum="ru"):
         logger.info(f"[{forum}] Topics saved: {len(changed) - len(failed)}, failed: {len(failed)}")
         return failed
     finally:
-        engine.dispose()
+        await engine.dispose()
 
 def read_topic_page(topic_page, forum="ru"):
     result = get(f'/latest.json?page={topic_page}', forum=forum)
@@ -100,7 +101,7 @@ def _collect_author(p, authors):
     }
 
 
-def save_posts(session, posts, authors, forum="ru"):
+async def save_posts(session, posts, authors, forum="ru"):
     """Writes post_stream['posts'] through add_post and collects their authors
     into the `authors` accumulator (batch upsert into users at the end of the
     UoW). Service posts (post_type != 1) are skipped.
@@ -110,7 +111,7 @@ def save_posts(session, posts, authors, forum="ru"):
             continue
         _collect_author(p, authors)
         text_clean = clean_cooked(p.get('cooked'))
-        add_post(
+        await add_post(
             session,
             forum=forum,
             forum_post_id=p['id'],
@@ -126,7 +127,7 @@ def save_posts(session, posts, authors, forum="ru"):
             version=p.get('version'),
         )
 
-def read_topic_head(session, topic_slug, topic_id, authors, forum="ru"):
+async def read_topic_head(session, topic_slug, topic_id, authors, forum="ru"):
     topic = get(f'/t/{topic_slug}/{topic_id}.json', forum=forum)
     creator = topic.get('details', {}).get('created_by') or {}
     if creator.get('id') is not None:
@@ -135,7 +136,7 @@ def read_topic_head(session, topic_slug, topic_id, authors, forum="ru"):
     logger.debug('Intopic page 1')
 
     # The forum author_user_id (topic['user_id']) comes with the payload, so store it right away.
-    add_topic(
+    await add_topic(
         session,
         forum=forum,
         topic_id=topic['id'],
@@ -158,7 +159,7 @@ def read_topic_head(session, topic_slug, topic_id, authors, forum="ru"):
     )
 
     # page 1 posts come in the same payload (post_stream['posts']); save them in the same session
-    save_posts(session, topic['post_stream'].get('posts', []), authors, forum=forum)
+    await save_posts(session, topic['post_stream'].get('posts', []), authors, forum=forum)
 
     # stream holds the ids of all posts in the topic; 20 posts per page gives the page count
     messages_len = len(topic['post_stream']['stream'])
@@ -167,10 +168,10 @@ def read_topic_head(session, topic_slug, topic_id, authors, forum="ru"):
 
 
 
-def read_topic_messages(session, topic_slug: str, topic_id: int, page: int, authors, forum="ru"):
+async def read_topic_messages(session, topic_slug: str, topic_id: int, page: int, authors, forum="ru"):
     """Reads one page of the topic's posts and saves them."""
     data = get(f"/t/{topic_slug}/{topic_id}.json?page={page}", forum=forum)
-    save_posts(session, data['post_stream'].get('posts', []), authors, forum=forum)
+    await save_posts(session, data['post_stream'].get('posts', []), authors, forum=forum)
 
 
 if __name__ == "__main__":
@@ -178,4 +179,4 @@ if __name__ == "__main__":
     parser.add_argument("--forum", choices=FORUM_BASES, default="ru")
     parser.add_argument("--full", action="store_true")
     args = parser.parse_args()
-    raise SystemExit(1 if topic_searching(full=args.full, forum=args.forum) else 0)
+    raise SystemExit(1 if asyncio.run(topic_searching(full=args.full, forum=args.forum)) else 0)

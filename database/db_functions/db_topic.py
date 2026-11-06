@@ -6,7 +6,7 @@ from database.models.Users import User
 from helpers.logger import internal_logger as logger
 
 
-def add_topic(
+async def add_topic(
     session,
     topic_id,
     author_user_id=None,
@@ -58,21 +58,21 @@ def add_topic(
         index_elements=["forum", "topic_id"],
         set_=values,
     )
-    internal_id = session.execute(stmt.returning(Topic.id)).scalar_one()
+    internal_id = (await session.execute(stmt.returning(Topic.id))).scalar_one()
     logger.debug(f"Upserted topic {topic_id}: {title}")
     return internal_id
 
 
-def get_title_created(session, topic_id):
+async def get_title_created(session, topic_id):
     logger.debug("Called function")
-    return session.execute(
+    return (await session.execute(
         select(Topic.title, Topic.created_at).where(Topic.id == topic_id)
-    ).first()
+    )).first()
 
 
-def get_last_posted(session, topic_ids, forum="ru"):
+async def get_last_posted(session, topic_ids, forum="ru"):
     logger.debug("Called function")
-    rows = session.execute(
+    rows = (await session.execute(
         select(Topic.topic_id, Topic.last_posted_at).where(Topic.forum == forum, Topic.topic_id.in_(topic_ids))
-    ).all()
+    )).all()
     return dict(rows)

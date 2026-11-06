@@ -51,6 +51,7 @@ Two ways of assigning a label, and they are not equal
     title alone is misleading too: «День высадки в Нормандии» was an event (354),
     a sale (556) and a devblog (763) in different years.
 """
+import asyncio
 import constants
 import argparse
 import re
@@ -214,10 +215,10 @@ def build_plan(rows) -> tuple[dict[int, str], dict[int, str]]:
     return plan, how
 
 
-def backfill(dry_run: bool = False, *, session_local) -> None:
-    with UnitOfWork(session_local) as uow:
-        rows = uow.session.execute(
-            select(Update.news_id, Update.title)).all()
+async def backfill(dry_run: bool = False, *, session_local) -> None:
+    async with UnitOfWork(session_local) as uow:
+        rows = (await uow.session.execute(
+            select(Update.news_id, Update.title))).all()
 
     plan, how = build_plan(rows)
 
@@ -247,16 +248,16 @@ def backfill(dry_run: bool = False, *, session_local) -> None:
     # at all. Unlike the crawl, which talks to a remote site and must save its
     # progress in pieces, here all data is already at hand, and half a
     # classification is worse than none.
-    with UnitOfWork(session_local) as uow:
+    async with UnitOfWork(session_local) as uow:
         # Only our_tag is written. site_tag is a mirror of the site and is
         # fixed by a re-crawl, not here.
         for news_id, _ in rows:
-            uow.session.execute(
+            await uow.session.execute(
                 update(Update).where(Update.news_id == news_id)
                 .values(our_tag=plan.get(news_id)))
 
 
-def main() -> None:
+async def main() -> None:
     engine, session_local = create_session_factory(
         constants.SYNC_POOL_SIZE, constants.SYNC_MAX_OVERFLOW, constants.SYNC_POOL_TIMEOUT,
     )
@@ -264,10 +265,10 @@ def main() -> None:
         ap = argparse.ArgumentParser(description="classify news into updates.our_tag")
         ap.add_argument("--dry-run", action="store_true",
                         help="show the classification and write nothing")
-        backfill(dry_run=ap.parse_args().dry_run, session_local=session_local)
+        await backfill(dry_run=ap.parse_args().dry_run, session_local=session_local)
     finally:
-        engine.dispose()
+        await engine.dispose()
 
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())

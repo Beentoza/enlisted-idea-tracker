@@ -4,6 +4,7 @@
     python -m architect.gather_news.main                       # only unseen news
     python -m architect.gather_news.main --all                 # full re-crawl
 """
+import asyncio
 import argparse
 import datetime
 import sys
@@ -21,22 +22,22 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 
-def store(item: dict, *, session_local) -> None:
+async def store(item: dict, *, session_local) -> None:
     """One news item = one transaction = one commit."""
-    with UnitOfWork(session_local) as uow:
-        db_update.add_update(uow.session, **item)
+    async with UnitOfWork(session_local) as uow:
+        await db_update.add_update(uow.session, **item)
     logger.debug(f"gather_news {item['news_id']} stored")
 
 
-def stored_ids(*, session_local) -> set[int]:
+async def stored_ids(*, session_local) -> set[int]:
     """news_id already in the table."""
-    with UnitOfWork(session_local) as uow:
-        return db_update.get_stored_news_ids(uow.session)
+    async with UnitOfWork(session_local) as uow:
+        return await db_update.get_stored_news_ids(uow.session)
 
 
-def crawl(limit: int = 0, start_page: int = 1, pages: int = 0,
+async def crawl(limit: int = 0, start_page: int = 1, pages: int = 0,
           everything: bool = False, dry_run: bool = False, *, session_local) -> None:
-    known = set() if everything else stored_ids(session_local=session_local)
+    known = set() if everything else await stored_ids(session_local=session_local)
     ids = list_news.collect(start_page, pages or None, known)
     listed = len(ids)
     ids = [i for i in ids if i not in known]
@@ -70,7 +71,7 @@ def crawl(limit: int = 0, start_page: int = 1, pages: int = 0,
                             f"{item['text'].count(chr(10)) + 1} paragraphs, "
                             f"{len(item['images'])} images")
             else:
-                store(item, session_local=session_local)
+                await store(item, session_local=session_local)
             done += 1
 
         except Exception as e:
@@ -86,10 +87,10 @@ def crawl(limit: int = 0, start_page: int = 1, pages: int = 0,
         logger.warning("failed ones are not lost: the run is idempotent, "
                        "start it again and they will be retried")
 
-    tag_backfill.backfill(dry_run=dry_run, session_local=session_local)
+    await tag_backfill.backfill(dry_run=dry_run, session_local=session_local)
 
 
-def main() -> None:
+async def main() -> None:
     engine, session_local = create_session_factory(
         constants.SYNC_POOL_SIZE, constants.SYNC_MAX_OVERFLOW, constants.SYNC_POOL_TIMEOUT,
     )
@@ -107,11 +108,11 @@ def main() -> None:
                         help="parse and print, write nothing")
         args = ap.parse_args()
 
-        crawl(limit=args.limit, start_page=args.start_page, pages=args.pages,
+        await crawl(limit=args.limit, start_page=args.start_page, pages=args.pages,
               everything=args.everything, dry_run=args.dry_run, session_local=session_local)
     finally:
-        engine.dispose()
+        await engine.dispose()
 
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())

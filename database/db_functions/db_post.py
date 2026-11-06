@@ -7,7 +7,7 @@ from database.models.Users import User
 from helpers.logger import internal_logger as logger
 
 
-def add_post(
+async def add_post(
     session,
     forum_post_id,
     topic_id,
@@ -49,11 +49,11 @@ def add_post(
         index_elements=["forum", "forum_post_id"],
         set_=values,                        # forum_post_id and annotations are not in set_
     )
-    session.execute(stmt)
+    await session.execute(stmt)
     logger.debug(f"Upserted post {forum_post_id} (topic {topic_id})")
 
 
-def get_posts_by_part(session, part_id):
+async def get_posts_by_part(session, part_id):
     """Posts of one part. The only correct way to collect them.
 
     Only by part_id, never by min_post_id BETWEEN max_post_id: forum_post_id
@@ -72,10 +72,10 @@ def get_posts_by_part(session, part_id):
         .where(Post.part_id == part_id)
         .order_by(Post.created_at, Post.forum_post_id)
     )
-    return session.execute(stmt).all()
+    return (await session.execute(stmt)).all()
 
 
-def update_post_tag_in_part(session, part_id, post_id, tag, theme=None, fit=None):
+async def update_post_tag_in_part(session, part_id, post_id, tag, theme=None, fit=None):
     """Write a post's annotation without leaving the part.
 
     The part_id condition in WHERE is not a formality. posts.theme stores a
@@ -88,7 +88,7 @@ def update_post_tag_in_part(session, part_id, post_id, tag, theme=None, fit=None
     rowcount = 0 means exactly that: the post is not from this part. The
     caller must count and log such rows, not swallow them.
     """
-    result = session.execute(
+    result = await session.execute(
         update(Post)
         .values(tag=tag, theme=theme, fit=fit)
         .where(Post.forum_post_id == post_id,
@@ -96,10 +96,10 @@ def update_post_tag_in_part(session, part_id, post_id, tag, theme=None, fit=None
     return result.rowcount
 
 
-def count_topic_posts(session, topic_id, forum="ru"):
+async def count_topic_posts(session, topic_id, forum="ru"):
     logger.debug("Called function")
-    return session.execute(
+    return (await session.execute(
         select(func.count()).select_from(Post)
         .join(Topic, Post.topic_id == Topic.id)
         .where(Topic.forum == forum, Topic.topic_id == topic_id)
-    ).scalar()
+    )).scalar()

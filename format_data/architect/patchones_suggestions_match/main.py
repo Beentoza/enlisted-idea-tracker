@@ -17,10 +17,10 @@ async def sweep_orphans(*, session_local) -> None:
     logger.info("Cleaner started work")
     while True:
 
-        with UnitOfWork(session_local) as uow:
-            rows = db_suggestion.get_bugged_judges(uow.session, constants.JUDGE_DEADLINE_MIN)
+        async with UnitOfWork(session_local) as uow:
+            rows = await db_suggestion.get_bugged_judges(uow.session, constants.JUDGE_DEADLINE_MIN)
             for (suggestion_id,) in rows:
-                db_suggestion.release_suggestion_judge(uow.session, suggestion_id)
+                await db_suggestion.release_suggestion_judge(uow.session, suggestion_id)
 
         await asyncio.sleep(constants.JUDGE_SWEEPER_POLL_SEC)
 
@@ -30,19 +30,19 @@ async def launch_judge(worker_no: int, model: str, *, session_local) -> None:
     tag = f"{model}#{worker_no}"
     logger.info(f"{tag} started work")
     while True:
-        suggestion = await asyncio.to_thread(select_suggestion.take_suggestion, model, session_local=session_local)
+        suggestion = await select_suggestion.take_suggestion( model, session_local=session_local)
         if suggestion is None:
             logger.info(f"{tag}: no free suggestions left, band is closed")
             break
 
-        topic = await asyncio.to_thread(select_suggestion.topic_context, suggestion.topic_id, session_local=session_local)
+        topic = await select_suggestion.topic_context(suggestion.topic_id, session_local=session_local)
         if topic is None:
-            await asyncio.to_thread(release_suggestion, suggestion.id, session_local=session_local)
+            await release_suggestion(suggestion.id, session_local=session_local)
             continue
 
-        candidates = await asyncio.to_thread(select_suggestion.pending_candidates, suggestion.id, session_local=session_local)
+        candidates = await select_suggestion.pending_candidates(suggestion.id, session_local=session_local)
         if not candidates:
-            await asyncio.to_thread(route_judge, suggestion.id, None, "no_candidates", session_local=session_local)
+            await route_judge(suggestion.id, None, "no_candidates", session_local=session_local)
             continue
 
         try:
@@ -51,14 +51,14 @@ async def launch_judge(worker_no: int, model: str, *, session_local) -> None:
                 topic["topic_title"], topic["created_at"], candidates, model)
         except SystemExit as e:
             logger.error(f"Daily quota expired (code: {e.code}), sleeping for 15 min")
-            await asyncio.to_thread(release_suggestion, suggestion.id, session_local=session_local)
+            await release_suggestion(suggestion.id, session_local=session_local)
             await asyncio.sleep(60 * 15)
             continue
 
         verdicts = format_answer(items, [c["id"] for c in candidates]) if items else None
         reason = err or "invalid_verdicts"
         missing = len(candidates) - len(verdicts or [])
-        await asyncio.to_thread(route_judge, suggestion.id, verdicts, reason, missing, session_local=session_local)
+        await route_judge(suggestion.id, verdicts, reason, missing, session_local=session_local)
 
 
 async def router() -> None:
@@ -85,7 +85,7 @@ async def router() -> None:
             await asyncio.gather(cleaner, *worker_tasks, return_exceptions=True)
             await asyncio.get_running_loop().shutdown_default_executor()
     finally:
-        engine.dispose()
+        await engine.dispose()
 
 
 if __name__ == "__main__":

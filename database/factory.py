@@ -2,8 +2,7 @@ import os
 from pathlib import Path
 
 from dotenv import load_dotenv
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
 
 from helpers.logger import internal_logger as logger, LOG_LEVEL
 
@@ -32,7 +31,7 @@ echo = LOG_LEVEL == "DEBUG"
 
 def create_session_factory(pool_size, max_overflow, pool_timeout):
     try:
-        engine = create_engine(
+        engine = create_async_engine(
             DATABASE_URI,
             echo=echo,
             pool_size=pool_size,
@@ -43,7 +42,8 @@ def create_session_factory(pool_size, max_overflow, pool_timeout):
             connect_args={
                 # shows up in pg_stat_activity instead of an empty application_name,
                 # so when debugging locks it is clear whose backend this is.
-                "application_name": "forum_statistic_crawler",
+                "server_settings": {
+                    "application_name": "forum_statistic_crawler",
                 # Server-side timeouts (ms), set on every connection.
                 #  - idle_in_transaction_session_timeout=60s: Postgres itself closes a
                 #    transaction left 'idle in transaction' for over a minute (e.g. the
@@ -52,13 +52,12 @@ def create_session_factory(pool_size, max_overflow, pool_timeout):
                 # statement_timeout is deliberately not set: pre_run runs large UPDATEs
                 # over the whole posts table, which can legitimately take longer than
                 # any "reasonable" limit; a global cap would kill it.
-                "options": (
-                    "-c idle_in_transaction_session_timeout=60000 "
-                    "-c lock_timeout=10000"
-                ),
+                    "idle_in_transaction_session_timeout": "60000",
+                    "lock_timeout": "10000",
+                },
             },
         )
-        SessionLocal = sessionmaker(bind=engine, expire_on_commit=False, autoflush=False)
+        SessionLocal = async_sessionmaker(bind=engine, expire_on_commit=False, autoflush=False)
         logger.info(f"Postgres engine ready: {engine.url.host}/{engine.url.database}")
         return engine, SessionLocal
 

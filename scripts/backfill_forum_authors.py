@@ -1,24 +1,26 @@
+import asyncio
 import json
 import os
 from pathlib import Path
 from time import monotonic
 
 from dotenv import load_dotenv
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
 
 
-def fill_batch(conn, table, after, batch_size=5000):
+async def fill_batch(conn, table, after, batch_size=5000):
     if table not in ("topics", "posts"):
         raise ValueError(table)
     key = "topic_id" if table == "topics" else "id"
-    ids = conn.execute(
+    ids = (await conn.execute(
         text(f"SELECT {key} FROM {table} WHERE {key} > :after ORDER BY {key} LIMIT :size"),
         {"after": after, "size": batch_size},
-    ).scalars().all()
+    )).scalars().all()
     if not ids:
         return None, 0
     last = ids[-1]
-    result = conn.execute(
+    result = await conn.execute(
         text(f"UPDATE {table} t SET author_id = u.id FROM users u "
              f"WHERE t.{key} > :after AND t.{key} <= :last "
              "AND t.forum = u.forum AND t.author_user_id = u.user_id "
@@ -28,18 +30,18 @@ def fill_batch(conn, table, after, batch_size=5000):
     return last, result.rowcount
 
 
-def main():
+async def main():
     load_dotenv(Path(__file__).resolve().parents[1] / ".env")
     uri = os.environ.get("DATABASE_URI")
     if not uri:
         raise RuntimeError("DATABASE_URI is missing")
-    engine = create_engine(uri, connect_args={"connect_timeout": 10})
+    engine = create_async_engine(uri, connect_args={"timeout": 10})
     started = monotonic()
     try:
-        with engine.connect() as conn:
-            if not conn.execute(text("SELECT pg_try_advisory_lock(2026110201)")).scalar_one():
+        async with engine.connect() as conn:
+            if not (await conn.execute(text("SELECT pg_try_advisory_lock(2026110201)"))).scalar_one():
                 raise RuntimeError("An author backfill is already running")
-            conn.commit()
+            await conn.commit()
             try:
                 for table in ("topics", "posts"):
                     after = -1
@@ -47,10 +49,10 @@ def main():
                     batches = 0
                     print(json.dumps({"table": table, "status": "started"}), flush=True)
                     while True:
-                        with conn.begin():
-                            conn.execute(text("SET LOCAL lock_timeout = '5s'"))
-                            conn.execute(text("SET LOCAL statement_timeout = '60s'"))
-                            last, updated = fill_batch(conn, table, after)
+                        async with conn.begin():
+                            await conn.execute(text("SET LOCAL lock_timeout = '5s'"))
+                            await conn.execute(text("SET LOCAL statement_timeout = '60s'"))
+                            last, updated = await fill_batch(conn, table, after)
                         if last is None:
                             break
                         after = last
@@ -62,12 +64,12 @@ def main():
                     print(json.dumps({"table": table, "status": "complete", "updated": total,
                                       "elapsed_seconds": round(monotonic() - started, 1)}), flush=True)
             finally:
-                conn.rollback()
-                conn.execute(text("SELECT pg_advisory_unlock(2026110201)"))
-                conn.commit()
+                await conn.rollback()
+                await conn.execute(text("SELECT pg_advisory_unlock(2026110201)"))
+                await conn.commit()
     finally:
-        engine.dispose()
+        await engine.dispose()
 
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())

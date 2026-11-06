@@ -6,6 +6,7 @@ fetched from there; the post payload still carries the author fields.
 Usage:
     python -m forum.add_user_manual "https://forum-ru.enlisted.net/t/slug/149923/45" [--dry]
 """
+import asyncio
 import constants
 import re
 import sys
@@ -37,7 +38,7 @@ def fetch_post(topic_id, post_number):
     return posts[0] if posts else None
 
 
-def main():
+async def main():
     engine, session_local = create_session_factory(
         constants.SYNC_POOL_SIZE, constants.SYNC_MAX_OVERFLOW, constants.SYNC_POOL_TIMEOUT,
     )
@@ -70,8 +71,8 @@ def main():
             logger.info("--dry: nothing written.")
             return
 
-        with UnitOfWork(session_local) as uow:
-            add_user(
+        async with UnitOfWork(session_local) as uow:
+            await add_user(
                 uow.session,
                 user_id=p.get("user_id"),
                 username=p.get("username"),
@@ -82,8 +83,8 @@ def main():
         logger.success(f"Saved user_id={p.get('user_id')} ({p.get('username')}). "
                        "Posts are linked to it by author_user_id.")
     finally:
-        engine.dispose()
+        await engine.dispose()
 
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())

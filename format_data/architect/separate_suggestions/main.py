@@ -22,11 +22,11 @@ async def sweep_orphans(*, session_local) -> None:
     logger.info("Cleaner started work")
     while True:
 
-        with UnitOfWork(session_local) as uow:
-            rows = db_suggestion.get_bugged_topics(uow.session, constants.CUT_DEADLINE_MIN)
+        async with UnitOfWork(session_local) as uow:
+            rows = await db_suggestion.get_bugged_topics(uow.session, constants.CUT_DEADLINE_MIN)
             for (topic_id,) in rows:
                 if topic_id not in _active_topics:
-                    db_suggestion.release_topic(uow.session, topic_id)
+                    await db_suggestion.release_topic(uow.session, topic_id)
 
         await asyncio.sleep(constants.CUT_SWEEPER_POLL_SEC)
 
@@ -41,8 +41,7 @@ async def launch_cut(worker_no: int = 0, *, session_local) -> None:
     tag = f"{constants.SLM_MODEL}#{worker_no}"
     logger.info(f"{tag} started work")
     while True:
-        topic = await asyncio.to_thread(
-            select_cut_topic.cut_topic,
+        topic = await select_cut_topic.cut_topic(
             [constants.CUT_TOKENS_INPUT, constants.CUT_TOKENS_OUTPUT, constants.SLM_MODEL], session_local=session_local)
 
         if topic is None:
@@ -51,9 +50,9 @@ async def launch_cut(worker_no: int = 0, *, session_local) -> None:
 
         _active_topics.add(topic.topic_id)
         try:
-            payload = await asyncio.to_thread(select_cut_topic.body_by_topic, topic.topic_id, session_local=session_local)
+            payload = await select_cut_topic.body_by_topic(topic.topic_id, session_local=session_local)
             if payload is None:
-                await asyncio.to_thread(release_topic, topic.topic_id, topic.claimed_at, session_local=session_local)
+                await release_topic(topic.topic_id, topic.claimed_at, session_local=session_local)
                 continue
 
             request = await asyncio.to_thread(AI_request.serialize, payload)
@@ -66,19 +65,19 @@ async def launch_cut(worker_no: int = 0, *, session_local) -> None:
                 # CUT_DEADLINE_MIN is 15 too, so the sweeper would be freeing the topic
                 # right when this worker wakes up on it
                 logger.error(f"Daily quota expired (code: {e.code}), sleeping for 15 min")
-                await asyncio.to_thread(release_topic, topic.topic_id, topic.claimed_at, session_local=session_local)
+                await release_topic(topic.topic_id, topic.claimed_at, session_local=session_local)
                 await asyncio.sleep(60 * 15)
                 continue
             except AI_request.AnswerTooLong:
-                await asyncio.to_thread(mark_oversized, topic.topic_id, topic.claimed_at, session_local=session_local)
+                await mark_oversized(topic.topic_id, topic.claimed_at, session_local=session_local)
                 continue
             except errors.ClientError as e:
                 logger.error(f"topic {topic.topic_id} rejected by api: {e}")
-                await asyncio.to_thread(route_topic, topic.topic_id, None, f"api_{e.code}", claimed_at=topic.claimed_at, session_local=session_local)
+                await route_topic(topic.topic_id, None, f"api_{e.code}", claimed_at=topic.claimed_at, session_local=session_local)
                 continue
 
             ideas, dropped, reason = format_answer(response, f"{payload['title']} {payload['text_clean']}")
-            await asyncio.to_thread(route_topic, topic.topic_id, ideas,
+            await route_topic(topic.topic_id, ideas,
                                     reason or ("broken_answer" if response else "no_answer"), dropped, topic.claimed_at, session_local=session_local)
         finally:
             _active_topics.discard(topic.topic_id)
@@ -91,9 +90,9 @@ async def router() -> None:
         constants.ASYNC_POOL_SIZE, constants.ASYNC_MAX_OVERFLOW, constants.ASYNC_POOL_TIMEOUT,
     )
     try:
-        with engine.connect() as connection:
-            owns_lock = connection.scalar(text("SELECT pg_try_advisory_lock(71030, 1)"))
-            connection.commit()
+        async with engine.connect() as connection:
+            owns_lock = await connection.scalar(text("SELECT pg_try_advisory_lock(71030, 1)"))
+            await connection.commit()
             if not owns_lock:
                 raise RuntimeError("Another cut router is already running")
             try:
@@ -112,10 +111,10 @@ async def router() -> None:
                     await asyncio.get_running_loop().shutdown_default_executor()
                 logger.info("All workers are done, cleaner stopped")
             finally:
-                connection.execute(text("SELECT pg_advisory_unlock(71030, 1)"))
-                connection.commit()
+                await connection.execute(text("SELECT pg_advisory_unlock(71030, 1)"))
+                await connection.commit()
     finally:
-        engine.dispose()
+        await engine.dispose()
 
 
 if __name__ == "__main__":

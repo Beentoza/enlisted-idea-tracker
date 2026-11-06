@@ -1,4 +1,5 @@
 """One new change -> earlier ideas; downstream Qwen reranker/judge stay separate."""
+import asyncio
 
 import numpy as np
 
@@ -13,31 +14,31 @@ from database.uow import UnitOfWork
 from helpers.logger import internal_logger as logger
 
 
-def get_matching_boundary(*, session_local):
-    with UnitOfWork(session_local) as uow:
-        uow.session.connection(
+async def get_matching_boundary(*, session_local):
+    async with UnitOfWork(session_local) as uow:
+        await uow.session.connection(
             execution_options={"isolation_level": "REPEATABLE READ"},
         )
-        return db_suggestion.get_last_data_checked_suggestion(uow.session)
+        return await db_suggestion.get_last_data_checked_suggestion(uow.session)
 
 
-def get_patchnotes(until, *, session_local):
-    with UnitOfWork(session_local) as uow:
-        return db_patchnote.get_patchnote_data(
+async def get_patchnotes(until, *, session_local):
+    async with UnitOfWork(session_local) as uow:
+        return await db_patchnote.get_patchnote_data(
             uow.session, settings.CHANGE_BATCH, until,
         )
 
 
-def get_ideas(until, *, session_local):
-    with UnitOfWork(session_local) as uow:
-        return db_suggestion.get_suggestions_for_matching(uow.session, until)
+async def get_ideas(until, *, session_local):
+    async with UnitOfWork(session_local) as uow:
+        return await db_suggestion.get_suggestions_for_matching(uow.session, until)
 
 
-def qwen_vectors(model, rows, *, session_local):
+async def qwen_vectors(model, rows, *, session_local):
     by_id = {}
     for start in range(0, len(rows), 512):
-        with UnitOfWork(session_local) as uow:
-            values = db_qwen_embeddings.get_vectors(
+        async with UnitOfWork(session_local) as uow:
+            values = await db_qwen_embeddings.get_vectors(
                 uow.session, model, [row.id for row in rows[start:start + 512]],
             )
         by_id.update({row.id: row.qwen_embedding for row in values})
@@ -70,50 +71,50 @@ def pick_candidates(ideas, changes, pools, model):
     return result
 
 
-def save_candidates(changes, candidates, *, session_local):
+async def save_candidates(changes, candidates, *, session_local):
     # Empty candidate lists still complete a change. Both writes commit together.
-    with UnitOfWork(session_local) as uow:
-        db_candidates.add_candidates(uow.session, candidates)
-        db_patchnote.mark_patchnotes_checked(uow.session, [row.id for row in changes])
+    async with UnitOfWork(session_local) as uow:
+        await db_candidates.add_candidates(uow.session, candidates)
+        await db_patchnote.mark_patchnotes_checked(uow.session, [row.id for row in changes])
 
 
-def main():
+async def main():
     # Keep one boundary for the entire run: the idea index is also built once.
     engine, session_local = create_session_factory(
         constants.SYNC_POOL_SIZE, constants.SYNC_MAX_OVERFLOW, constants.SYNC_POOL_TIMEOUT,
     )
     try:
-        until = get_matching_boundary(session_local=session_local)
+        until = await get_matching_boundary(session_local=session_local)
         if until is None:
             logger.info("No suggestion topics; changes remain unchecked")
             return
         logger.info(f"Reverse matching boundary (exclusive): {until}")
-        changes = get_patchnotes(until, session_local=session_local)
+        changes = await get_patchnotes(until, session_local=session_local)
         if not changes:
             logger.info("No unchecked changes before the matching boundary")
             return
-        ideas = get_ideas(until, session_local=session_local)
+        ideas = await get_ideas(until, session_local=session_local)
         if not ideas:
             # No prepared corpus is not evidence of zero matches; leave changes pending.
             logger.warning("No FRIDA-ready ideas; changes remain unchecked")
             return
-        index = IdeaIndex(ideas, qwen_vectors(Suggestion, ideas, session_local=session_local))
+        index = IdeaIndex(ideas, await qwen_vectors(Suggestion, ideas, session_local=session_local))
         model = None
         while changes:
             # Fail before any checked flags are written if preparation is incomplete.
             if any(row.embedding is None for row in changes):
                 raise RuntimeError("Missing FRIDA vectors. Run architect.add_embeddings.main first.")
-            pools = index.retrieve(changes, qwen_vectors(PatchNote, changes, session_local=session_local), settings.TOP_K)
+            pools = index.retrieve(changes, await qwen_vectors(PatchNote, changes, session_local=session_local), settings.TOP_K)
             if model is None and any(pools):
                 model = scoring.load_reranker()
             candidates = pick_candidates(ideas, changes, pools, model)
-            save_candidates(changes, candidates, session_local=session_local)
+            await save_candidates(changes, candidates, session_local=session_local)
             logger.info(f"Reverse: {len(changes)} changes, {sum(map(len, pools))} retrieved pairs, "
                         f"{len(candidates)} passing BGE")
-            changes = get_patchnotes(until, session_local=session_local)
+            changes = await get_patchnotes(until, session_local=session_local)
     finally:
-        engine.dispose()
+        await engine.dispose()
 
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())

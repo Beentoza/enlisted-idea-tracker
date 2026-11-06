@@ -9,7 +9,7 @@ from database.models.Suggestions import Suggestion
 from database.models.PatchNotes import PatchNote
 
 """IDEA-CHANGE FUNCTIONS"""
-def add_candidates(session, rows):
+async def add_candidates(session, rows):
     logger.debug("Called function")
 
     block_rows = [
@@ -21,10 +21,10 @@ def add_candidates(session, rows):
         stmt = insert(SuggestionCandidate.__table__).on_conflict_do_nothing(
             constraint="uq_suggestion_patchnote_candidates_pair"
         )
-        session.execute(stmt, block_rows)
+        await session.execute(stmt, block_rows)
 
 
-def get_unscored(session, limit):
+async def get_unscored(session, limit):
     logger.debug("Called function")
     stmt = (select(SuggestionCandidate.id, Suggestion.suggestion, PatchNote.patchnote, PatchNote.proof)
             .join(Suggestion, SuggestionCandidate.suggestion_id == Suggestion.id)
@@ -32,17 +32,17 @@ def get_unscored(session, limit):
             .where(SuggestionCandidate.ce_score.is_(None))
             .order_by(SuggestionCandidate.id)
             .limit(limit))
-    return session.execute(stmt).all()
+    return (await session.execute(stmt)).all()
 
 
-def set_scores(session, rows):
+async def set_scores(session, rows):
     logger.debug("Called function")
-    session.execute(update(SuggestionCandidate), rows)
+    await session.execute(update(SuggestionCandidate), rows)
     return len(rows)
 
 """IDEA-IDEA FUNCTIONS"""
 
-def add_similar_candidates(session, rows):
+async def add_similar_candidates(session, rows):
     logger.debug("Called function")
 
     block_rows = [
@@ -53,10 +53,10 @@ def add_similar_candidates(session, rows):
         stmt = insert(SuggestionSimilarCandidate.__table__).on_conflict_do_nothing(
             constraint="uq_suggestion_similar_candidates_pair",
         )
-        session.execute(stmt, block_rows)
+        await session.execute(stmt, block_rows)
 
 
-def get_similar_unscored(session, limit):
+async def get_similar_unscored(session, limit):
     logger.debug("Called function")
     source = aliased(Suggestion)
     candidate = aliased(Suggestion)
@@ -70,11 +70,11 @@ def get_similar_unscored(session, limit):
         .order_by(SuggestionSimilarCandidate.id)
         .limit(limit)
     )
-    result = session.execute(stmt)
+    result = await session.execute(stmt)
     return result.all()
 
 
-def set_similar_scores(session, rows):
+async def set_similar_scores(session, rows):
     logger.debug("Called function")
-    session.execute(update(SuggestionSimilarCandidate), rows)
+    await session.execute(update(SuggestionSimilarCandidate), rows)
     return len(rows)

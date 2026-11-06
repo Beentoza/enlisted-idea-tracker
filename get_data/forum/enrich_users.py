@@ -1,3 +1,4 @@
+import asyncio
 import constants
 import time
 from helpers.logger import internal_logger as logger
@@ -33,7 +34,7 @@ def monthly_visitors():
             yield item['user']['id'], item['user']['username']
         page += 1
 
-def enrich_users():
+async def enrich_users():
     """Fetches the /u/{username}.json profile of users from the database and
     sets created_at, last_seen_at (timezone-aware) and hidden.
 
@@ -49,14 +50,14 @@ def enrich_users():
         total = 0
         if args.all:
             # short transaction, closed before the network calls
-            with UnitOfWork(session_local) as uow:
-                rows = get_all_users(uow.session)   # [(user_id, username), ...]
+            async with UnitOfWork(session_local) as uow:
+                rows = await get_all_users(uow.session)   # [(user_id, username), ...]
             total = len(rows)
             logger.info(f"Users to enrich: {total}")
 
             for start in range(0, total, CHUNK):
                 chunk = rows[start:start + CHUNK]
-                with UnitOfWork(session_local) as uow:
+                async with UnitOfWork(session_local) as uow:
                     for user_id, username in chunk:
                         time.sleep(minimal_timesleep)
                         try:
@@ -65,13 +66,13 @@ def enrich_users():
                             logger.error(f"{username}: {e}")
                             continue
                         created_at, last_seen_at, hidden = get_user_data(user)
-                        update_user_dates(uow.session, user_id, created_at=created_at,
+                        await update_user_dates(uow.session, user_id, created_at=created_at,
                                           last_seen_at=last_seen_at, hidden=hidden)
                         logger.info(f"{username}: created={created_at} last_seen={last_seen_at} hidden={hidden}")
 
         else:
-                with UnitOfWork(session_local) as uow:
-                    known = {user_id for user_id, _ in get_all_users(uow.session)}
+                async with UnitOfWork(session_local) as uow:
+                    known = {user_id for user_id, _ in await get_all_users(uow.session)}
                 for user_id, username in monthly_visitors():
                     if user_id not in known:
                         continue
@@ -83,13 +84,13 @@ def enrich_users():
                         logger.error(f"{username}: {e}")
                         continue
                     created_at, last_seen_at, hidden = get_user_data(user)
-                    with UnitOfWork(session_local) as uow:
-                        update_user_dates(uow.session, user_id, created_at=created_at,
+                    async with UnitOfWork(session_local) as uow:
+                        await update_user_dates(uow.session, user_id, created_at=created_at,
                                           last_seen_at=last_seen_at, hidden=hidden)
 
         logger.success(f"Committed users {total}")
     finally:
-        engine.dispose()
+        await engine.dispose()
 
 
-enrich_users()
+asyncio.run(enrich_users())

@@ -1,4 +1,5 @@
 """Persist missing Qwen vectors. Run after migration, before reverse retrieval."""
+import asyncio
 import constants
 
 import time
@@ -37,7 +38,7 @@ def load_model():
     return model
 
 
-def main():
+async def main():
     engine, session_local = create_session_factory(
         constants.SYNC_POOL_SIZE, constants.SYNC_MAX_OVERFLOW, constants.SYNC_POOL_TIMEOUT,
     )
@@ -47,8 +48,8 @@ def main():
         done = 0
         for table in (Suggestion, PatchNote):
             while True:
-                with UnitOfWork(session_local) as uow:
-                    rows = db.get_unembedded(uow.session, table, settings.QWEN_DB_BATCH)
+                async with UnitOfWork(session_local) as uow:
+                    rows = await db.get_unembedded(uow.session, table, settings.QWEN_DB_BATCH)
                 if not rows:
                     break
                 if model is None:
@@ -65,14 +66,14 @@ def main():
                     raise ValueError("Invalid Qwen embedding")
                 payload = [dict(id=row.id, qwen_embedding=vector.tolist())
                            for row, vector in zip(rows, vectors)]
-                with UnitOfWork(session_local) as uow:
-                    db.set_embeddings(uow.session, table, payload)
+                async with UnitOfWork(session_local) as uow:
+                    await db.set_embeddings(uow.session, table, payload)
                 done += len(rows)
                 logger.info(f"Qwen {table.__tablename__}: saved {len(rows)} vectors; total {done}")
         logger.success(f"Qwen: {done} vectors in {time.perf_counter() - started:.1f} s")
     finally:
-        engine.dispose()
+        await engine.dispose()
 
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())

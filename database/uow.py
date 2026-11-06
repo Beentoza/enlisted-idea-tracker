@@ -6,16 +6,24 @@
 class UnitOfWork:
     def __init__(self, factory):
         self.factory = factory
-    def __enter__(self):
+    async def __aenter__(self):
         self.session = self.factory()
-        self.session.begin()
+        try:
+            await self.session.begin()
+        except BaseException:
+            await self.session.close()
+            raise
         return self
 
-    def __exit__(self, exc_type, exc_val, exc_tb):
+    async def __aexit__(self, exc_type, exc_val, exc_tb):
         try:
             if exc_type:
-                self.session.rollback()
+                await self.session.rollback()
             else:
-                self.session.commit()
+                try:
+                    await self.session.commit()
+                except BaseException:
+                    await self.session.rollback()
+                    raise
         finally:
-            self.session.close()
+            await self.session.close()

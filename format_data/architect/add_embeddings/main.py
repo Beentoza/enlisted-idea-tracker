@@ -1,3 +1,4 @@
+import asyncio
 import time
 
 import constants
@@ -9,19 +10,19 @@ from database.db_functions import db_patchnote, db_suggestion
 from helpers.logger import internal_logger as logger
 
 
-def launch_table(model, table: str, db, session_local) -> int:
+async def launch_table(model, table: str, db, session_local) -> int:
     logger.info(f"{table} started work")
     done = 0
     t0 = time.perf_counter()
 
     while True:
-        rows = unembedded_rows(db, session_local)
+        rows = await unembedded_rows(db, session_local)
         if not rows:
             break
 
         ids = [row[0] for row in rows]
         texts = [row[1] for row in rows]
-        save_embeddings(db, ids, encode(model, texts), session_local)
+        await save_embeddings(db, ids, encode(model, texts), session_local)
 
         done += len(ids)
         speed = done / (time.perf_counter() - t0)
@@ -31,16 +32,16 @@ def launch_table(model, table: str, db, session_local) -> int:
     return done
 
 
-def router() -> None:
+async def router() -> None:
     engine, session_local = database.factory.create_session_factory(constants.SYNC_POOL_SIZE,constants.SYNC_MAX_OVERFLOW,constants.SYNC_POOL_TIMEOUT)
     try:
         logger.info("Router started work")
         model = load_model()
-        launch_table(model, "patch_notes", db_patchnote, session_local)
-        launch_table(model, "suggestions", db_suggestion, session_local)
+        await launch_table(model, "patch_notes", db_patchnote, session_local)
+        await launch_table(model, "suggestions", db_suggestion, session_local)
     finally:
-        engine.dispose()
+        await engine.dispose()
 
 
 if __name__ == "__main__":
-    router()
+    asyncio.run(router())
