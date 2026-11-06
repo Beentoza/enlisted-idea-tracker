@@ -131,3 +131,11 @@ from constants.news import (
     NEWS_DROP_LINES,
     NEWS_MONTHS,
 )
+from constants.db_session import (
+ASYNC_POOL_TIMEOUT,
+SYNC_POOL_TIMEOUT,
+ASYNC_MAX_OVERFLOW,
+SYNC_MAX_OVERFLOW,
+ASYNC_POOL_SIZE,
+SYNC_POOL_SIZE
+)

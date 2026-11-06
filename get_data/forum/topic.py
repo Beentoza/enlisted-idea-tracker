@@ -1,9 +1,11 @@
+import constants
 import argparse
 from itertools import count
 import time
 from helpers.logger import internal_logger as logger
 from get_data.forum.dates import parse_forum_ts
 from get_data.forum.post_parse import clean_cooked, extract_like_count
+from database.factory import create_session_factory
 from database.uow import UnitOfWork
 from database.db_functions.db_topic import add_topic, get_last_posted
 from database.db_functions.db_post import add_post, count_topic_posts
@@ -13,7 +15,7 @@ from get_data.forum.api import FORUM_BASES, get, minimal_timesleep
 
 
 TOPICS_PAGE_LIST = 30
-def collect_changed(full=False, forum="ru"):
+def collect_changed(full=False, forum="ru", *, session_local):
     FORUM_BASES[forum]
     changed, seen, unchanged = [], set(), 0
     for topic_page in count():
@@ -22,7 +24,7 @@ def collect_changed(full=False, forum="ru"):
         if not topics:
             break
 
-        with UnitOfWork() as uow:
+        with UnitOfWork(session_local) as uow:
             known = get_last_posted(uow.session, [t['id'] for t in topics], forum=forum)
 
         for t in topics:
@@ -44,28 +46,34 @@ def collect_changed(full=False, forum="ru"):
 
 
 def topic_searching(full=False, forum="ru"):
-    changed = collect_changed(full, forum=forum)
-    failed = []
-    logger.info(f"[{forum}] {len(changed)} topics to read, oldest first")
-    for topic_slug, topic_id in reversed(changed):
-        try:
-            with UnitOfWork() as uow:
-                authors = {}   # distinct topic authors, upserted in one batch before commit
-                known_posts = count_topic_posts(uow.session, topic_id, forum=forum)
-                cycles = read_topic_head(uow.session, topic_slug, topic_id, authors, forum=forum)
+    engine, session_local = create_session_factory(
+        constants.SYNC_POOL_SIZE, constants.SYNC_MAX_OVERFLOW, constants.SYNC_POOL_TIMEOUT,
+    )
+    try:
+        changed = collect_changed(full, forum=forum, session_local=session_local)
+        failed = []
+        logger.info(f"[{forum}] {len(changed)} topics to read, oldest first")
+        for topic_slug, topic_id in reversed(changed):
+            try:
+                with UnitOfWork(session_local) as uow:
+                    authors = {}   # distinct topic authors, upserted in one batch before commit
+                    known_posts = count_topic_posts(uow.session, topic_id, forum=forum)
+                    cycles = read_topic_head(uow.session, topic_slug, topic_id, authors, forum=forum)
 
-                for topic_messages_page in range(max(2, known_posts // 20), cycles+1):
-                    logger.debug(f"Intopic page {topic_messages_page}")
-                    time.sleep(minimal_timesleep)
-                    read_topic_messages(uow.session, topic_slug, topic_id, topic_messages_page, authors, forum=forum)
+                    for topic_messages_page in range(max(2, known_posts // 20), cycles+1):
+                        logger.debug(f"Intopic page {topic_messages_page}")
+                        time.sleep(minimal_timesleep)
+                        read_topic_messages(uow.session, topic_slug, topic_id, topic_messages_page, authors, forum=forum)
 
-                add_users_bulk(uow.session, authors, forum=forum)
-        except Exception as e:
-            failed.append(topic_id)
-            logger.error(f"[{forum}] Topic {topic_id} failed, skipping: {e}")
-            continue
-    logger.info(f"[{forum}] Topics saved: {len(changed) - len(failed)}, failed: {len(failed)}")
-    return failed
+                    add_users_bulk(uow.session, authors, forum=forum)
+            except Exception as e:
+                failed.append(topic_id)
+                logger.error(f"[{forum}] Topic {topic_id} failed, skipping: {e}")
+                continue
+        logger.info(f"[{forum}] Topics saved: {len(changed) - len(failed)}, failed: {len(failed)}")
+        return failed
+    finally:
+        engine.dispose()
 
 def read_topic_page(topic_page, forum="ru"):
     result = get(f'/latest.json?page={topic_page}', forum=forum)

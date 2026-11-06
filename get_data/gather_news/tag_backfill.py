@@ -51,6 +51,7 @@ Two ways of assigning a label, and they are not equal
     title alone is misleading too: «День высадки в Нормандии» was an event (354),
     a sale (556) and a devblog (763) in different years.
 """
+import constants
 import argparse
 import re
 import sys
@@ -58,6 +59,7 @@ import sys
 from sqlalchemy import select, update
 
 from database.models.Updates import Update
+from database.factory import create_session_factory
 from database.uow import UnitOfWork
 from helpers.logger import internal_logger as logger
 
@@ -212,8 +214,8 @@ def build_plan(rows) -> tuple[dict[int, str], dict[int, str]]:
     return plan, how
 
 
-def backfill(dry_run: bool = False) -> None:
-    with UnitOfWork() as uow:
+def backfill(dry_run: bool = False, *, session_local) -> None:
+    with UnitOfWork(session_local) as uow:
         rows = uow.session.execute(
             select(Update.news_id, Update.title)).all()
 
@@ -245,7 +247,7 @@ def backfill(dry_run: bool = False) -> None:
     # at all. Unlike the crawl, which talks to a remote site and must save its
     # progress in pieces, here all data is already at hand, and half a
     # classification is worse than none.
-    with UnitOfWork() as uow:
+    with UnitOfWork(session_local) as uow:
         # Only our_tag is written. site_tag is a mirror of the site and is
         # fixed by a re-crawl, not here.
         for news_id, _ in rows:
@@ -255,10 +257,16 @@ def backfill(dry_run: bool = False) -> None:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="classify news into updates.our_tag")
-    ap.add_argument("--dry-run", action="store_true",
-                    help="show the classification and write nothing")
-    backfill(dry_run=ap.parse_args().dry_run)
+    engine, session_local = create_session_factory(
+        constants.SYNC_POOL_SIZE, constants.SYNC_MAX_OVERFLOW, constants.SYNC_POOL_TIMEOUT,
+    )
+    try:
+        ap = argparse.ArgumentParser(description="classify news into updates.our_tag")
+        ap.add_argument("--dry-run", action="store_true",
+                        help="show the classification and write nothing")
+        backfill(dry_run=ap.parse_args().dry_run, session_local=session_local)
+    finally:
+        engine.dispose()
 
 
 if __name__ == "__main__":

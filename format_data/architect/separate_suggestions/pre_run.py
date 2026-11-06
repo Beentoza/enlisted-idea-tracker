@@ -1,4 +1,5 @@
 import constants
+from database.factory import create_session_factory
 from database.uow import UnitOfWork
 from database.db_functions import db_suggestion
 from helpers.logger import internal_logger as logger
@@ -14,11 +15,17 @@ def _budget(topic_id, title, cooked, text_clean):
 
 
 def pre_run():
-    with UnitOfWork() as uow:
-        rows = [_budget(*row) for row in db_suggestion.get_topics_without_budget(uow.session)]
-        db_suggestion.set_cut_budgets(uow.session, rows)
-    logger.info(f"topics.cut_tokens: {len(rows)} rows")
-    logger.success("pre_run done")
+    engine, session_local = create_session_factory(
+        constants.SYNC_POOL_SIZE, constants.SYNC_MAX_OVERFLOW, constants.SYNC_POOL_TIMEOUT,
+    )
+    try:
+        with UnitOfWork(session_local) as uow:
+            rows = [_budget(*row) for row in db_suggestion.get_topics_without_budget(uow.session)]
+            db_suggestion.set_cut_budgets(uow.session, rows)
+        logger.info(f"topics.cut_tokens: {len(rows)} rows")
+        logger.success("pre_run done")
+    finally:
+        engine.dispose()
 
 
 if __name__ == "__main__":

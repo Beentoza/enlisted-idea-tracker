@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 import constants
 from get_data.gather_news import list_news, parse_article, tag_backfill, fetch
 from database.db_functions import db_update
+from database.factory import create_session_factory
 from database.uow import UnitOfWork
 from helpers.logger import internal_logger as logger
 
@@ -20,22 +21,22 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 
-def store(item: dict) -> None:
+def store(item: dict, *, session_local) -> None:
     """One news item = one transaction = one commit."""
-    with UnitOfWork() as uow:
+    with UnitOfWork(session_local) as uow:
         db_update.add_update(uow.session, **item)
     logger.debug(f"gather_news {item['news_id']} stored")
 
 
-def stored_ids() -> set[int]:
+def stored_ids(*, session_local) -> set[int]:
     """news_id already in the table."""
-    with UnitOfWork() as uow:
+    with UnitOfWork(session_local) as uow:
         return db_update.get_stored_news_ids(uow.session)
 
 
 def crawl(limit: int = 0, start_page: int = 1, pages: int = 0,
-          everything: bool = False, dry_run: bool = False) -> None:
-    known = set() if everything else stored_ids()
+          everything: bool = False, dry_run: bool = False, *, session_local) -> None:
+    known = set() if everything else stored_ids(session_local=session_local)
     ids = list_news.collect(start_page, pages or None, known)
     listed = len(ids)
     ids = [i for i in ids if i not in known]
@@ -69,7 +70,7 @@ def crawl(limit: int = 0, start_page: int = 1, pages: int = 0,
                             f"{item['text'].count(chr(10)) + 1} paragraphs, "
                             f"{len(item['images'])} images")
             else:
-                store(item)
+                store(item, session_local=session_local)
             done += 1
 
         except Exception as e:
@@ -85,25 +86,31 @@ def crawl(limit: int = 0, start_page: int = 1, pages: int = 0,
         logger.warning("failed ones are not lost: the run is idempotent, "
                        "start it again and they will be retried")
 
-    tag_backfill.backfill(dry_run=dry_run)
+    tag_backfill.backfill(dry_run=dry_run, session_local=session_local)
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="crawl enlisted.net news into updates")
-    ap.add_argument("--limit", type=int, default=0,
-                    help="walk only the first N news (recon)")
-    ap.add_argument("--start-page", type=int, default=1,
-                    help="start pagination from this page")
-    ap.add_argument("--pages", type=int, default=0,
-                    help="read only N list pages (recon; default - to the 404)")
-    ap.add_argument("--all", dest="everything", action="store_true",
-                    help="walk stored news again too (refreshes site_tag)")
-    ap.add_argument("--dry-run", action="store_true",
-                    help="parse and print, write nothing")
-    args = ap.parse_args()
+    engine, session_local = create_session_factory(
+        constants.SYNC_POOL_SIZE, constants.SYNC_MAX_OVERFLOW, constants.SYNC_POOL_TIMEOUT,
+    )
+    try:
+        ap = argparse.ArgumentParser(description="crawl enlisted.net news into updates")
+        ap.add_argument("--limit", type=int, default=0,
+                        help="walk only the first N news (recon)")
+        ap.add_argument("--start-page", type=int, default=1,
+                        help="start pagination from this page")
+        ap.add_argument("--pages", type=int, default=0,
+                        help="read only N list pages (recon; default - to the 404)")
+        ap.add_argument("--all", dest="everything", action="store_true",
+                        help="walk stored news again too (refreshes site_tag)")
+        ap.add_argument("--dry-run", action="store_true",
+                        help="parse and print, write nothing")
+        args = ap.parse_args()
 
-    crawl(limit=args.limit, start_page=args.start_page, pages=args.pages,
-          everything=args.everything, dry_run=args.dry_run)
+        crawl(limit=args.limit, start_page=args.start_page, pages=args.pages,
+              everything=args.everything, dry_run=args.dry_run, session_local=session_local)
+    finally:
+        engine.dispose()
 
 
 if __name__ == "__main__":

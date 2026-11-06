@@ -1,7 +1,9 @@
+import constants
 import time
 from helpers.logger import internal_logger as logger
 from get_data.forum.dates import parse_forum_ts
 from get_data.forum.api import get, minimal_timesleep
+from database.factory import create_session_factory
 from database.uow import UnitOfWork
 from database.db_functions.db_user import get_all_users, update_user_dates
 import argparse
@@ -39,49 +41,55 @@ def enrich_users():
     visited the forum in the last month. Idempotent: the dates are combined with the
     stored ones and the user's posts (earliest created_at, latest last_seen_at).
     """
-    logger.info("Started enriching users with dates")
-    total = 0
-    if args.all:
-        # short transaction, closed before the network calls
-        with UnitOfWork() as uow:
-            rows = get_all_users(uow.session)   # [(user_id, username), ...]
-        total = len(rows)
-        logger.info(f"Users to enrich: {total}")
+    engine, session_local = create_session_factory(
+        constants.SYNC_POOL_SIZE, constants.SYNC_MAX_OVERFLOW, constants.SYNC_POOL_TIMEOUT,
+    )
+    try:
+        logger.info("Started enriching users with dates")
+        total = 0
+        if args.all:
+            # short transaction, closed before the network calls
+            with UnitOfWork(session_local) as uow:
+                rows = get_all_users(uow.session)   # [(user_id, username), ...]
+            total = len(rows)
+            logger.info(f"Users to enrich: {total}")
 
-        for start in range(0, total, CHUNK):
-            chunk = rows[start:start + CHUNK]
-            with UnitOfWork() as uow:
-                for user_id, username in chunk:
+            for start in range(0, total, CHUNK):
+                chunk = rows[start:start + CHUNK]
+                with UnitOfWork(session_local) as uow:
+                    for user_id, username in chunk:
+                        time.sleep(minimal_timesleep)
+                        try:
+                            user = get(f'/u/{username}.json')['user']
+                        except Exception as e:
+                            logger.error(f"{username}: {e}")
+                            continue
+                        created_at, last_seen_at, hidden = get_user_data(user)
+                        update_user_dates(uow.session, user_id, created_at=created_at,
+                                          last_seen_at=last_seen_at, hidden=hidden)
+                        logger.info(f"{username}: created={created_at} last_seen={last_seen_at} hidden={hidden}")
+
+        else:
+                with UnitOfWork(session_local) as uow:
+                    known = {user_id for user_id, _ in get_all_users(uow.session)}
+                for user_id, username in monthly_visitors():
+                    if user_id not in known:
+                        continue
                     time.sleep(minimal_timesleep)
+                    total += 1
                     try:
                         user = get(f'/u/{username}.json')['user']
                     except Exception as e:
                         logger.error(f"{username}: {e}")
                         continue
                     created_at, last_seen_at, hidden = get_user_data(user)
-                    update_user_dates(uow.session, user_id, created_at=created_at,
-                                      last_seen_at=last_seen_at, hidden=hidden)
-                    logger.info(f"{username}: created={created_at} last_seen={last_seen_at} hidden={hidden}")
+                    with UnitOfWork(session_local) as uow:
+                        update_user_dates(uow.session, user_id, created_at=created_at,
+                                          last_seen_at=last_seen_at, hidden=hidden)
 
-    else:
-            with UnitOfWork() as uow:
-                known = {user_id for user_id, _ in get_all_users(uow.session)}
-            for user_id, username in monthly_visitors():
-                if user_id not in known:
-                    continue
-                time.sleep(minimal_timesleep)
-                total += 1
-                try:
-                    user = get(f'/u/{username}.json')['user']
-                except Exception as e:
-                    logger.error(f"{username}: {e}")
-                    continue
-                created_at, last_seen_at, hidden = get_user_data(user)
-                with UnitOfWork() as uow:
-                    update_user_dates(uow.session, user_id, created_at=created_at,
-                                      last_seen_at=last_seen_at, hidden=hidden)
-
-    logger.success(f"Committed users {total}")
+        logger.success(f"Committed users {total}")
+    finally:
+        engine.dispose()
 
 
 enrich_users()

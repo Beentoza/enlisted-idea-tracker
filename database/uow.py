@@ -2,12 +2,12 @@
 # Db functions called inside it only add/execute and raise; they never commit or roll back.
 # One UoW = one session = one transaction, so open it per page, not per user,
 # to avoid creating a huge number of sessions.
-from database.factory import SessionLocal
-
 
 class UnitOfWork:
+    def __init__(self, factory):
+        self.factory = factory
     def __enter__(self):
-        self.session = SessionLocal()
+        self.session = self.factory()
         self.session.begin()
         return self
 

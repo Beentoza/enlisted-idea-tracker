@@ -27,32 +27,41 @@ echo = LOG_LEVEL == "DEBUG"
 # expire_on_commit=False: objects stay loaded after commit() (no extra DB round
 # trip on every attribute access). autoflush=False: we decide when to flush,
 # so a batch of hundreds of posts goes out at once rather than row by row.
-try:
-    engine = create_engine(
-        DATABASE_URI,
-        echo=echo,
-        pool_pre_ping=True,   # revalidate the connection before handing it out (long runs drop idle ones)
-        pool_recycle=1800,    # recreate connections every 30 min
-        connect_args={
-            # shows up in pg_stat_activity instead of an empty application_name,
-            # so when debugging locks it is clear whose backend this is.
-            "application_name": "forum_statistic_crawler",
-            # Server-side timeouts (ms), set on every connection.
-            #  - idle_in_transaction_session_timeout=60s: Postgres itself closes a
-            #    transaction left 'idle in transaction' for over a minute (e.g. the
-            #    process hung in Python), so a stuck process cannot block the database.
-            #  - lock_timeout=10s: fail with an error instead of waiting forever for a lock.
-            # statement_timeout is deliberately not set: pre_run runs large UPDATEs
-            # over the whole posts table, which can legitimately take longer than
-            # any "reasonable" limit; a global cap would kill it.
-            "options": (
-                "-c idle_in_transaction_session_timeout=60000 "
-                "-c lock_timeout=10000"
-            ),
-        },
-    )
-    SessionLocal = sessionmaker(bind=engine, expire_on_commit=False, autoflush=False)
-    logger.info(f"Postgres engine ready: {engine.url.host}/{engine.url.database}")
-except Exception as e:
-    logger.error(f"Error when trying to create engine: {e}")
-    raise
+
+
+
+def create_session_factory(pool_size, max_overflow, pool_timeout):
+    try:
+        engine = create_engine(
+            DATABASE_URI,
+            echo=echo,
+            pool_size=pool_size,
+            max_overflow=max_overflow,
+            pool_timeout=pool_timeout,
+            pool_pre_ping=True,  # revalidate the connection before handing it out (long runs drop idle ones)
+            pool_recycle=1800,  # recreate connections every 30 min
+            connect_args={
+                # shows up in pg_stat_activity instead of an empty application_name,
+                # so when debugging locks it is clear whose backend this is.
+                "application_name": "forum_statistic_crawler",
+                # Server-side timeouts (ms), set on every connection.
+                #  - idle_in_transaction_session_timeout=60s: Postgres itself closes a
+                #    transaction left 'idle in transaction' for over a minute (e.g. the
+                #    process hung in Python), so a stuck process cannot block the database.
+                #  - lock_timeout=10s: fail with an error instead of waiting forever for a lock.
+                # statement_timeout is deliberately not set: pre_run runs large UPDATEs
+                # over the whole posts table, which can legitimately take longer than
+                # any "reasonable" limit; a global cap would kill it.
+                "options": (
+                    "-c idle_in_transaction_session_timeout=60000 "
+                    "-c lock_timeout=10000"
+                ),
+            },
+        )
+        SessionLocal = sessionmaker(bind=engine, expire_on_commit=False, autoflush=False)
+        logger.info(f"Postgres engine ready: {engine.url.host}/{engine.url.database}")
+        return engine, SessionLocal
+
+    except Exception as e:
+        logger.error(f"Error when trying to create engine: {e}")
+        raise

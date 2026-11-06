@@ -6,9 +6,11 @@ fetched from there; the post payload still carries the author fields.
 Usage:
     python -m forum.add_user_manual "https://forum-ru.enlisted.net/t/slug/149923/45" [--dry]
 """
+import constants
 import re
 import sys
 from get_data.forum.api import get
+from database.factory import create_session_factory
 from database.uow import UnitOfWork
 from database.db_functions.db_user import add_user
 from helpers.logger import internal_logger as logger
@@ -36,45 +38,51 @@ def fetch_post(topic_id, post_number):
 
 
 def main():
-    args = sys.argv[1:]
-    if not args:
-        raise SystemExit('Pass a link to a post: python -m forum.add_user_manual "<url>"')
+    engine, session_local = create_session_factory(
+        constants.SYNC_POOL_SIZE, constants.SYNC_MAX_OVERFLOW, constants.SYNC_POOL_TIMEOUT,
+    )
+    try:
+        args = sys.argv[1:]
+        if not args:
+            raise SystemExit('Pass a link to a post: python -m forum.add_user_manual "<url>"')
 
-    url = args[0]
-    dry = "--dry" in args
+        url = args[0]
+        dry = "--dry" in args
 
-    topic_id, post_number = parse_url(url)
-    logger.info(f"Topic {topic_id}, post_number {post_number}")
+        topic_id, post_number = parse_url(url)
+        logger.info(f"Topic {topic_id}, post_number {post_number}")
 
-    p = fetch_post(topic_id, post_number)
-    if not p:
-        raise SystemExit("No post found at the link.")
+        p = fetch_post(topic_id, post_number)
+        if not p:
+            raise SystemExit("No post found at the link.")
 
-    custom = p.get("user_custom_fields") or {}
-    pixel = custom.get("PixelStorm_id")
+        custom = p.get("user_custom_fields") or {}
+        pixel = custom.get("PixelStorm_id")
 
-    logger.info(f"Post author: user_id={p.get('user_id')} (the key posts are linked by), "
-                f"username={p.get('username')}, name={p.get('name')}, "
-                f"PixelStorm_id={pixel}, primary_group_name={p.get('primary_group_name')}")
+        logger.info(f"Post author: user_id={p.get('user_id')} (the key posts are linked by), "
+                    f"username={p.get('username')}, name={p.get('name')}, "
+                    f"PixelStorm_id={pixel}, primary_group_name={p.get('primary_group_name')}")
 
-    if p.get("user_id") is None:
-        raise SystemExit("The post has no user_id (the author is fully anonymized), nothing to link posts by.")
+        if p.get("user_id") is None:
+            raise SystemExit("The post has no user_id (the author is fully anonymized), nothing to link posts by.")
 
-    if dry:
-        logger.info("--dry: nothing written.")
-        return
+        if dry:
+            logger.info("--dry: nothing written.")
+            return
 
-    with UnitOfWork() as uow:
-        add_user(
-            uow.session,
-            user_id=p.get("user_id"),
-            username=p.get("username"),
-            avatar_template=p.get("avatar_template"),
-            primary_group_name=p.get("primary_group_name"),
-            pixelstorm_id=str(pixel) if pixel is not None else None,
-        )
-    logger.success(f"Saved user_id={p.get('user_id')} ({p.get('username')}). "
-                   "Posts are linked to it by author_user_id.")
+        with UnitOfWork(session_local) as uow:
+            add_user(
+                uow.session,
+                user_id=p.get("user_id"),
+                username=p.get("username"),
+                avatar_template=p.get("avatar_template"),
+                primary_group_name=p.get("primary_group_name"),
+                pixelstorm_id=str(pixel) if pixel is not None else None,
+            )
+        logger.success(f"Saved user_id={p.get('user_id')} ({p.get('username')}). "
+                       "Posts are linked to it by author_user_id.")
+    finally:
+        engine.dispose()
 
 
 if __name__ == "__main__":

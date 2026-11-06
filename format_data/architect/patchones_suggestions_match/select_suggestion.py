@@ -3,14 +3,14 @@ from database.db_functions import db_suggestion, db_topic
 from helpers.logger import internal_logger as logger
 
 
-def take_suggestion(model):
+def take_suggestion(model, *, session_local):
     """Taking one free suggestion and staking it out with model + created_at.
 
     Getter and update stay in one UnitOfWork: the row is held by
     with_for_update(skip_locked=True) until the transaction ends, and that
     lock is the only thing keeping two workers off the same suggestion.
     """
-    with UnitOfWork() as uow:
+    with UnitOfWork(session_local) as uow:
         suggestion = db_suggestion.get_suggestion_for_judge(uow.session)
         if suggestion is None:
             return None
@@ -20,8 +20,8 @@ def take_suggestion(model):
     return suggestion
 
 
-def topic_context(topic_id):
-    with UnitOfWork() as uow:
+def topic_context(topic_id, *, session_local):
+    with UnitOfWork(session_local) as uow:
         row = db_topic.get_title_created(uow.session, topic_id)
 
     if row is None:
@@ -30,8 +30,8 @@ def topic_context(topic_id):
     return {"topic_title": title, "created_at": created_at.isoformat()}
 
 
-def pending_candidates(suggestion_id):
-    with UnitOfWork() as uow:
+def pending_candidates(suggestion_id, *, session_local):
+    with UnitOfWork(session_local) as uow:
         rows = db_suggestion.get_judge_candidates(uow.session, suggestion_id)
 
     return [

@@ -1,5 +1,7 @@
 import time
 
+import constants
+import database.factory
 from format_data.architect.add_embeddings.request_embeddings import load_model, encode
 from format_data.architect.add_embeddings.route_embeddings import save_embeddings
 from format_data.architect.add_embeddings.select_embeddings import unembedded_rows
@@ -7,19 +9,19 @@ from database.db_functions import db_patchnote, db_suggestion
 from helpers.logger import internal_logger as logger
 
 
-def launch_table(model, table: str, db) -> int:
+def launch_table(model, table: str, db, session_local) -> int:
     logger.info(f"{table} started work")
     done = 0
     t0 = time.perf_counter()
 
     while True:
-        rows = unembedded_rows(db)
+        rows = unembedded_rows(db, session_local)
         if not rows:
             break
 
         ids = [row[0] for row in rows]
         texts = [row[1] for row in rows]
-        save_embeddings(db, ids, encode(model, texts))
+        save_embeddings(db, ids, encode(model, texts), session_local)
 
         done += len(ids)
         speed = done / (time.perf_counter() - t0)
@@ -30,10 +32,14 @@ def launch_table(model, table: str, db) -> int:
 
 
 def router() -> None:
-    logger.info("Router started work")
-    model = load_model()
-    launch_table(model, "patch_notes", db_patchnote)
-    launch_table(model, "suggestions", db_suggestion)
+    engine, session_local = database.factory.create_session_factory(constants.SYNC_POOL_SIZE,constants.SYNC_MAX_OVERFLOW,constants.SYNC_POOL_TIMEOUT)
+    try:
+        logger.info("Router started work")
+        model = load_model()
+        launch_table(model, "patch_notes", db_patchnote, session_local)
+        launch_table(model, "suggestions", db_suggestion, session_local)
+    finally:
+        engine.dispose()
 
 
 if __name__ == "__main__":
