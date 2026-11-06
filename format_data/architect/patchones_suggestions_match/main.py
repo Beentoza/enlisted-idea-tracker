@@ -69,20 +69,20 @@ async def router() -> None:
         logger.info("Router started work")
         workers = constants.OR_JUDGE_WORKERS + constants.NIM_JUDGE_WORKERS
         asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(max_workers=workers + 4))
-        tasks = [
-            asyncio.create_task(sweep_orphans(session_local=session_local)),
+        cleaner = asyncio.create_task(sweep_orphans(session_local=session_local))
+        worker_tasks = [
             *[asyncio.create_task(launch_judge(i, constants.OR_MODEL, session_local=session_local))
               for i in range(constants.OR_JUDGE_WORKERS)],
             *[asyncio.create_task(launch_judge(i, constants.NIM_MODEL, session_local=session_local))
               for i in range(constants.NIM_JUDGE_WORKERS)],
         ]
         try:
-            await asyncio.gather(*tasks)
+            await asyncio.gather(*worker_tasks)
         finally:
-            for task in tasks:
+            for task in [cleaner, *worker_tasks]:
                 if not task.done():
                     task.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
+            await asyncio.gather(cleaner, *worker_tasks, return_exceptions=True)
             await asyncio.get_running_loop().shutdown_default_executor()
     finally:
         engine.dispose()

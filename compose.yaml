@@ -1,0 +1,88 @@
+services:
+  site:
+    image: forum-site:local
+    build:
+      context: .
+      target: site
+    ports:
+      - "127.0.0.1:8000:8000"
+    env_file:
+      - path: ./site/.env
+        format: raw
+
+  judge:
+    image: forum-runners:local
+    build:
+      context: .
+      target: runners
+    command: [ "python", "-m", "format_data.architect.patchones_suggestions_match.main" ]
+    env_file:
+      - path: ./.env
+        format: raw
+    profiles: [ "api" ]
+
+  separate-patchnotes:
+    image: forum-runners:local
+    build:
+      context: .
+      target: runners
+    command: [ "python", "-m", "format_data.architect.separate_patchnotes.main" ]
+    env_file:
+      - path: ./.env
+        format: raw
+    profiles: [ "api" ]
+
+  separate-suggestions:
+    image: forum-runners:local
+    build:
+      context: .
+      target: runners
+    command: [ "python", "-m", "format_data.architect.separate_suggestions.main" ]
+    env_file:
+      - path: ./.env
+        format: raw
+    profiles: [ "api" ]
+
+  crawler_site:
+    image: forum-runners:local
+    build:
+      context: .
+      target: crawler_site
+    command: [ "python", "-m", "get_data.gather_news.main" ]
+    env_file:
+      - path: ./.env
+        format: raw
+    profiles: [ "runners" ]
+
+  crawler_forum_topics:
+    image: forum-runners:local
+    build:
+      context: .
+      target: crawler_forum
+    command: [ "python", "-m", "get_data.forum.topic" ]
+    env_file:
+      - path: ./.env
+        format: raw
+    profiles: [ "runners" ]
+
+  crawler_forum_users_weekly:
+    image: forum-runners:local
+    build:
+      context: .
+      target: crawler_forum_users_weekly
+    command: [ "python", "-m", "get_data.forum.enrich_users" ]
+    env_file:
+      - path: ./.env
+        format: raw
+    profiles: [ "runners" ]
+
+  crawler_forum_users_all:
+    image: forum-runners:local
+    build:
+      context: .
+      target: crawler_forum_users_all
+    command: [ "python", "-m", "get_data.forum.enrich_users", "--all" ]
+    env_file:
+      - path: ./.env
+        format: raw
+    profiles: [ "runners" ]

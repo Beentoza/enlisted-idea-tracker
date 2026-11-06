@@ -1,0 +1,11 @@
+[Unit]
+Description=Schedule forum judge queue passes
+
+[Timer]
+OnActiveSec=30s
+OnUnitInactiveSec=5min
+AccuracySec=1s
+Unit=forum-judge.service
+
+[Install]
+WantedBy=timers.target
