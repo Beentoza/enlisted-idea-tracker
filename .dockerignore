@@ -1,0 +1,13 @@
+.venv/
+venv/
+**/.venv*/
+**/__pycache__/
+*.pyc
+.git/
+.env
+*.log
+data/
+*.csv
+*.parquet
+architect_probe/
+site/

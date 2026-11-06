@@ -3,3 +3,5 @@ sentence-transformers
 transformers>=5.0
 bitsandbytes
 accelerate
+sentence-transformers
+torch

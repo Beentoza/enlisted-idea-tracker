@@ -13,5 +13,3 @@ tenacity
 tzdata
 Pillow
 
-sentence-transformers
-torch
