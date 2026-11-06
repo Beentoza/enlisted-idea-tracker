@@ -45,8 +45,9 @@ jobs:
       - name: Upload and deploy source
         run: |
           git archive --format=tar.gz HEAD \
-            architect database constants helpers forum annotation alembic .github scripts \
-            deploy.sh alembic.ini requirements.txt requirements-gpu.txt requirements-qwen.txt \
+            format_data get_data site database constants helpers alembic .github scripts deploy \
+            deploy.sh alembic.ini requirements.txt requirements-gpu.txt \
+            Dockerfile compose.yaml .dockerignore \
             > forum-release.tar.gz
           release_dir="/root/backup/forum-releases/${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           ssh forum-nl "mkdir -p '$release_dir'"
