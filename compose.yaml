@@ -8,7 +8,6 @@ services:
       - "127.0.0.1:8000:8000"
     env_file:
       - path: ./.env
-        format: raw
 
   judge:
     image: forum-runners:local
@@ -18,7 +17,6 @@ services:
     command: [ "python", "-m", "format_data.architect.patchones_suggestions_match.main" ]
     env_file:
       - path: ./.env
-        format: raw
     profiles: [ "api" ]
 
   separate-patchnotes:
@@ -29,7 +27,6 @@ services:
     command: [ "python", "-m", "format_data.architect.separate_patchnotes.main" ]
     env_file:
       - path: ./.env
-        format: raw
     profiles: [ "api" ]
 
   separate-suggestions:
@@ -40,7 +37,6 @@ services:
     command: [ "python", "-m", "format_data.architect.separate_suggestions.main" ]
     env_file:
       - path: ./.env
-        format: raw
     profiles: [ "api" ]
 
   crawler_site:
@@ -51,7 +47,6 @@ services:
     command: [ "python", "-m", "get_data.gather_news.main" ]
     env_file:
       - path: ./.env
-        format: raw
     profiles: [ "runners" ]
 
   crawler_forum_topics:
@@ -62,7 +57,6 @@ services:
     command: [ "python", "-m", "get_data.forum.topic" ]
     env_file:
       - path: ./.env
-        format: raw
     profiles: [ "runners" ]
 
   crawler_forum_users_weekly:
@@ -73,7 +67,6 @@ services:
     command: [ "python", "-m", "get_data.forum.enrich_users" ]
     env_file:
       - path: ./.env
-        format: raw
     profiles: [ "runners" ]
 
   crawler_forum_users_all:
@@ -84,5 +77,4 @@ services:
     command: [ "python", "-m", "get_data.forum.enrich_users", "--all" ]
     env_file:
       - path: ./.env
-        format: raw
     profiles: [ "runners" ]
