@@ -1,10 +1,11 @@
 """Persistence for Qwen vectors; existing embedding columns belong to FRIDA."""
 
-from sqlalchemy import select, update
+from sqlalchemy import select, update, bindparam
 
+from database.models import Topic
 from database.models.Suggestions import Suggestion
 from database.models.PatchNotes import PatchNote
-
+from database.models.SuggestionTranslations import SuggestionTranslation
 
 async def get_unembedded(session, model, limit):
     text_column = Suggestion.suggestion if model is Suggestion else PatchNote.patchnote
@@ -26,3 +27,16 @@ async def get_vectors(session, model, ids):
     return (await session.execute(
         select(model.id, model.qwen_embedding).where(model.id.in_(ids))
     )).all()
+
+async def get_ru_to_en_unembedded(session, limit):
+    stmt = (select(SuggestionTranslation.id, SuggestionTranslation.text)
+            .where(SuggestionTranslation.qwen_embedding_en.is_(None))
+            .order_by(SuggestionTranslation.id)
+            .limit(limit))
+    result = await session.execute(stmt)
+    return result.all()
+
+
+async def set_ru_to_en_embedding(session, rows):
+    if rows:
+        await session.execute(update(SuggestionTranslation), rows)

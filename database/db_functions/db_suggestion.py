@@ -14,8 +14,8 @@ Commit belongs to UnitOfWork
 """
 from datetime import datetime, timezone, timedelta
 
-from sqlalchemy import select, update, delete, func, exists, or_, desc, and_
-
+from sqlalchemy import select, update, delete, func, exists, or_, desc, and_, insert
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 import constants
 from database.models.Topics import Topic
 from database.models.Posts import Post
@@ -24,8 +24,8 @@ from database.models.SuggestionPatchnote import SuggestionPatchnote
 from database.models.SuggestionCandidates import SuggestionCandidate
 from database.models.PatchNotes import PatchNote
 from database.models.Updates import Update
+from database.models.SuggestionTranslations import SuggestionTranslation
 from helpers.logger import internal_logger as logger
-
 
 # A free topic: not claimed, not cut yet, and retries not exhausted.
 # status IS NOT TRUE rather than != True: comparing with NULL yields NULL, and
@@ -458,3 +458,22 @@ async def get_last_data_checked_suggestion(session):
         )
         data = (await session.execute(stmt)).scalar()
     return data
+
+async def get_ru_to_en_suggestions(session, limit):
+    subq = (select(SuggestionTranslation)
+            .where(Suggestion.id==SuggestionTranslation.suggestion_id).exists())
+    stmt = (select(Suggestion.id, Suggestion.suggestion)
+            .join(Topic, Topic.id == Suggestion.topic_id)
+            .where(~subq, Topic.forum=='ru')
+            .order_by(Suggestion.id)
+            .limit(limit))
+    result = await session.execute(stmt)
+    return result.all()
+
+
+async def set_ru_to_en_translations(session, rows):
+    if rows:
+        stmt = pg_insert(SuggestionTranslation).values(rows)
+        do_nothing_stmt = stmt.on_conflict_do_nothing(index_elements=["suggestion_id", "language"])
+        await session.execute(do_nothing_stmt)
+
