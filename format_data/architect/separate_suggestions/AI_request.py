@@ -35,15 +35,15 @@ def _image(url: str) -> types.Part | None:
     try:
         response = httpx.get(url, timeout=constants.CUT_IMAGE_TIMEOUT_SEC, follow_redirects=True)
         response.raise_for_status()
-        image = Image.open(io.BytesIO(response.content)).convert("RGB")
-    except (httpx.HTTPError, OSError) as error:
+        with Image.open(io.BytesIO(response.content)) as source:
+            image = source.convert("RGB")
+        image.thumbnail((constants.CUT_IMAGE_MAX_SIDE, constants.CUT_IMAGE_MAX_SIDE))
+        buffer = io.BytesIO()
+        image.save(buffer, "JPEG", quality=constants.CUT_IMAGE_QUALITY)
+        return types.Part.from_bytes(data=buffer.getvalue(), mime_type="image/jpeg")
+    except (httpx.HTTPError, OSError, ValueError, Image.DecompressionBombError) as error:
         logger.warning(f"image skipped {url}: {error}")
         return None
-
-    image.thumbnail((constants.CUT_IMAGE_MAX_SIDE, constants.CUT_IMAGE_MAX_SIDE))
-    buffer = io.BytesIO()
-    image.save(buffer, "JPEG", quality=constants.CUT_IMAGE_QUALITY)
-    return types.Part.from_bytes(data=buffer.getvalue(), mime_type="image/jpeg")
 
 
 def serialize(topic) -> str | list[types.Part]:
