@@ -10,6 +10,7 @@ services:
       - path: ./.env
 
   judge:
+    network_mode: host
     image: forum-runners:local
     build:
       context: .
@@ -20,6 +21,7 @@ services:
     profiles: [ "api" ]
 
   separate-patchnotes:
+    network_mode: host
     image: forum-runners:local
     build:
       context: .
@@ -30,6 +32,7 @@ services:
     profiles: [ "api" ]
 
   separate-suggestions:
+    network_mode: host
     image: forum-runners:local
     build:
       context: .
