@@ -63,6 +63,7 @@ from constants.cut import (
 )
 from constants.judge import (
     MAX_JUDGE_RETRIES,
+    JUDGE_BATCH_SIZE,
     JUDGE_DEADLINE_MIN,
     JUDGE_SWEEPER_POLL_SEC,
     OR_JUDGE_WORKERS,

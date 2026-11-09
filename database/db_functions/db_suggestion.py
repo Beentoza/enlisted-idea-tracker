@@ -322,7 +322,8 @@ async def get_judge_candidates(session, suggestion_id):
             .join(SuggestionCandidate, SuggestionCandidate.patchnote_id == PatchNote.id)
             .join(Update, Update.news_id == PatchNote.patchnote_topic_id)
             .where(SuggestionCandidate.suggestion_id == suggestion_id, *_PENDING_PAIR)
-            .order_by(SuggestionCandidate.ce_score.desc(), PatchNote.id))
+            .order_by(SuggestionCandidate.ce_score.desc(), PatchNote.id)
+            .limit(constants.JUDGE_BATCH_SIZE))
     return (await session.execute(stmt)).all()
 
 
