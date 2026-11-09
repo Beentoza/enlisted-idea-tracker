@@ -42,22 +42,24 @@ def load_model():
     return model, tok
 
 
-@torch.no_grad()
+@torch.inference_mode()
 def score(model, tok, pairs: list[tuple[str, str]]) -> list[float]:
+    if not pairs:
+        return []
     texts = [f"{PREFIX}<Instruct>: {constants.SCORE_INSTRUCT}\n<Query>: {roman_br(q)}\n<Document>: {d}{SUFFIX}"
              for q, d in pairs]
-    lengths = [len(ids) for ids in tok(texts, truncation=True, max_length=constants.SCORE_MAX_LEN)["input_ids"]]
-    buckets = {}
-    for i, n in enumerate(lengths):
-        width = min(-(-n // constants.SCORE_LEN_STEP) * constants.SCORE_LEN_STEP, constants.SCORE_MAX_LEN)
-        buckets.setdefault(width, []).append(i)
+    encoded = tok(texts, truncation=True, max_length=constants.SCORE_MAX_LEN)
+    order = sorted(range(len(pairs)), key=lambda i: len(encoded["input_ids"][i]))
+    batches = []
+    for start in range(0, len(order), constants.SCORE_GPU_BATCH):
+        chunk = order[start:start + constants.SCORE_GPU_BATCH]
+        enc = tok.pad({key: [values[i] for i in chunk] for key, values in encoded.items()},
+                      padding=True, return_tensors="pt")
+        batches.append((chunk, {key: value.pin_memory() for key, value in enc.items()}))
     out = [0.0] * len(pairs)
-    for width, idx in sorted(buckets.items()):
-        for start in range(0, len(idx), constants.SCORE_GPU_BATCH):
-            chunk = idx[start:start + constants.SCORE_GPU_BATCH]
-            batch = [texts[i] for i in chunk] + [texts[chunk[0]]] * (constants.SCORE_GPU_BATCH - len(chunk))
-            enc = tok(batch, padding="max_length", truncation=True, max_length=width, return_tensors="pt")
-            logits = model(**{k: v.cuda() for k, v in enc.items()}, logits_to_keep=1).logits[:, -1, :].float()
-            for i, x in zip(chunk, (logits[:, 0] - logits[:, 1]).tolist()):
-                out[i] = x
+    for chunk, enc in batches:
+        logits = model(**{k: v.cuda(non_blocking=True) for k, v in enc.items()},
+                       logits_to_keep=1, use_cache=False).logits[:, -1, :].float()
+        for i, x in zip(chunk, (logits[:, 0] - logits[:, 1]).tolist()):
+            out[i] = x
     return out
