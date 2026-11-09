@@ -7,7 +7,9 @@ Wants=network-online.target
 Type=simple
 User=forum
 Group=forum
-WorkingDirectory=/opt/forum
+WorkingDirectory=/opt/forum/app/site
+Environment=PYTHONPATH=/opt/forum/app
+EnvironmentFile=/opt/forum/.env
 # bound to localhost on purpose: the only way in is the reverse proxy
 # access logging is off because log_requests middleware already writes every request
 ExecStart=/opt/forum/.venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access-log

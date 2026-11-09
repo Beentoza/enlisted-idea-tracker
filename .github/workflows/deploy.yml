@@ -52,7 +52,7 @@ jobs:
           release_dir="/root/backup/forum-releases/${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           ssh forum-nl "mkdir -p '$release_dir'"
           scp forum-release.tar.gz scripts/deploy.py "forum-nl:$release_dir/"
-          ssh forum-nl "python3 '$release_dir/deploy.py' --archive '$release_dir/forum-release.tar.gz' --revision '$GITHUB_SHA'"
+          ssh forum-nl "python3 '$release_dir/deploy.py' --archive '$release_dir/forum-release.tar.gz' --revision '$GITHUB_SHA' --site-target /opt/forum/app"
 
       - name: Remove temporary SSH keys
         if: always()

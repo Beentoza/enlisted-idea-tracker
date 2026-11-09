@@ -36,7 +36,7 @@ Disallow:" 200
 
 	# static files are served by Caddy, so the single uvicorn worker never wakes up for them
 	handle_path /static/* {
-		root * /opt/forum/static
+		root * /opt/forum/app/site/static
 		header Cache-Control "public, max-age=604800"
 		file_server
 	}

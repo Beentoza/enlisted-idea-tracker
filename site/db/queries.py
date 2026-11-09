@@ -120,6 +120,7 @@ async def get_forum_monthly_activity(session: AsyncSession) -> Sequence[Row[tupl
     """Count total forum posts grouped by month"""
     stmt = (
         select(MONTH_UTC.label("month"), func.count())
+        .where(Post.forum == "ru")
         .group_by(MONTH_UTC)
         .order_by(MONTH_UTC)
     )

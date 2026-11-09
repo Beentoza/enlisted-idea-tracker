@@ -10,7 +10,7 @@ import tarfile
 from datetime import datetime, timezone
 
 
-def deploy(archive_path, target, revision):
+def deploy(archive_path, target, revision, *, roots=None, validation_command=None, validation_cwd=None):
     target = target.resolve()
     target.mkdir(parents=True, exist_ok=True)
     with (target / '.deploy.lock').open('a') as lock:
@@ -23,6 +23,8 @@ def deploy(archive_path, target, revision):
                     raise ValueError(f'Unsafe archive path: {member.name}')
                 if any(p in {'.env', '.git', 'venv', '.venv'} for p in path.parts):
                     raise ValueError(f'Protected path: {member.name}')
+                if roots is not None and path.parts[0] not in roots:
+                    continue
                 if member.isdir():
                     continue
                 if not member.isfile():
@@ -69,11 +71,11 @@ def deploy(archive_path, target, revision):
                 finally:
                     temporary.unlink(missing_ok=True)
                 applied.append((path, destination))
-            subprocess.run([
+            subprocess.run(validation_command or [
                 str(target / 'venv/bin/python'), '-B', '-c',
                 'import database.models; '
                 'from database.db_functions import db_suggestion, db_patchnote, db_qwen_embeddings',
-            ], cwd=target, check=True)
+            ], cwd=validation_cwd or target, check=True)
         except BaseException:
             for path, destination in reversed(applied):
                 saved = backup / path
@@ -92,5 +94,23 @@ if __name__ == '__main__':
     parser.add_argument('--archive', type=Path, required=True)
     parser.add_argument('--target', type=Path, default=Path('/root/ForumStatistic'))
     parser.add_argument('--revision', required=True)
+    parser.add_argument('--site-target', type=Path)
     args = parser.parse_args()
     deploy(args.archive, args.target, args.revision)
+    if args.site_target is not None:
+        site_target = args.site_target.resolve()
+        site_home = site_target.parent
+        validation_code = (
+            'import sys; from dotenv import load_dotenv; '
+            f'load_dotenv({str(site_home / ".env")!r}); '
+            f'sys.path.insert(0, {str(site_target)!r}); '
+            'import main; '
+            'from db.queries import get_implemented_idea_rows, get_patchnote_idea_rows; '
+            'assert main.app'
+        )
+        deploy(
+            args.archive, site_target, args.revision,
+            roots={'site', 'database'},
+            validation_command=[str(site_home / '.venv/bin/python'), '-B', '-c', validation_code],
+            validation_cwd=site_target / 'site',
+        )
