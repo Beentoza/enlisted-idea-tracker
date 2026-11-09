@@ -29,6 +29,10 @@ MONTH_UTC = func.date_trunc("month", Post.created_at.op("AT TIME ZONE")("UTC"))
 TOPIC_MONTH_UTC = func.date_trunc("month", Topic.created_at.op("AT TIME ZONE")("UTC"))
 NEWS_CATEGORY_ID = 11
 
+# Forum privacy and manual site hiding apply to every public user listing.
+# NULL means the forum privacy flag has not been collected; only True hides.
+PUBLIC_USER = and_(User.site_hidden.is_(False), User.hidden.is_not(True))
+
 
 async def search_users(session: AsyncSession, query: str, limit: int = 10) -> list[str]:
     """Search users by a substring of their nickname, case-insensitive.
@@ -42,7 +46,7 @@ async def search_users(session: AsyncSession, query: str, limit: int = 10) -> li
             func.lower(User.username).like(f"%{query.lower()}%"),
             User.forum == "ru",
             User.wrapped_eligible.is_(True),
-            User.site_hidden.is_(False),
+            PUBLIC_USER,
         )
         .order_by(User.username)
         .limit(limit)
@@ -55,14 +59,14 @@ async def get_user_by_username(session: AsyncSession, username: str) -> User | N
     """Case-insensitive like search_users(), see its docstring.
 
     Applies the same filters as search_users(): only wrapped_eligible users have a profile,
-    and site_hidden ones 404 exactly like a nonexistent account instead of leaking
+    and forum-hidden or site-hidden users 404 like a nonexistent account instead of leaking
     that it exists but was hidden.
     """
     stmt = select(User).where(
         func.lower(User.username) == username.lower(),
         User.forum == "ru",
         User.wrapped_eligible.is_(True),
-        User.site_hidden.is_(False),
+        PUBLIC_USER,
     )
     result = await session.execute(stmt)
     return result.scalar_one_or_none()
@@ -382,7 +386,7 @@ def _patchnote_authors():
         .join(Suggestion, Suggestion.id == SuggestionPatchnote.suggestion_id)
         .join(Topic, Topic.id == Suggestion.topic_id)
         .join(User, User.id == Topic.author_id)
-        .where(*IMPLEMENTED, User.site_hidden.is_(False))
+        .where(*IMPLEMENTED, PUBLIC_USER)
         .group_by(SuggestionPatchnote.patchnote_id)
         .subquery()
     )
@@ -475,7 +479,7 @@ async def get_news_idea_authors(session: AsyncSession, news_id: int) -> Sequence
         .join(Suggestion, Suggestion.id == SuggestionPatchnote.suggestion_id)
         .join(Topic, Topic.id == Suggestion.topic_id)
         .join(User, User.id == Topic.author_id)
-        .where(PatchNote.patchnote_topic_id == news_id, *IMPLEMENTED, User.site_hidden.is_(False))
+        .where(PatchNote.patchnote_topic_id == news_id, *IMPLEMENTED, PUBLIC_USER)
         .distinct()
     )
     result = await session.execute(stmt)
@@ -506,7 +510,7 @@ async def get_patchnote_idea_rows(session: AsyncSession, patchnote_id: int) -> S
         .join(Topic, Topic.id == Suggestion.topic_id)
         .join(Post, (Post.topic_id == Topic.id) & (Post.post_number == 1))
         .join(User, User.id == Topic.author_id)
-        .where(SuggestionPatchnote.patchnote_id == patchnote_id, *IMPLEMENTED, User.site_hidden.is_(False))
+        .where(SuggestionPatchnote.patchnote_id == patchnote_id, *IMPLEMENTED, PUBLIC_USER)
     )
     result = await session.execute(stmt)
     return result.all()
@@ -711,7 +715,7 @@ async def get_leaders(session: AsyncSession, month_from: date | None, month_to: 
     Ties go to the lowest user id. A nomination with nobody scoring above zero is left out.
     """
     stats = user_month_stats.c
-    conditions = [stats.month <= month_to, User.site_hidden.is_(False)]
+    conditions = [stats.month <= month_to, PUBLIC_USER]
     if month_from is not None:
         conditions.append(stats.month >= month_from)
     period = (
@@ -824,7 +828,7 @@ def _players(month_to: date):
         )
         .outerjoin(activity, activity.c.user_id == User.id)
         .outerjoin(ideas, ideas.c.author_id == User.id)
-        .where(User.forum == "ru", User.wrapped_eligible.is_(True), User.site_hidden.is_(False))
+        .where(User.forum == "ru", User.wrapped_eligible.is_(True), PUBLIC_USER)
         .subquery("players")
     )
 
