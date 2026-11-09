@@ -4,9 +4,7 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy import Row
 
 from config import get_settings
-from database.db_functions.suggestion_progress import get_last_data_checked_suggestion
 from db.dependencies import get_uow
-from db.factory import SessionLocal
 from db.queries import (
     get_achievement_counts,
     get_forum_monthly_activity,
@@ -15,6 +13,7 @@ from db.queries import (
     get_forum_monthly_outflow,
     get_forum_monthly_topic_stats,
     get_leaders,
+    get_latest_processed_suggestion_date,
     get_site_settings,
 )
 from db.uow import UnitOfWork
@@ -138,9 +137,7 @@ async def _load_achievements(uow: UnitOfWork) -> dict:
 @router.get("/")
 async def index(request: Request, uow: UnitOfWork = Depends(get_uow)):
     """Render the homepage with forum-wide monthly stats charts"""
-    async with SessionLocal() as progress_session:
-        await progress_session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
-        suggestions_checked_until = await get_last_data_checked_suggestion(progress_session)
+    suggestions_checked_until = await get_latest_processed_suggestion_date(uow.session)
 
     data_end_month = get_settings().data_end_month
     charts = await forum_cache.get_or_load("charts", lambda: _load_forum_charts(uow))

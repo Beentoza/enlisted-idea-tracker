@@ -34,6 +34,14 @@ NEWS_CATEGORY_ID = 11
 PUBLIC_USER = and_(User.site_hidden.is_(False), User.hidden.is_not(True))
 
 
+async def get_latest_processed_suggestion_date(session: AsyncSession) -> datetime | None:
+    stmt = select(func.max(Topic.created_at)).where(
+        Topic.forum == "ru",
+        Topic.cut_status.is_(True),
+    )
+    return (await session.execute(stmt)).scalar_one()
+
+
 async def search_users(session: AsyncSession, query: str, limit: int = 10) -> list[str]:
     """Search users by a substring of their nickname, case-insensitive.
 

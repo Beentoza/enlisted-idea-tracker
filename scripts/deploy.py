@@ -110,7 +110,7 @@ if __name__ == '__main__':
         )
         deploy(
             args.archive, site_target, args.revision,
-            roots={'site', 'database', 'constants'},
+            roots={'site', 'database'},
             validation_command=[str(site_home / '.venv/bin/python'), '-B', '-c', validation_code],
             validation_cwd=site_target / 'site',
         )
