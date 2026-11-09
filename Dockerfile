@@ -15,6 +15,7 @@ FROM base AS site
 COPY site/requirements.txt .
 RUN pip install --no-cache-dir --user -r requirements.txt
 COPY database/ /app/database/
+COPY constants/ /app/constants/
 COPY site/ /app/site/
 ENV PYTHONPATH=/app
 WORKDIR /app/site

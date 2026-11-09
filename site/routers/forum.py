@@ -4,7 +4,9 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy import Row
 
 from config import get_settings
+from database.db_functions.suggestion_progress import get_last_data_checked_suggestion
 from db.dependencies import get_uow
+from db.factory import SessionLocal
 from db.queries import (
     get_achievement_counts,
     get_forum_monthly_activity,
@@ -136,6 +138,10 @@ async def _load_achievements(uow: UnitOfWork) -> dict:
 @router.get("/")
 async def index(request: Request, uow: UnitOfWork = Depends(get_uow)):
     """Render the homepage with forum-wide monthly stats charts"""
+    async with SessionLocal() as progress_session:
+        await progress_session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+        suggestions_checked_until = await get_last_data_checked_suggestion(progress_session)
+
     data_end_month = get_settings().data_end_month
     charts = await forum_cache.get_or_load("charts", lambda: _load_forum_charts(uow))
     # never cached: one row by primary key, and an admin toggle has to show up on the next request
@@ -154,7 +160,7 @@ async def index(request: Request, uow: UnitOfWork = Depends(get_uow)):
         "index.html",
         {
             **charts,
-            "data_end_month": data_end_month,
+            "suggestions_checked_until": suggestions_checked_until,
             "leaders": leaders,
             "achievements": achievements,
             "section_1_visible": settings.section_1_visible,
