@@ -713,7 +713,7 @@ async def get_top_pages(
     return result.all()
 
 
-async def get_leaders(session: AsyncSession, month_from: date | None, month_to: date) -> dict[str, Row[tuple]]:
+async def get_leaders(session: AsyncSession, month_from: date | None, month_to: date | None) -> dict[str, Row[tuple]]:
     """Leader of each nomination over the months [month_from, month_to], keyed by nomination.
 
     Counters (posts, topics) are plain sums. Kindness and influence are ratios, and a ratio
@@ -723,7 +723,9 @@ async def get_leaders(session: AsyncSession, month_from: date | None, month_to: 
     Ties go to the lowest user id. A nomination with nobody scoring above zero is left out.
     """
     stats = user_month_stats.c
-    conditions = [stats.month <= month_to, PUBLIC_USER]
+    conditions = [PUBLIC_USER]
+    if month_to is not None:
+        conditions.append(stats.month <= month_to)
     if month_from is not None:
         conditions.append(stats.month >= month_from)
     period = (
@@ -770,20 +772,20 @@ async def get_leaders(session: AsyncSession, month_from: date | None, month_to: 
 
 
 
-async def get_player_totals(session: AsyncSession, user_id: int, month_to: date) -> Row[tuple]:
-    """Posts, topics and likes of one player up to month_to: the same sums the players catalog shows"""
+async def get_player_totals(session: AsyncSession, user_id: int) -> Row[tuple]:
+    """Posts, topics and likes of one player over all available months: the same sums the players catalog shows"""
     stats = user_month_stats.c
     stmt = select(
         func.coalesce(func.sum(stats.posts), 0).label("posts"),
         func.coalesce(func.sum(stats.topics), 0).label("topics"),
         func.coalesce(func.sum(stats.likes), 0).label("likes"),
-    ).where(stats.user_id == user_id, stats.month <= month_to)
+    ).where(stats.user_id == user_id)
     return (await session.execute(stmt)).one()
 
-def _players(month_to: date):
+def _players():
     """
     One row per player with a profile, hidden ones left out, and the totals the catalog shows.
-    Posts, topics and likes come from user_month_stats up to month_to, cut like the forum chart.
+    Posts, topics and likes come from all available months in user_month_stats.
     Ideas repeat the "Идеи" card on the profile so the two numbers agree: inside one news an idea
     keeps only its lowest-numbered line (build_architect_topics drops near-duplicates that way),
     then distinct (news, line) pairs are counted (summarize_architect_topics).
@@ -796,7 +798,6 @@ def _players(month_to: date):
             func.sum(stats.topics).label("topics"),
             func.sum(stats.likes).label("likes"),
         )
-        .where(stats.month <= month_to)
         .group_by(stats.user_id)
         .subquery()
     )
@@ -860,12 +861,11 @@ async def get_players_page(
     filters: PlayerFilters,
     sort: PlayerSort,
     descending: bool,
-    month_to: date,
     offset: int,
     limit: int,
 ) -> tuple[Sequence[Row[tuple]], int]:
     """One page of the players catalog and how many players match the filters in total"""
-    players = _players(month_to)
+    players = _players()
     stmt = _filter_players(players, filters)
     total = (await session.execute(select(func.count()).select_from(stmt.subquery()))).scalar_one()
 
@@ -887,10 +887,10 @@ async def get_players_page(
     return result.all(), total
 
 
-async def pick_random_player(session: AsyncSession, filters: PlayerFilters, month_to: date) -> str | None:
+async def pick_random_player(session: AsyncSession, filters: PlayerFilters) -> str | None:
     """Nick of a random player matching the filters, None if nobody does.
     ORDER BY random() reads every candidate, which is fine for a few hundred profiles."""
-    players = _players(month_to)
+    players = _players()
     stmt = _filter_players(players, filters).with_only_columns(players.c.username).order_by(func.random()).limit(1)
     return (await session.execute(stmt)).scalar_one_or_none()
 

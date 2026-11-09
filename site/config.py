@@ -23,10 +23,6 @@ class Settings(BaseSettings):
     # on the server they stay off, so the API map (including /admin/*) is not public
     debug: bool = False
 
-    # last month shown on monthly charts ("YYYY-MM"): the data dump ends mid-month,
-    # so a partial month would look like a sudden drop. Move it after each new dump
-    data_end_month: str = "2026-06"
-
     # visit stats are bucketed into hours/days/months of this timezone, not UTC,
     # so "a day" on the admin chart is a Moscow day
     stats_timezone: str = "Europe/Moscow"

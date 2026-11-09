@@ -7,7 +7,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 from pydantic import AfterValidator
 from schemas import PersonalityResponse, ThemeMessagesResponse
-from config import get_settings
 from db.dependencies import get_uow
 from database.models import User
 from db.queries import (
@@ -26,7 +25,6 @@ from middleware import read_visitor_id
 from services.architect import build_architect_topics, build_patch_marks, summarize_architect_topics, verdict_bucket
 from services.avatars import avatar_url
 from services.cache import player_cache
-from services.leaders import parse_month
 from services.links import FORUM_TOPIC_URLS
 from services.months import month_range
 from templating import templates
@@ -239,23 +237,17 @@ async def player_page(
 
 async def _load_player_stats(uow: UnitOfWork, user_id: int) -> dict:
     """The query-heavy part of a profile: totals, activity chart, themes and implemented ideas"""
-    data_end_month = get_settings().data_end_month
-    totals = await get_player_totals(uow.session, user_id, parse_month(data_end_month))
+    totals = await get_player_totals(uow.session, user_id)
     posts_by_month = {
         row.year_month.strftime("%Y-%m"): row.post_count
         for row in await get_monthly_activity(uow.session, user_id)
-        if row.year_month.strftime("%Y-%m") <= data_end_month
     }
     # the table only has months with posts: fill the gaps with zeros, otherwise
     # a few silent years would look like a continuous line on the chart
     activity_labels = month_range(min(posts_by_month), max(posts_by_month)) if posts_by_month else []
     activity_values = [posts_by_month.get(month, 0) for month in activity_labels]
 
-    # cut together with the chart, otherwise the date slider would hide these on first move
-    theme_records = [
-        record for record in await get_theme_records(uow.session, user_id)
-        if record["month"] <= data_end_month
-    ]
+    theme_records = await get_theme_records(uow.session, user_id)
 
     # every done/near pair, unfiltered: the cache key is only user.id, so a list already cut by
     # one visitor's checkboxes would be served to everyone after them. player_page filters a copy

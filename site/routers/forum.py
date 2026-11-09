@@ -3,7 +3,6 @@ from datetime import date
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import Row
 
-from config import get_settings
 from db.dependencies import get_uow
 from db.queries import (
     get_achievement_counts,
@@ -20,15 +19,15 @@ from db.uow import UnitOfWork
 from schemas import LeaderCard, LeadersResponse
 from services.avatars import avatar_url
 from services.cache import forum_cache, leaders_cache
-from services.leaders import LeadersPeriod, get_leaders_period, parse_month
+from services.leaders import LeadersPeriod, get_leaders_period
 from services.months import month_range
 from templating import templates
 
 router = APIRouter(tags=["forum"])
 
 
-def _merge_monthly_series(last_month: str, *raw_series: list) -> tuple[list[str], list[list[float]]]:
-    """Align several (month, value) series onto one shared list of month labels, up to last_month"""
+def _merge_monthly_series(*raw_series: list) -> tuple[list[str], list[list[float]]]:
+    """Align several (month, value) series onto the full shared range of month labels"""
     keyed_series = [
         {year_month.strftime("%Y-%m"): value for year_month, value in series}
         for series in raw_series
@@ -38,7 +37,7 @@ def _merge_monthly_series(last_month: str, *raw_series: list) -> tuple[list[str]
     if not all_months:
         return [], [[] for _ in raw_series]
 
-    labels = month_range(min(all_months), min(max(all_months), last_month))
+    labels = month_range(min(all_months), max(all_months))
     aligned = [[float(keyed.get(month) or 0) for month in labels] for keyed in keyed_series]
     return labels, aligned
 
@@ -60,7 +59,7 @@ def _leader_cards(leaders: dict[str, Row[tuple]]) -> dict[str, LeaderCard]:
     }
 
 
-async def _cached_leader_cards(uow: UnitOfWork, month_from: date | None, month_to: date) -> dict[str, LeaderCard]:
+async def _cached_leader_cards(uow: UnitOfWork, month_from: date | None, month_to: date | None) -> dict[str, LeaderCard]:
     """Leader cards for a month range, computed once per range (the cache is cleared when a player is hidden)"""
 
     async def load() -> dict[str, LeaderCard]:
@@ -77,7 +76,6 @@ async def forum_leaders(period: LeadersPeriod = Depends(get_leaders_period), uow
 
 async def _load_forum_charts(uow: UnitOfWork) -> dict[str, list]:
     """Every homepage chart series, aligned on one month axis. The heaviest part of the page"""
-    data_end_month = get_settings().data_end_month
     messages_series = await get_forum_monthly_activity(uow.session)
     topic_stats = await get_forum_monthly_topic_stats(uow.session)
     inflow = await get_forum_monthly_inflow(uow.session)
@@ -104,7 +102,6 @@ async def _load_forum_charts(uow: UnitOfWork) -> dict[str, list]:
         news_values,
         implemented_values,
     ) = _merge_monthly_series(
-        data_end_month,
         messages_series,
         likes_series,
         views_series,
@@ -139,7 +136,6 @@ async def index(request: Request, uow: UnitOfWork = Depends(get_uow)):
     """Render the homepage with forum-wide monthly stats charts"""
     suggestions_checked_until = await get_latest_processed_suggestion_date(uow.session)
 
-    data_end_month = get_settings().data_end_month
     charts = await forum_cache.get_or_load("charts", lambda: _load_forum_charts(uow))
     # never cached: one row by primary key, and an admin toggle has to show up on the next request
     settings = await get_site_settings(uow.session)
@@ -150,7 +146,7 @@ async def index(request: Request, uow: UnitOfWork = Depends(get_uow)):
         else None
     )
     # the slider starts at the full range, so the first render shows all-time leaders
-    leaders = await _cached_leader_cards(uow, None, parse_month(data_end_month))
+    leaders = await _cached_leader_cards(uow, None, None)
 
     return templates.TemplateResponse(
         request,

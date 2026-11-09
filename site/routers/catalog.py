@@ -4,7 +4,6 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import RedirectResponse
 
-from config import get_settings
 from db.dependencies import get_uow
 from db.queries import get_players_page, pick_random_player
 from db.uow import UnitOfWork
@@ -12,7 +11,6 @@ from pagination import Pagination, get_pagination
 from player_filters import PlayerFilters, PlayerSort, get_player_filters
 from schemas import PlayerItem, PlayerListResponse
 from services.avatars import avatar_url
-from services.leaders import parse_month
 
 router = APIRouter(tags=["catalog"])
 
@@ -28,9 +26,8 @@ async def list_players(
     uow: UnitOfWork = Depends(get_uow),
 ):
     """Players catalog for the "Игроки" tab: totals per player, filtered and sorted"""
-    month_to = parse_month(get_settings().data_end_month)
     rows, total = await get_players_page(
-        uow.session, filters, sort, order == "desc", month_to, pagination.offset, pagination.page_size
+        uow.session, filters, sort, order == "desc", pagination.offset, pagination.page_size
     )
     items = [
         PlayerItem(
@@ -55,8 +52,7 @@ async def random_player(filters: PlayerFilters = Depends(get_player_filters), uo
     A redirect, not JSON: the dice is then a plain link that works without any JS,
     and the filters ride along in its query string.
     """
-    month_to = parse_month(get_settings().data_end_month)
-    username = await pick_random_player(uow.session, filters, month_to)
+    username = await pick_random_player(uow.session, filters)
     if username is None:
         raise HTTPException(status_code=404, detail="Нет игроков под эти фильтры")
     # 303 "see other": the answer to this request lives at another address, go GET it there.
