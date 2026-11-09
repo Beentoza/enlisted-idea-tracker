@@ -54,6 +54,24 @@ jobs:
           scp forum-release.tar.gz scripts/deploy.py "forum-nl:$release_dir/"
           ssh forum-nl "python3 '$release_dir/deploy.py' --archive '$release_dir/forum-release.tar.gz' --revision '$GITHUB_SHA' --site-target /opt/forum/app"
 
+      - name: Restart site and verify HTTP
+        run: |
+          ssh forum-nl 'bash -se' <<'REMOTE'
+          systemctl restart forum.service
+          for attempt in {1..30}; do
+            if systemctl is-active --quiet forum.service && \
+               curl --fail --silent --show-error --max-time 5 --output /dev/null http://127.0.0.1:8000/; then
+              systemctl show forum.service -p ActiveState -p SubState -p MainPID
+              echo 'Site restarted and HTTP check passed.'
+              exit 0
+            fi
+            sleep 2
+          done
+          echo 'Site did not become ready after restart.' >&2
+          systemctl status forum.service --no-pager || true
+          exit 1
+          REMOTE
+
       - name: Remove temporary SSH keys
         if: always()
         run: rm -f ~/.ssh/forum_nl
