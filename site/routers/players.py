@@ -89,7 +89,7 @@ async def theme_messages(
     nickname: str, part_id: int, theme_id: int, uow: UnitOfWork = Depends(get_uow)
 ):
     """Return example forum messages for a theme, shown when a theme is expanded.
-    Same visibility rules as the profile page: hidden or non-eligible users get 404
+    Same visibility rules as the profile page: hidden users or authors without extracted ideas get 404
     """
     user = await get_user_by_username(uow.session, nickname)
     if user is None:

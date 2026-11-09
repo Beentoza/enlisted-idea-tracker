@@ -33,6 +33,17 @@ NEWS_CATEGORY_ID = 11
 # NULL means the forum privacy flag has not been collected; only True hides.
 PUBLIC_USER = and_(User.site_hidden.is_(False), User.hidden.is_not(True))
 
+# A profile needs at least one extracted idea from the user's own Russian-forum
+# topic. Correlate only User: callers may also join Topic and Suggestion outside.
+HAS_SUGGESTIONS = (
+    select(1)
+    .select_from(Topic)
+    .join(Suggestion, Suggestion.topic_id == Topic.id)
+    .where(Topic.author_id == User.id, Topic.forum == "ru")
+    .correlate(User)
+    .exists()
+)
+
 
 async def get_latest_processed_suggestion_date(session: AsyncSession) -> datetime | None:
     stmt = select(func.max(Topic.created_at)).where(
@@ -53,7 +64,7 @@ async def search_users(session: AsyncSession, query: str, limit: int = 10) -> li
         .where(
             func.lower(User.username).like(f"%{query.lower()}%"),
             User.forum == "ru",
-            User.wrapped_eligible.is_(True),
+            HAS_SUGGESTIONS,
             PUBLIC_USER,
         )
         .order_by(User.username)
@@ -66,14 +77,14 @@ async def search_users(session: AsyncSession, query: str, limit: int = 10) -> li
 async def get_user_by_username(session: AsyncSession, username: str) -> User | None:
     """Case-insensitive like search_users(), see its docstring.
 
-    Applies the same filters as search_users(): only wrapped_eligible users have a profile,
+    Applies the same filters as search_users(): only authors with extracted ideas have a profile,
     and forum-hidden or site-hidden users 404 like a nonexistent account instead of leaking
     that it exists but was hidden.
     """
     stmt = select(User).where(
         func.lower(User.username) == username.lower(),
         User.forum == "ru",
-        User.wrapped_eligible.is_(True),
+        HAS_SUGGESTIONS,
         PUBLIC_USER,
     )
     result = await session.execute(stmt)
@@ -84,7 +95,7 @@ async def get_users_page(
     session: AsyncSession, offset: int, limit: int, query: str | None = None
 ) -> tuple[list[User], int]:
     """Case-insensitive like search_users(), see its docstring."""
-    conditions = [User.forum == "ru", User.wrapped_eligible.is_(True)]
+    conditions = [User.forum == "ru", HAS_SUGGESTIONS]
     if query:
         conditions.append(func.lower(User.username).like(f"%{query.lower()}%"))
 
@@ -481,7 +492,7 @@ async def get_news_idea_authors(session: AsyncSession, news_id: int) -> Sequence
             SuggestionPatchnote.patchnote_id,
             User.username,
             User.avatar_template,
-            and_(User.forum == "ru", User.wrapped_eligible.is_(True)).label("has_profile"),
+            and_(User.forum == "ru", HAS_SUGGESTIONS).label("has_profile"),
         )
         .join(PatchNote, PatchNote.id == SuggestionPatchnote.patchnote_id)
         .join(Suggestion, Suggestion.id == SuggestionPatchnote.suggestion_id)
@@ -499,7 +510,7 @@ async def get_patchnote_idea_rows(session: AsyncSession, patchnote_id: int) -> S
         select(
             User.id.label("author_id"),
             User.username,
-            and_(User.forum == "ru", User.wrapped_eligible.is_(True)).label("has_profile"),
+            and_(User.forum == "ru", HAS_SUGGESTIONS).label("has_profile"),
             Topic.topic_id,
             Topic.id.label("topic_pk"),
             Topic.forum,
@@ -837,7 +848,7 @@ def _players():
         )
         .outerjoin(activity, activity.c.user_id == User.id)
         .outerjoin(ideas, ideas.c.author_id == User.id)
-        .where(User.forum == "ru", User.wrapped_eligible.is_(True), PUBLIC_USER)
+        .where(User.forum == "ru", HAS_SUGGESTIONS, PUBLIC_USER)
         .subquery("players")
     )
 
