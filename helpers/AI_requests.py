@@ -6,6 +6,10 @@ import threading
 from collections import deque
 
 import httpx
+try:
+    import httpx2
+except ModuleNotFoundError:
+    httpx2 = httpx
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types, errors
@@ -138,7 +142,7 @@ def _pause_after_error(error, model: str, minute_429: int) -> int | None:
     request should be marked failed. Exits the process with RPD_EXHAUSTED when
     the daily quota is spent; unknown errors are re-raised.
     """
-    if isinstance(error, httpx.HTTPError):
+    if isinstance(error, (httpx.HTTPError, httpx2.HTTPError)):
         logger.warning(f"{model} http error, waiting 20 sec {error}")
         time.sleep(20)
         logger.info(f"{model} resume work")
@@ -235,7 +239,7 @@ def _run(text: str | list, *, model: str, config, stream: bool, prompt_tokens: i
         try:
             resp_text, usage, finish = _generate(model, text, config, stream)
 
-        except (httpx.HTTPError, errors.APIError) as error:
+        except (httpx.HTTPError, httpx2.HTTPError, errors.APIError) as error:
             last_error = error # only logged before the sleep, nothing depends on it
             if not (isinstance(error, errors.APIError) and error.code in (500, 503, 504)):
                 fails += 1

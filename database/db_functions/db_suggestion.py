@@ -468,7 +468,7 @@ async def get_last_data_checked_suggestion(session):
             or_(
                 # Not cut yet, with attempts remaining.
                 and_(Topic.cut_status.is_not(True),
-                     Topic.cut_retries < constants.MAX_CUT_RETRIES),
+                     Topic.cut_retries < constants.CUT_GEMMA_MAX_RETRIES),
                 exists().where(
                     Suggestion.topic_id == Topic.id,
                     or_(
