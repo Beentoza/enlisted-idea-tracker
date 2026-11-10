@@ -434,6 +434,26 @@ async def get_suggestions_for_matching(session, until=None):
     result = await session.execute(stmt)
     return result.all()
 
+async def get_late_suggestions_for_matching(session):
+    stmt = (
+        select(Suggestion.id, Suggestion.suggestion, Suggestion.embedding,
+               Suggestion.qwen_embedding, Topic.created_at)
+        .join(Topic, Topic.id == Suggestion.topic_id)
+        .where(Suggestion.cut_late.is_(True), Suggestion.embedding.is_not(None),
+               Suggestion.qwen_embedding.is_not(None))
+        .order_by(Suggestion.id)
+    )
+    return (await session.execute(stmt)).all()
+
+
+async def mark_late_suggestions_checked(session, ids):
+    await session.execute(
+        update(Suggestion)
+        .where(Suggestion.id.in_(ids), Suggestion.cut_late.is_(True))
+        .values(cut_late=False)
+    )
+
+
 async def get_last_data_checked_suggestion(session):
     """Return the earliest unfinished suggestion topic, or the latest topic date.
 

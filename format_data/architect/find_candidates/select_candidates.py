@@ -4,7 +4,7 @@ import asyncio
 import numpy as np
 
 import constants
-from format_data.architect.find_candidates import scoring, reverse_settings as settings
+from format_data.architect.find_candidates import scoring, reverse_settings as settings, late_matching
 from format_data.architect.find_candidates.reverse_retrieval import IdeaIndex
 from database.db_functions import db_candidates, db_patchnote, db_suggestion, db_qwen_embeddings
 from database.models.PatchNotes import PatchNote
@@ -84,6 +84,7 @@ async def main():
         constants.SYNC_POOL_SIZE, constants.SYNC_MAX_OVERFLOW, constants.SYNC_POOL_TIMEOUT,
     )
     try:
+        await late_matching.run(session_local=session_local)
         until = await get_matching_boundary(session_local=session_local)
         if until is None:
             logger.info("No suggestion topics; changes remain unchecked")

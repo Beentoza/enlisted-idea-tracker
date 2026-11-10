@@ -141,3 +141,15 @@ async def mark_patchnotes_checked(session, ids):
         .where(PatchNote.id.in_(ids))
         .values(checked=True)
     )
+
+
+async def get_patchnotes_for_late_matching(session, after):
+    stmt = (
+        select(PatchNote.id, PatchNote.proof, PatchNote.change, PatchNote.scope,
+               PatchNote.patchnote, PatchNote.embedding, PatchNote.qwen_embedding,
+               Update.published_at)
+        .join(Update, PatchNote.patchnote_topic_id == Update.news_id)
+        .where(Update.published_at > after)
+        .order_by(PatchNote.id)
+    )
+    return (await session.execute(stmt)).all()

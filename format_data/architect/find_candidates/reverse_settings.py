@@ -4,6 +4,7 @@ import os
 
 TOP_K = 300  # Per channel, before deduplication.
 CHANGE_BATCH = 32
+LATE_TOP_K = 30
 BGE_MIN_SCORE = 0.003
 QWEN_MODEL = "Qwen/Qwen3-Embedding-4B"
 QWEN_DIMENSION = 2560
