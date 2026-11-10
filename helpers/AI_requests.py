@@ -101,6 +101,29 @@ def _tpm_correct(entry: list, actual: int, *, correct: bool) -> None:
         entry[1] = actual
 
 
+_model_rate_lock = threading.Lock()
+_model_windows = {}
+
+
+def _model_reserve(model, prompt_tokens, tokens_input, tpm_input, rpm):
+    sent = prompt_tokens + tokens_input
+    cap = tpm_input
+    if sent > cap:
+        raise ValueError(f"{model}: request estimate {sent} exceeds minute budget {cap}")
+    while True:
+        with _model_rate_lock:
+            now = time.monotonic()
+            window = _model_windows.setdefault(model, deque())
+            while window and now - window[0][0] >= 61:
+                window.popleft()
+            if len(window) < rpm and sum(tokens for _, tokens in window) + sent <= cap:
+                slot = [now, sent]
+                window.append(slot)
+                return slot
+            delay = 61 - (now - window[0][0])
+        time.sleep(delay)
+
+
 def _unfence(response: str) -> str:
     s = response.strip()
     if s.startswith("```"):
@@ -180,7 +203,8 @@ def _generate(model: str, text: str | list, config, stream: bool):
 
 
 def _run(text: str | list, *, model: str, config, stream: bool, prompt_tokens: int = 0,
-         tokens_input: int = 0, correct_tpm: bool = False) -> str:
+         tokens_input: int = 0, correct_tpm: bool = False,
+         tpm_input: int | None = None, rpm: int | None = None) -> str:
     logger.info(f"Request to LLM from model {model}")
 
     minute_429 = 0
@@ -200,7 +224,9 @@ def _run(text: str | list, *, model: str, config, stream: bool, prompt_tokens: i
             logger.info(f"{model} resume work")
 
         slot = None
-        if prompt_tokens:
+        if tpm_input is not None:
+            slot = _model_reserve(model, prompt_tokens, tokens_input, tpm_input, rpm)
+        elif prompt_tokens:
             slot, waited = _tpm_reserve(prompt_tokens, tokens_input)
             if waited > 1:
                 logger.info(f"{model} waited for minute window {waited:.0f} s, "
@@ -222,7 +248,10 @@ def _run(text: str | list, *, model: str, config, stream: bool, prompt_tokens: i
             logger.exception(f"{model} unknown error {error}")
             raise
 
-        if slot is not None and usage: # _tpm_correct skips a slot that already left the window
+        if tpm_input is not None and slot is not None and usage:
+            with _model_rate_lock:
+                slot[1] = usage.prompt_token_count
+        elif slot is not None and usage: # _tpm_correct skips a slot that already left the window
             _tpm_correct(slot, usage.prompt_token_count, correct=correct_tpm)
 
         if resp_text is None:
@@ -266,7 +295,9 @@ def SLM_request(text: str | list, *, prompt: str, schema: type[BaseModel],
 
 
 def LLM_request(text: str | list, *, prompt: str | list, schema: type[BaseModel], timeout_ms: int,
-                max_output_tokens: int | None = None, thinking: bool = False) -> str:
+                max_output_tokens: int | None = None, thinking: bool = False,
+                stream: bool = False, prompt_tokens: int = 0, tokens_input: int = 0,
+                tpm_input: int | None = None, rpm: int | None = None) -> str:
     config = types.GenerateContentConfig(
         system_instruction=prompt,
         temperature=0,
@@ -276,7 +307,9 @@ def LLM_request(text: str | list, *, prompt: str | list, schema: type[BaseModel]
         thinking_config=None if thinking else types.ThinkingConfig(thinking_budget=0),
         http_options=types.HttpOptions(timeout=timeout_ms),
     )
-    return _run(text, model=constants.LLM_MODEL, config=config, stream=False)
+    return _run(text, model=constants.LLM_MODEL, config=config, stream=stream,
+                prompt_tokens=prompt_tokens, tokens_input=tokens_input,
+                tpm_input=tpm_input, rpm=rpm)
 
 
 OR_URL = "https://openrouter.ai/api/v1/chat/completions"

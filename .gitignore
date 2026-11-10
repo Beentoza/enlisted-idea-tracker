@@ -16,3 +16,4 @@ _archive
 .deploy.lock
 
 .deployed-revision
+tests/*

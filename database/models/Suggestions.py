@@ -18,6 +18,7 @@ class Suggestion(Base):
     suggestion = Column(Text, nullable=False)
     patchnote_ids = Column(ARRAY(Integer), nullable=True)
     anchor = Column(Text, nullable=True)
+    cut_late = Column(Boolean, nullable=False, server_default=text("false"))
     embedding = Column(ARRAY(REAL), nullable=True)
     qwen_embedding = Column(ARRAY(REAL), nullable=True)
 

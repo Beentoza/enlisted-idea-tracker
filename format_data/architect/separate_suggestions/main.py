@@ -5,13 +5,14 @@ from sqlalchemy import text
 from google.genai import errors
 
 import constants
-from format_data.architect.separate_suggestions import select_cut_topic, AI_request
-from format_data.architect.separate_suggestions.route_cut_topics import route_topic, release_topic, mark_oversized
+from format_data.architect.separate_suggestions import select_cut_topic, AI_request, flash_cut
+from format_data.architect.separate_suggestions.route_cut_topics import route_topic, release_topic
 from format_data.architect.separate_suggestions.validate_AI_response import format_answer
 from database.db_functions import db_suggestion
 from database.factory import create_session_factory
 from database.uow import UnitOfWork
 from helpers.logger import internal_logger as logger
+from helpers.AI_requests import AnswerTooLong
 
 
 _active_topics: set[int] = set()
@@ -31,25 +32,36 @@ async def sweep_orphans(*, session_local) -> None:
         await asyncio.sleep(constants.CUT_SWEEPER_POLL_SEC)
 
 
-async def launch_cut(worker_no: int = 0, *, session_local) -> None:
+async def launch_cut(worker_no: int = 0, *, session_local, flash=False, upstream_done=None) -> None:
     """Main function of the cut, working for a few workers at once.
 
     Workers don't speed the run up - it's held by the quota, _tpm_reserve paces
     them. They are here against the tail: most answers come in seconds, but a
     single request can hang for many minutes
     """
-    tag = f"{constants.SLM_MODEL}#{worker_no}"
+    model = constants.LLM_MODEL if flash else constants.SLM_MODEL
+    budgets = ([constants.CUT_FLASH_TOKENS_INPUT, constants.CUT_FLASH_TOKENS_OUTPUT, model]
+               if flash else [constants.CUT_TOKENS_INPUT, constants.CUT_TOKENS_OUTPUT, model])
+    request_cut = flash_cut.cut if flash else AI_request.cut
+    tag = f"{model}#{worker_no}"
     logger.info(f"{tag} started work")
     while True:
         topic = await select_cut_topic.cut_topic(
-            [constants.CUT_TOKENS_INPUT, constants.CUT_TOKENS_OUTPUT, constants.SLM_MODEL], session_local=session_local)
+            budgets, session_local=session_local, flash=flash)
 
         if topic is None:
+            if upstream_done is not None and not upstream_done.is_set():
+                await asyncio.sleep(5)
+                continue
             logger.info(f"{tag}: no free topics left, band is closed")
             break
 
         _active_topics.add(topic.topic_id)
         try:
+            if flash and topic.tokens_input >= constants.CUT_FLASH_TOKENS_INPUT:
+                await route_topic(topic.topic_id, None, "input_limit",
+                                  claimed_at=topic.claimed_at, session_local=session_local)
+                continue
             payload = await select_cut_topic.body_by_topic(topic.topic_id, session_local=session_local)
             if payload is None:
                 await release_topic(topic.topic_id, topic.claimed_at, session_local=session_local)
@@ -58,7 +70,7 @@ async def launch_cut(worker_no: int = 0, *, session_local) -> None:
             request = await asyncio.to_thread(AI_request.serialize, payload)
             try:
                 response = await asyncio.to_thread(
-                    AI_request.cut, request,
+                    request_cut, request,
                     topic.tokens_input)
             except SystemExit as e:
                 # releasing before the sleep, unlike annotation: sleep is 15 minutes and
@@ -68,8 +80,9 @@ async def launch_cut(worker_no: int = 0, *, session_local) -> None:
                 await release_topic(topic.topic_id, topic.claimed_at, session_local=session_local)
                 await asyncio.sleep(60 * 15)
                 continue
-            except AI_request.AnswerTooLong:
-                await mark_oversized(topic.topic_id, topic.claimed_at, session_local=session_local)
+            except AnswerTooLong:
+                await route_topic(topic.topic_id, None, "max_tokens",
+                                  claimed_at=topic.claimed_at, session_local=session_local)
                 continue
             except errors.ClientError as e:
                 logger.error(f"topic {topic.topic_id} rejected by api: {e}")
@@ -78,7 +91,7 @@ async def launch_cut(worker_no: int = 0, *, session_local) -> None:
 
             ideas, dropped, reason = format_answer(response, f"{payload['title']} {payload['text_clean']}")
             await route_topic(topic.topic_id, ideas,
-                                    reason or ("broken_answer" if response else "no_answer"), dropped, topic.claimed_at, session_local=session_local)
+                                    reason or ("broken_answer" if response else "no_answer"), dropped, topic.claimed_at, session_local=session_local, cut_late=flash)
         finally:
             _active_topics.discard(topic.topic_id)
 
@@ -98,11 +111,20 @@ async def router() -> None:
             try:
                 logger.info("Router started work")
                 sweeper = asyncio.create_task(sweep_orphans(session_local=session_local))
+                gemma_done = asyncio.Event()
                 workers = [asyncio.create_task(launch_cut(i, session_local=session_local))
                            for i in range(constants.CUT_WORKERS)]
-                tasks = [sweeper, *workers]
-                try:
+                flash_workers = [asyncio.create_task(launch_cut(
+                    i, session_local=session_local, flash=True, upstream_done=gemma_done))
+                    for i in range(constants.CUT_FLASH_WORKERS)]
+                async def wait_for_gemma():
                     await asyncio.gather(*workers)
+                    gemma_done.set()
+
+                gemma_waiter = asyncio.create_task(wait_for_gemma())
+                tasks = [sweeper, *workers, *flash_workers, gemma_waiter]
+                try:
+                    await asyncio.gather(gemma_waiter, *flash_workers)
                 finally:
                     for task in tasks:
                         if not task.done():

@@ -9,7 +9,13 @@ SUG_CATS = (12, 58, 59, 60, 61, 62)
 
 # How many times a topic is sent to the model before it is given up; the
 # selector stops taking a topic once cut_retries reaches this cap.
-MAX_CUT_RETRIES = 4
+MAX_CUT_RETRIES = 6
+CUT_GEMMA_MAX_RETRIES = 4
+CUT_FLASH_TOKENS_INPUT = 235_000
+CUT_FLASH_TOKENS_OUTPUT = 9_000
+CUT_FLASH_WORKERS = 2
+CUT_FLASH_TPM_INPUT = 237_500
+CUT_FLASH_RPM = 15
 
 # Age of an abandoned claim before cleanup. Live local tasks are excluded.
 CUT_DEADLINE_MIN = 15

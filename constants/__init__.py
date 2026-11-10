@@ -45,6 +45,12 @@ from constants.general import (
 from constants.cut import (
     SUG_CATS,
     MAX_CUT_RETRIES,
+    CUT_GEMMA_MAX_RETRIES,
+    CUT_FLASH_TOKENS_INPUT,
+    CUT_FLASH_TOKENS_OUTPUT,
+    CUT_FLASH_WORKERS,
+    CUT_FLASH_TPM_INPUT,
+    CUT_FLASH_RPM,
     CUT_DEADLINE_MIN,
     CUT_SWEEPER_POLL_SEC,
     CUT_FAILS_BEFORE_SLEEP,

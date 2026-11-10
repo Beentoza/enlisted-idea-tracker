@@ -17,7 +17,7 @@ async def _owns_claim(session, topic_id, claimed_at):
 
 
 async def route_topic(topic_id: int, ideas: list[tuple[str, str | None]] | None,
-                reason: str, dropped: int = 0, claimed_at=None, *, session_local) -> None:
+                reason: str, dropped: int = 0, claimed_at=None, *, session_local, cut_late=False) -> None:
     """Deciding where the answer goes: ideas of a good one to suggestions, a bad
     one back to the pool with retries+1 and the reason written down.
 
@@ -43,7 +43,7 @@ async def route_topic(topic_id: int, ideas: list[tuple[str, str | None]] | None,
     async with UnitOfWork(session_local) as uow:
         if not await _owns_claim(uow.session, topic_id, claimed_at):
             return
-        rows = await db_suggestion.cut_success(uow.session, topic_id, ideas, dropped)
+        rows = await db_suggestion.cut_success(uow.session, topic_id, ideas, dropped, cut_late=cut_late)
 
     if rows:
         logger.success(f"topic {topic_id}: wrote {rows} ideas")

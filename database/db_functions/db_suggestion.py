@@ -63,7 +63,7 @@ _JUDGE_FREE = (
 # GETTERS — selection and claiming
 # --------------------------------------------------------------------------
 
-async def get_topic_for_cut(session, tokens_input, tokens_output):
+async def get_topic_for_cut(session, tokens_input, tokens_output, *, flash=False):
     """A free topic that fits in the model budget. One topic = one request.
 
     There is no top-up, and there should not be: a batch puts the answers for
@@ -82,10 +82,21 @@ async def get_topic_for_cut(session, tokens_input, tokens_output):
     from select_parts.
     """
     logger.debug("Called function")
+    needs_flash = or_(
+        Topic.cut_retries >= constants.CUT_GEMMA_MAX_RETRIES,
+        Topic.cut_tokens_input >= constants.CUT_TOKENS_INPUT,
+        Topic.cut_tokens_output >= constants.CUT_TOKENS_OUTPUT,
+        Topic.cut_fail_reason == "max_tokens",
+    )
+    lane = needs_flash if flash else and_(
+        Topic.cut_retries < constants.CUT_GEMMA_MAX_RETRIES,
+        or_(Topic.cut_fail_reason.is_(None), Topic.cut_fail_reason != "max_tokens"),
+    )
+    budget = (and_(Topic.cut_tokens_input.is_not(None), Topic.cut_tokens_output.is_not(None))
+              if flash else and_(Topic.cut_tokens_input < tokens_input,
+                                 Topic.cut_tokens_output < tokens_output))
     stmt = (select(*_COLS)
-            .where(*_FREE,
-                   Topic.cut_tokens_input < tokens_input,
-                   Topic.cut_tokens_output < tokens_output)
+            .where(*_FREE, lane, budget)
             .order_by(Topic.topic_id)
             .limit(1)
             .with_for_update(skip_locked=True))
@@ -183,7 +194,7 @@ async def update_topic(session, topic_id, model):
     return result.rowcount
 
 
-async def cut_success(session, topic_id, ideas, dropped=0):
+async def cut_success(session, topic_id, ideas, dropped=0, *, cut_late=False):
     """The topic is cut: write the suggestions and close it with status=True.
 
     ideas is a sequence of (suggestion, anchor) pairs in the order of the
@@ -210,7 +221,8 @@ async def cut_success(session, topic_id, ideas, dropped=0):
 
 
     rows = [
-        {"topic_id": topic_id, "num": num, "suggestion": suggestion, "anchor": anchor, 'last_checked_at': created_at}
+        {"topic_id": topic_id, "num": num, "suggestion": suggestion, "anchor": anchor,
+         "last_checked_at": created_at, "cut_late": cut_late}
         for num, (suggestion, anchor) in enumerate(ideas, start=1)
     ]
     if rows:

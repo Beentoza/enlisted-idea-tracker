@@ -7,7 +7,7 @@ from database.db_functions import db_suggestion
 from helpers.logger import internal_logger as logger
 
 
-async def cut_topic(model, *, session_local):
+async def cut_topic(model, *, session_local, flash=False):
     """Taking one free topic and staking it out with model + created_at.
 
     No gathering into a batch, unlike select_parts: one topic = one request.
@@ -20,7 +20,7 @@ async def cut_topic(model, *, session_local):
     """
     budget_input, budget_output, model_name = model
     async with UnitOfWork(session_local) as uow:
-        topic = await db_suggestion.get_topic_for_cut(uow.session, budget_input, budget_output)
+        topic = await db_suggestion.get_topic_for_cut(uow.session, budget_input, budget_output, flash=flash)
         if topic is None:
             return None
         await db_suggestion.update_topic(uow.session, topic.topic_id, model_name)
