@@ -18,6 +18,7 @@ from db.queries import (
     set_pair_vote,
 )
 from db.uow import UnitOfWork
+from idea_filters import DEFAULT_MIN_SCORE, FILTERS_COOKIE, MIN_SCORES, IdeaFilters, idea_filters
 from middleware import read_visitor_id
 from pagination import Pagination, get_pagination
 from schemas import (
@@ -64,9 +65,14 @@ async def list_updates(
 
 
 @router.get("/api/patchnotes/{patchnote_id}/ideas", response_model=PatchnoteIdeasResponse)
-async def patchnote_ideas(request: Request, patchnote_id: int, uow: UnitOfWork = Depends(get_uow)):
+async def patchnote_ideas(
+    request: Request,
+    patchnote_id: int,
+    filters: IdeaFilters = Depends(idea_filters),
+    uow: UnitOfWork = Depends(get_uow),
+):
     """Players whose ideas match a patch note line: the earliest one, then the 4 most popular"""
-    rows = await get_patchnote_idea_rows(uow.session, patchnote_id)
+    rows = await get_patchnote_idea_rows(uow.session, patchnote_id, filters)
     picked, total_authors = pick_idea_authors(rows)
     pairs = [(row.suggestion_id, patchnote_id) for row in picked]
     votes = await get_pair_votes(uow.session, pairs, read_visitor_id(request))
@@ -121,7 +127,12 @@ async def unvote_pair(
 
 
 @router.get("/news/{news_id}", response_class=HTMLResponse)
-async def news_page(request: Request, news_id: int, uow: UnitOfWork = Depends(get_uow)):
+async def news_page(
+    request: Request,
+    news_id: int,
+    filters: IdeaFilters = Depends(idea_filters),
+    uow: UnitOfWork = Depends(get_uow),
+):
     """A news item's full text with every patch note quote marked, as the LLM cut it"""
     settings = await get_site_settings(uow.session)
     sidebar = {
@@ -135,9 +146,9 @@ async def news_page(request: Request, news_id: int, uow: UnitOfWork = Depends(ge
         return templates.TemplateResponse(request, "news.html", {"update": None, **sidebar}, status_code=404)
 
     blocks = await get_news_blocks(uow.session, news_id)
-    patchnotes = await get_news_patchnotes(uow.session, news_id)
+    patchnotes = await get_news_patchnotes(uow.session, news_id, filters)
     news_body = build_news_body(update.text, update.images or [], blocks, patchnotes)
-    idea_authors = group_idea_authors(await get_news_idea_authors(uow.session, news_id), AUTHOR_AVATAR_SIZE)
+    idea_authors = group_idea_authors(await get_news_idea_authors(uow.session, news_id, filters), AUTHOR_AVATAR_SIZE)
 
     # everything the popover shows, keyed by id; authors themselves are fetched on open
     patchnote_data = {
@@ -154,6 +165,11 @@ async def news_page(request: Request, news_id: int, uow: UnitOfWork = Depends(ge
             "patchnote_data": patchnote_data,
             "idea_authors": idea_authors,
             "has_blocks": bool(blocks),
+            "show": filters.show,
+            "min_score": filters.min_score,
+            "min_scores": MIN_SCORES,
+            "filters_cookie": FILTERS_COOKIE,
+            "filters_changed": bool(filters.show) or filters.min_score != DEFAULT_MIN_SCORE,
             **sidebar,
         },
     )

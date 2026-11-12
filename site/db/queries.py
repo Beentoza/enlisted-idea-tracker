@@ -1,8 +1,10 @@
+from __future__ import annotations
+
 import uuid
 from datetime import date, datetime
-from typing import Any, Sequence
+from typing import TYPE_CHECKING, Any, Sequence
 
-from sqlalchemy import Date, Float, Row, and_, cast, delete, distinct, func, null, select, tuple_, update
+from sqlalchemy import Date, Float, Row, and_, cast, delete, distinct, func, null, or_, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,6 +25,8 @@ from database.models import (
     User,
     user_month_stats,
 )
+if TYPE_CHECKING:
+    from idea_filters import IdeaFilters
 from player_filters import PlayerFilters, PlayerSort
 
 MONTH_UTC = func.date_trunc("month", Post.created_at.op("AT TIME ZONE")("UTC"))
@@ -395,7 +399,27 @@ def _icu_lower(column):
     return func.lower(column.collate("und-x-icu"))
 
 
-def _patchnote_authors():
+def _news_pair_conditions(filters: IdeaFilters | None):
+    if filters is None:
+        return IMPLEMENTED
+    relation = SuggestionPatchnote.relation
+    scope = SuggestionPatchnote.scope
+    buckets = [and_(relation == "done", scope == "вровень")]
+    if "part" in filters.show:
+        buckets.append(and_(relation == "done", scope != "вровень"))
+    if "wide" in filters.show:
+        buckets.append(and_(relation == "near", scope == "правка_общая_просьба_частная"))
+    if "near" in filters.show:
+        buckets.append(and_(relation == "near", scope != "правка_общая_просьба_частная"))
+    candidate = select(1).where(
+        SuggestionCandidate.suggestion_id == SuggestionPatchnote.suggestion_id,
+        SuggestionCandidate.patchnote_id == SuggestionPatchnote.patchnote_id,
+        SuggestionCandidate.ce_score >= filters.min_score,
+    ).exists()
+    return (or_(*buckets), candidate)
+
+
+def _patchnote_authors(filters: IdeaFilters | None = None):
     """
     (patchnote_id, authors) for every patch note line with implemented ideas: how many players
     asked for it, i.e. distinct topic authors, hidden users left out. Lines without ideas are absent.
@@ -405,7 +429,7 @@ def _patchnote_authors():
         .join(Suggestion, Suggestion.id == SuggestionPatchnote.suggestion_id)
         .join(Topic, Topic.id == Suggestion.topic_id)
         .join(User, User.id == Topic.author_id)
-        .where(*IMPLEMENTED, PUBLIC_USER)
+        .where(*_news_pair_conditions(filters), PUBLIC_USER)
         .group_by(SuggestionPatchnote.patchnote_id)
         .subquery()
     )
@@ -459,9 +483,11 @@ async def get_news_blocks(session: AsyncSession, news_id: int) -> list[PatchBloc
     return list(result.scalars().all())
 
 
-async def get_news_patchnotes(session: AsyncSession, news_id: int) -> Sequence[Row[tuple]]:
+async def get_news_patchnotes(
+    session: AsyncSession, news_id: int, filters: IdeaFilters | None = None
+) -> Sequence[Row[tuple]]:
     """Patch note lines of a news item, each with how many players asked for it (0 if nobody)"""
-    authors = _patchnote_authors()
+    authors = _patchnote_authors(filters)
     stmt = (
         select(
             PatchNote.id,
@@ -481,7 +507,9 @@ async def get_news_patchnotes(session: AsyncSession, news_id: int) -> Sequence[R
 
 
 
-async def get_news_idea_authors(session: AsyncSession, news_id: int) -> Sequence[Row[tuple]]:
+async def get_news_idea_authors(
+    session: AsyncSession, news_id: int, filters: IdeaFilters | None = None
+) -> Sequence[Row[tuple]]:
     """
     (patchnote_id, username, avatar_template, has_profile): every player whose implemented idea
     matches a line of this news, one row per (line, player). Hidden players are left out, the same
@@ -498,13 +526,15 @@ async def get_news_idea_authors(session: AsyncSession, news_id: int) -> Sequence
         .join(Suggestion, Suggestion.id == SuggestionPatchnote.suggestion_id)
         .join(Topic, Topic.id == Suggestion.topic_id)
         .join(User, User.id == Topic.author_id)
-        .where(PatchNote.patchnote_topic_id == news_id, *IMPLEMENTED, PUBLIC_USER)
+        .where(PatchNote.patchnote_topic_id == news_id, *_news_pair_conditions(filters), PUBLIC_USER)
         .distinct()
     )
     result = await session.execute(stmt)
     return result.all()
 
-async def get_patchnote_idea_rows(session: AsyncSession, patchnote_id: int) -> Sequence[Row[tuple]]:
+async def get_patchnote_idea_rows(
+    session: AsyncSession, patchnote_id: int, filters: IdeaFilters | None = None
+) -> Sequence[Row[tuple]]:
     """One row per implemented idea behind a patch note line, with its topic and author; hidden users left out"""
     stmt = (
         select(
@@ -529,7 +559,7 @@ async def get_patchnote_idea_rows(session: AsyncSession, patchnote_id: int) -> S
         .join(Topic, Topic.id == Suggestion.topic_id)
         .join(Post, (Post.topic_id == Topic.id) & (Post.post_number == 1))
         .join(User, User.id == Topic.author_id)
-        .where(SuggestionPatchnote.patchnote_id == patchnote_id, *IMPLEMENTED, PUBLIC_USER)
+        .where(SuggestionPatchnote.patchnote_id == patchnote_id, *_news_pair_conditions(filters), PUBLIC_USER)
     )
     result = await session.execute(stmt)
     return result.all()

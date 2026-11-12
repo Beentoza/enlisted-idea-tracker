@@ -1,11 +1,8 @@
-from dataclasses import dataclass
 from datetime import datetime
-from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
-from pydantic import AfterValidator
 from schemas import PersonalityResponse, ThemeMessagesResponse
 from db.dependencies import get_uow
 from database.models import User
@@ -28,18 +25,12 @@ from services.cache import player_cache
 from services.links import FORUM_TOPIC_URLS
 from services.months import month_range
 from templating import templates
+from idea_filters import DEFAULT_MIN_SCORE, FILTERS_COOKIE, MIN_SCORES, IdeaFilters, idea_filters
 
 router = APIRouter(prefix="/player", tags=["players"])
 
 # axes the LLM scored from message texts; the rest are counted from the data, so only these get the * mark
 LLM_AXES = {"Резкость", "Вежливость", "Креативность"}
-
-# Qwen's ce_score thresholds on the "Идеи в игре" slider
-MIN_SCORES = (2, 2.5, 3, 4, 5)
-DEFAULT_MIN_SCORE = 3
-SHOW_BUCKETS = ("part", "wide", "near")
-# the visitor's gear popover settings, written by player.html's script
-FILTERS_COOKIE = "idea_filters"
 
 # what each radar axis means, opened in pairs over time (2026-10-17: a reveal a few hours apart
 # gives the forum topic a fresh reason to look). The time check runs on every render, so a pair
@@ -110,50 +101,6 @@ async def player_personality(nickname: str, uow: UnitOfWork = Depends(get_uow)):
     if user is None:
         raise HTTPException(status_code=404, detail="Игрок не найден")
     return PersonalityResponse(username=user.username, scores=personality_scores(user))
-
-
-def _check_min_score(value: float) -> float:
-    """Only the slider's thresholds; raising here makes FastAPI answer 422 like for any bad query value"""
-    if value not in MIN_SCORES:
-        raise ValueError(f"min_score must be one of {MIN_SCORES}")
-    return value
-
-
-@dataclass
-class IdeaFilters:
-    show: list[str]
-    min_score: float
-
-
-def _filters_from_cookie(raw: str | None) -> IdeaFilters:
-    """
-    Parse the cookie the gear popover writes, "2.5:part.wide" (only cookie-safe characters, no encoding).
-    Anything unknown falls back to the default instead of a 422: a cookie left by an older version
-    of the page would otherwise break every profile for that visitor until they clear it
-    """
-    score_part, _, show_part = (raw or "").partition(":")
-    try:
-        min_score = float(score_part)
-    except ValueError:
-        min_score = DEFAULT_MIN_SCORE
-    if min_score not in MIN_SCORES:
-        min_score = DEFAULT_MIN_SCORE
-    show = [bucket for bucket in show_part.split(".") if bucket in SHOW_BUCKETS]
-    return IdeaFilters(show, min_score)
-
-
-def idea_filters(
-    request: Request,
-    show: Annotated[list[Literal["part", "wide", "near"]], Query()] = [],
-    min_score: Annotated[float, AfterValidator(_check_min_score)] = DEFAULT_MIN_SCORE,
-) -> IdeaFilters:
-    """
-    The "Идеи в игре" filters: from the URL if it has any, so a shared link opens with its own;
-    otherwise the visitor's saved ones from the cookie. Per visitor on purpose, player_cache is one for all
-    """
-    if "show" in request.query_params or "min_score" in request.query_params:
-        return IdeaFilters(show, min_score)
-    return _filters_from_cookie(request.cookies.get(FILTERS_COOKIE))
 
 
 @router.get("/{nickname}", response_class=HTMLResponse)

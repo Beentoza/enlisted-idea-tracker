@@ -1,6 +1,31 @@
 // News page: hovering a marked quote previews how the LLM read it, clicking pins the card
 // so its links can be clicked (and so it works at all on touch screens, which have no hover)
 (() => {
+    const settings = document.getElementById("news-settings");
+    if (settings) {
+        const score = document.getElementById("architect-score");
+        const value = document.getElementById("architect-score-value");
+        const scores = JSON.parse(score.dataset.scores);
+        const boxes = [...settings.querySelectorAll(".architect-show")];
+        settings.addEventListener("toggle", (event) => {
+            if (event.newState !== "open") return;
+            boxes.forEach((box) => { box.checked = newsIdeaFilters.show.includes(box.value); });
+            score.value = scores.indexOf(newsIdeaFilters.min_score);
+            value.textContent = newsIdeaFilters.min_score;
+        });
+        score.addEventListener("input", () => { value.textContent = scores[score.value]; });
+        document.getElementById("news-settings-apply").addEventListener("click", () => {
+            const show = boxes.filter((box) => box.checked).map((box) => box.value);
+            const minScore = scores[score.value];
+            const secure = window.location.protocol === "https:" ? "; Secure" : "";
+            document.cookie = `${settings.dataset.cookie}=${minScore}:${show.join(".")}; Path=/news; Max-Age=31536000; SameSite=Lax${secure}`;
+            const url = new URL(window.location.href);
+            url.searchParams.delete("show");
+            url.searchParams.delete("min_score");
+            history.replaceState(null, "", url);
+            window.location.reload();
+        });
+    }
     const popover = document.getElementById("pn-popover");
     const marks = document.querySelectorAll(".pn-mark[data-ids]");
     let pinnedMark = null;
@@ -9,7 +34,9 @@
 
     function loadAuthors(id) {
         if (!authorsCache.has(id)) {
-            const request = fetch(`/api/patchnotes/${id}/ideas`).then((response) => (response.ok ? response.json() : null));
+            const query = new URLSearchParams({ min_score: newsIdeaFilters.min_score });
+            newsIdeaFilters.show.forEach((bucket) => query.append("show", bucket));
+            const request = fetch(`/api/patchnotes/${id}/ideas?${query}`).then((response) => (response.ok ? response.json() : null));
             authorsCache.set(id, request);
         }
         return authorsCache.get(id);

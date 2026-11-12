@@ -1557,6 +1557,25 @@ a.patchnote:hover .architect-topic-title {
     font-size: 24px;
 }
 
+.news-heading {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+}
+
+.news-heading .architect-gear {
+    flex-shrink: 0;
+    margin: 0;
+}
+
+#news-settings .architect-switch {
+    gap: 12px;
+}
+
+#news-settings .architect-switch input {
+    flex-shrink: 0;
+}
+
 .news-meta {
     color: #999;
     font-size: 13px;

@@ -16,7 +16,33 @@
             {% if update is none %}
             <h1 class="news-title">Новость не найдена</h1>
             {% else %}
-            <h1 class="news-title">{{ update.title }}</h1>
+            <div class="news-heading">
+                <h1 class="news-title">{{ update.title }}</h1>
+                <button type="button" class="theme-toggle-btn architect-gear{% if filters_changed %} active{% endif %}"
+                        popovertarget="news-settings" aria-label="Какие идеи показывать" title="Какие идеи показывать">⚙&#xFE0E;</button>
+            </div>
+            <div id="news-settings" class="architect-settings" popover data-cookie="{{ filters_cookie }}">
+                <div class="architect-settings-title">Какие идеи показывать</div>
+                {% for key, label in [("part", "Предложение шире (реализовано частично)"), ("wide", "Правка шире (идея — часть патчноута)"), ("near", "Похожее изменение")] %}
+                <label class="architect-switch architect-switch-{{ key }}">
+                    <span>{{ label }}</span>
+                    <input type="checkbox" class="architect-show" value="{{ key }}"{% if key in show %} checked{% endif %}>
+                </label>
+                {% endfor %}
+                <div class="architect-score">
+                    <div class="architect-score-head">
+                        <span>Строгость подбора</span>
+                        <span id="architect-score-value">{{ "%g" | format(min_score) }}</span>
+                    </div>
+                    <div class="architect-score-hint">(меньше число — меньше точность)</div>
+                    <input type="range" id="architect-score" min="0" max="{{ min_scores | length - 1 }}" step="1"
+                           value="{{ min_scores.index(min_score) }}" data-scores='{{ min_scores | tojson }}' aria-label="Строгость подбора">
+                    <div class="architect-score-ticks">
+                        {% for score in min_scores %}<span>{{ score }}</span>{% endfor %}
+                    </div>
+                </div>
+                <button type="button" id="news-settings-apply" class="axes-help-close">OK</button>
+            </div>
             <div class="news-meta">
                 {{ update.published_at.strftime("%d.%m.%Y") }} ·
                 <a href="{{ news_url }}" target="_blank" rel="noopener">Открыть на сайте игры ↗</a>
@@ -130,6 +156,7 @@
     <script src="{{ static_url("votes.js") }}"></script>
     <script>
         const patchnoteData = {{ (patchnote_data or {}) | tojson }};
+        const newsIdeaFilters = {{ {"show": show or [], "min_score": min_score or 3} | tojson }};
     </script>
     <script src="{{ static_url("news.js") }}"></script>
 </body>
