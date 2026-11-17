@@ -64,9 +64,6 @@ async def add_topic(
 
 
 async def get_topic_created(session, topic_id):
-    # TODO
-    # почему идет сравнение с ... topic.id, а не topic.topic_id?
-    # исправил*
     logger.debug("Called function")
     return (await session.execute(
         select(Topic.created_at).where(Topic.id == topic_id)
