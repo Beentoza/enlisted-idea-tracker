@@ -196,16 +196,19 @@ def build_explicit() -> dict[int, str]:
     return plan
 
 
-def build_plan(rows) -> tuple[dict[int, str], dict[int, str]]:
+def build_plan(rows, lang="ru") -> tuple[dict[int, str], dict[int, str]]:
     """(labels, how each was assigned) for all news in the table."""
-    explicit = build_explicit()
-    forms = {tag: re.compile(rx) for tag, rx in FORMS.items()}
+    explicit = build_explicit() if lang == "ru" else {}
+    language_forms = FORMS if lang == "ru" else {
+        constants.PATCH_TAG: r"(?i)^(?:(?:major |server )?update\b|making enlisted a better place\b)",
+    }
+    forms = {tag: re.compile(rx) for tag, rx in language_forms.items()}
 
     plan, how = {}, {}
     for news_id, title in rows:
         if news_id in explicit:
             plan[news_id], how[news_id] = explicit[news_id], "список"
-        elif news_id in LEFT_BLANK:
+        elif lang == "ru" and news_id in LEFT_BLANK:
             how[news_id] = "пусто"
         else:
             for tag, rx in forms.items():
@@ -215,12 +218,12 @@ def build_plan(rows) -> tuple[dict[int, str], dict[int, str]]:
     return plan, how
 
 
-async def backfill(dry_run: bool = False, *, session_local) -> None:
+async def backfill(dry_run: bool = False, *, session_local, lang="ru") -> None:
     async with UnitOfWork(session_local) as uow:
         rows = (await uow.session.execute(
-            select(Update.news_id, Update.title))).all()
+            select(Update.news_id, Update.title).where(Update.lang == lang))).all()
 
-    plan, how = build_plan(rows)
+    plan, how = build_plan(rows, lang=lang)
 
     # A news item that matched neither a list nor a form is a gap in the
     # classification: it would silently drop out of any selection by our_tag.
@@ -252,8 +255,10 @@ async def backfill(dry_run: bool = False, *, session_local) -> None:
         # Only our_tag is written. site_tag is a mirror of the site and is
         # fixed by a re-crawl, not here.
         for news_id, _ in rows:
+            if lang == "en" and news_id not in plan:
+                continue
             await uow.session.execute(
-                update(Update).where(Update.news_id == news_id)
+                update(Update).where(Update.news_id == news_id, Update.lang == lang)
                 .values(our_tag=plan.get(news_id)))
 
 
@@ -263,9 +268,11 @@ async def main() -> None:
     )
     try:
         ap = argparse.ArgumentParser(description="classify news into updates.our_tag")
+        ap.add_argument("--lang", choices=("ru", "en"), default="ru")
         ap.add_argument("--dry-run", action="store_true",
                         help="show the classification and write nothing")
-        await backfill(dry_run=ap.parse_args().dry_run, session_local=session_local)
+        args = ap.parse_args()
+        await backfill(dry_run=args.dry_run, session_local=session_local, lang=args.lang)
     finally:
         await engine.dispose()
 

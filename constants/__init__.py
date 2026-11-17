@@ -44,6 +44,7 @@ from constants.general import (
 )
 from constants.cut import (
     SUG_CATS,
+    SUG_CATS_BY_FORUM,
     MAX_CUT_RETRIES,
     CUT_GEMMA_MAX_RETRIES,
     CUT_FLASH_TOKENS_INPUT,
@@ -137,6 +138,7 @@ from constants.news import (
     NEWS_SEL_CAPTION,
     NEWS_DROP_LINES,
     NEWS_MONTHS,
+    NEWS_MONTHS_EN,
 )
 from constants.db_session import (
 ASYNC_POOL_TIMEOUT,

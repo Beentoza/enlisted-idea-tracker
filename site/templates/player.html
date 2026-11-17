@@ -169,7 +169,7 @@
                                     <div class="architect-news architect-news-{{ news.bucket }}">
                                         <div class="architect-news-meta">
                                             {# our news page, scrolled to this line with its card open (see news.js) #}
-                                            <a href="/news/{{ news.news_id }}#pn-{{ news.patchnote_id }}">{{ news.title }}</a>
+                                            <a href="/news/{{ news.news_id }}?lang={{ news.lang }}#pn-{{ news.patchnote_id }}">{{ news.title }}</a>
                                             · {{ news.published_at.strftime("%d.%m.%Y") }}
                                         </div>
                                         <div class="architect-news-text">{{ news.patchnote }}</div>

@@ -1,3 +1,4 @@
+import argparse
 import asyncio
 import json
 import constants
@@ -7,14 +8,16 @@ from database.factory import create_session_factory
 from database.uow import UnitOfWork
 from google.genai import types
 from get_data.gather_news import fetch
-from format_data.architect.separate_patchnotes import AI_request, validate_response
+from format_data.separate_patchnotes import validate_response, AI_request
 
 
-async def take_update(*, session_local):
+async def take_update(*, session_local, lang="ru"):
     """Taking update topic which is not taken yet or failed"""
     logger.debug("Called function")
     async with UnitOfWork(session_local) as uow:
-        data = await db_patchnote.get_topic(uow.session) # id, title, text, images
+        data = await db_patchnote.get_topic(uow.session, lang=lang) # id, title, text, images
+        if data is not None:
+            await db_patchnote.update_topic(uow.session, data[0])
 
     if data:
         logger.debug(f"Took topic {data[0]}")
@@ -97,11 +100,11 @@ async def sweep_orphans(*, session_local) -> None:
         await asyncio.sleep(constants.PATCH_SWEEPER_POLL_SEC)
 
 
-async def launch_patchnotes(worker_no: int = 0, *, session_local) -> None:
+async def launch_patchnotes(worker_no: int = 0, *, session_local, lang="ru") -> None:
     tag = f"{constants.LLM_MODEL}#{worker_no}"
     logger.info(f"{tag} started work")
     while True:
-        data = await take_update(session_local=session_local)
+        data = await take_update(session_local=session_local, lang=lang)
         if data is None:
             logger.info(f"{tag}: no free updates left, band is closed")
             break
@@ -109,7 +112,7 @@ async def launch_patchnotes(worker_no: int = 0, *, session_local) -> None:
         request_text, sent_blocks, sent_images = await asyncio.to_thread(serialize, data)
         logger.info(f"{tag}: update {data['id']} serialized into {len(request_text)} parts")
 
-        ai_response = await asyncio.to_thread(AI_request.separate, request_text)
+        ai_response = await asyncio.to_thread(AI_request.separate, request_text, lang)
 
         edits, blocks, fail_reason = await asyncio.to_thread(
             validate_answer, ai_response, sent_blocks, sent_images)
@@ -125,14 +128,14 @@ async def launch_patchnotes(worker_no: int = 0, *, session_local) -> None:
         await asyncio.sleep(constants.PATCH_SLEEP_SEC)
 
 
-async def router() -> None:
+async def router(lang="ru") -> None:
     engine, session_local = create_session_factory(
         constants.ASYNC_POOL_SIZE, constants.ASYNC_MAX_OVERFLOW, constants.ASYNC_POOL_TIMEOUT,
     )
     try:
         logger.info("Router started work")
         sweeper = asyncio.create_task(sweep_orphans(session_local=session_local))
-        workers = [asyncio.create_task(launch_patchnotes(i, session_local=session_local))
+        workers = [asyncio.create_task(launch_patchnotes(i, session_local=session_local, lang=lang))
                    for i in range(constants.PATCH_WORKERS)]
         tasks = [sweeper, *workers]
         try:
@@ -149,4 +152,6 @@ async def router() -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(router())
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--lang", choices=("ru", "en"), default="ru")
+    asyncio.run(router(parser.parse_args().lang))

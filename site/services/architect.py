@@ -48,6 +48,7 @@ def build_architect_topics(rows: Sequence[Row[tuple]], totals: dict[int, int]) -
         if current is None or rank < current["rank"]:
             idea["news"][row.news_id] = {
                 "news_id": row.news_id,
+                "lang": getattr(row, "news_lang", "ru"),
                 "patchnote_id": row.patchnote_id,
                 "num": row.patchnote_num,
                 "title": row.news_title,

@@ -32,7 +32,7 @@ class NewsFiltersTests(unittest.TestCase):
                 "CREATE TABLE topics (id INTEGER PRIMARY KEY, author_id INTEGER, forum TEXT, topic_id INTEGER, title TEXT, created_at DATETIME, views INTEGER)",
                 "CREATE TABLE suggestions (id INTEGER PRIMARY KEY, topic_id INTEGER, num INTEGER, suggestion TEXT)",
                 "CREATE TABLE posts (id INTEGER PRIMARY KEY, topic_id INTEGER, post_number INTEGER, like_count INTEGER)",
-                "CREATE TABLE patch_notes (id INTEGER PRIMARY KEY, patchnote_topic_id INTEGER, num INTEGER, source TEXT, source_id TEXT, proof TEXT, patchnote TEXT)",
+                "CREATE TABLE patch_notes (id INTEGER PRIMARY KEY, update_id INTEGER, num INTEGER, source TEXT, source_id TEXT, proof TEXT, patchnote TEXT)",
                 "CREATE TABLE suggestion_patchnote (id INTEGER PRIMARY KEY, suggestion_id INTEGER, patchnote_id INTEGER, relation TEXT, scope TEXT)",
                 "CREATE TABLE suggestion_candidate (id INTEGER PRIMARY KEY, suggestion_id INTEGER, patchnote_id INTEGER, ce_score REAL)",
                 "INSERT INTO patch_notes VALUES (1, 10, 1, 'text', '1', 'quote', 'patch'), (2, 10, 2, 'text', '2', 'plain', 'plain')",

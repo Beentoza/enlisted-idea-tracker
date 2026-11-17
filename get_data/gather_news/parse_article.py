@@ -83,7 +83,7 @@ def _body_text(body, order: dict) -> tuple[str, list[int]]:
     return "\n".join(lines), at
 
 
-def parse(html: str, news_id: int) -> dict:
+def parse(html: str, news_id: int, lang="ru") -> dict:
     """One article page -> the row of `updates`.
 
     Raises ValueError on anything missing or unreadable. It is the driver that
@@ -124,13 +124,14 @@ def parse(html: str, news_id: int) -> dict:
     date = soup.select_one(constants.NEWS_SEL_DATE)
     if date is None:
         raise ValueError(f"gather_news {news_id}: no date ({constants.NEWS_SEL_DATE})")
-    published_at = _to_date(_clean(date), news_id)
+    published_at = _to_date(_clean(date), news_id, lang)
 
     tag = soup.select_one(constants.NEWS_SEL_TAG)
     tag = _clean(tag) if tag is not None else ""
 
     return {
         "news_id": news_id,
+        "lang": lang,
         "title": title,
         "text": text,
         # "" never reaches the table: absence of a tag is written one way only,
@@ -141,7 +142,7 @@ def parse(html: str, news_id: int) -> dict:
     }
 
 
-def _to_date(raw: str, news_id: int) -> datetime.date:
+def _to_date(raw: str, news_id: int, lang="ru") -> datetime.date:
     """«5 августа 2026» -> date(2026, 8, 5).
 
     The month comes from a closed dictionary of twelve and not from locale
@@ -152,6 +153,7 @@ def _to_date(raw: str, news_id: int) -> datetime.date:
     if m is None:
         raise ValueError(f"gather_news {news_id}: unreadable date {raw!r}")
     day, month, year = m.group(1), m.group(2).lower(), m.group(3)
-    if month not in constants.NEWS_MONTHS:
+    months = {"ru": constants.NEWS_MONTHS, "en": constants.NEWS_MONTHS_EN}[lang]
+    if month not in months:
         raise ValueError(f"gather_news {news_id}: unknown month {month!r} in {raw!r}")
-    return datetime.date(int(year), constants.NEWS_MONTHS[month], int(day))
+    return datetime.date(int(year), months[month], int(day))

@@ -8,12 +8,12 @@ Crawl settings: where to go and how often.
 NEWS_SITE = "https://enlisted.net"
 # The first list page has no /page/1/, later ones are /page/N/. A 404 on the
 # page after the last one marks the end of the list.
-NEWS_LIST_PATH = "/ru/news/"
-NEWS_PAGE_PATH = "/ru/news/page/{page}/"
+NEWS_LIST_PATH = "/{lang}/news/"
+NEWS_PAGE_PATH = "/{lang}/news/page/{page}/"
 # The article URL is built from news_id: the server does not check the slug,
 # only the -ru suffix is required (/show/1099/ → 404, /show/1099-x-ru/ → 200).
 # That is why the URL is not stored in the table.
-NEWS_ARTICLE_PATH = "/ru/news/show/{news_id}-x-ru/"
+NEWS_ARTICLE_PATH = "/{lang}/news/show/{news_id}-x-{lang}/"
 
 # The tag filter /ru/news/?tags=<tag> is not used: it skips untagged news, and
 # some old patchnotes are untagged. The crawl walks the full list instead.
@@ -49,4 +49,10 @@ NEWS_MONTHS = {
     "января": 1, "февраля": 2, "марта": 3, "апреля": 4,
     "мая": 5, "июня": 6, "июля": 7, "августа": 8,
     "сентября": 9, "октября": 10, "ноября": 11, "декабря": 12,
+}
+
+NEWS_MONTHS_EN = {
+    "january": 1, "february": 2, "march": 3, "april": 4,
+    "may": 5, "june": 6, "july": 7, "august": 8,
+    "september": 9, "october": 10, "november": 11, "december": 12,
 }

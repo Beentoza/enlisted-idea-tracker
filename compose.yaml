@@ -26,7 +26,7 @@ services:
     build:
       context: .
       target: runners
-    command: [ "python", "-m", "format_data.architect.separate_patchnotes.main" ]
+    command: [ "python", "-m", "format_data.separate_patchnotes.main" ]
     env_file:
       - path: ./.env
     profiles: [ "api" ]
@@ -37,7 +37,7 @@ services:
     build:
       context: .
       target: runners
-    command: [ "python", "-m", "format_data.architect.separate_suggestions.main" ]
+    command: [ "python", "-m", "format_data.separate_suggestions.main" ]
     env_file:
       - path: ./.env
     profiles: [ "api" ]

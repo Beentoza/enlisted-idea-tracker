@@ -19,7 +19,7 @@
     function newsCard(item) {
         const link = document.createElement("a");
         link.className = "architect-topic patchnote";
-        link.href = `/news/${item.news_id}`;
+        link.href = `/news/${item.news_id}?lang=${item.lang}`;
 
         const body = document.createElement("div");
         body.className = "patchnote-body";
@@ -43,6 +43,7 @@
         if (reset) moreBtn.classList.add("hidden");
 
         const params = new URLSearchParams({ page: page, page_size: pageSize });
+        params.set("lang", new URLSearchParams(window.location.search).get("lang") || "ru");
         const query = searchInput.value.trim();
         if (query) params.set("query", query);
 

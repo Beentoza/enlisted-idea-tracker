@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="{{ update.lang if update else 'ru' }}">
 <head>
     <meta charset="UTF-8">
     <title>{{ update.title if update else "Новость не найдена" }} — Forum Stats</title>

@@ -29,16 +29,16 @@ async def store(item: dict, *, session_local) -> None:
     logger.debug(f"gather_news {item['news_id']} stored")
 
 
-async def stored_ids(*, session_local) -> set[int]:
+async def stored_ids(*, session_local, lang="ru") -> set[int]:
     """news_id already in the table."""
     async with UnitOfWork(session_local) as uow:
-        return await db_update.get_stored_news_ids(uow.session)
+        return await db_update.get_stored_news_ids(uow.session, lang=lang)
 
 
 async def crawl(limit: int = 0, start_page: int = 1, pages: int = 0,
-          everything: bool = False, dry_run: bool = False, *, session_local) -> None:
-    known = set() if everything else await stored_ids(session_local=session_local)
-    ids = list_news.collect(start_page, pages or None, known)
+          everything: bool = False, dry_run: bool = False, *, session_local, lang="ru") -> None:
+    known = set() if everything else await stored_ids(session_local=session_local, lang=lang)
+    ids = list_news.collect(start_page, pages or None, known, lang=lang)
     listed = len(ids)
     ids = [i for i in ids if i not in known]
     logger.info(f"{listed - len(ids)} of {listed} already stored")
@@ -51,7 +51,7 @@ async def crawl(limit: int = 0, start_page: int = 1, pages: int = 0,
 
     for n, news_id in enumerate(ids, 1):
         try:
-            html = fetch.get(constants.NEWS_ARTICLE_PATH.format(news_id=news_id))
+            html = fetch.get(constants.NEWS_ARTICLE_PATH.format(news_id=news_id, lang=lang))
             if html is None:
                 # the list gave the link, the article answers 404 - it was
                 # taken down between the two requests
@@ -59,7 +59,7 @@ async def crawl(limit: int = 0, start_page: int = 1, pages: int = 0,
                 logger.warning(f"[{n}/{len(ids)}] gather_news {news_id} is 404")
                 continue
 
-            item = parse_article.parse(html, news_id)
+            item = parse_article.parse(html, news_id, lang=lang)
             item['published_at'] = datetime.datetime.combine(item['published_at'], datetime.time(17), ZoneInfo("Europe/Moscow"))
             if item["site_tag"] is None:
                 no_tag += 1
@@ -87,7 +87,7 @@ async def crawl(limit: int = 0, start_page: int = 1, pages: int = 0,
         logger.warning("failed ones are not lost: the run is idempotent, "
                        "start it again and they will be retried")
 
-    await tag_backfill.backfill(dry_run=dry_run, session_local=session_local)
+    await tag_backfill.backfill(dry_run=dry_run, session_local=session_local, lang=lang)
 
 
 async def main() -> None:
@@ -96,6 +96,7 @@ async def main() -> None:
     )
     try:
         ap = argparse.ArgumentParser(description="crawl enlisted.net news into updates")
+        ap.add_argument("--lang", choices=("ru", "en"), default="ru")
         ap.add_argument("--limit", type=int, default=0,
                         help="walk only the first N news (recon)")
         ap.add_argument("--start-page", type=int, default=1,
@@ -109,7 +110,7 @@ async def main() -> None:
         args = ap.parse_args()
 
         await crawl(limit=args.limit, start_page=args.start_page, pages=args.pages,
-              everything=args.everything, dry_run=args.dry_run, session_local=session_local)
+              everything=args.everything, dry_run=args.dry_run, session_local=session_local, lang=args.lang)
     finally:
         await engine.dispose()
 

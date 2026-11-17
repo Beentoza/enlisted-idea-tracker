@@ -17,7 +17,6 @@ from get_data.forum.api import FORUM_BASES, get, minimal_timesleep
 
 TOPICS_PAGE_LIST = 30
 async def collect_changed(full=False, forum="ru", *, session_local):
-    FORUM_BASES[forum]
     changed, seen, unchanged = [], set(), 0
     for topic_page in count():
         time.sleep(minimal_timesleep)

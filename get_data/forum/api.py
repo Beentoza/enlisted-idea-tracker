@@ -7,9 +7,8 @@ minimal_timesleep = 0.02
 
 
 
-BASE = "https://forum-ru.enlisted.net"
 FORUM_BASES = {
-    "ru": BASE,
+    "ru": "https://forum-ru.enlisted.net",
     "en": "https://forum.enlisted.net",
 }
 S = requests.Session()

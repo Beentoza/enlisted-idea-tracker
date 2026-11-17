@@ -1,4 +1,5 @@
 """One new change -> earlier ideas; downstream Qwen reranker/judge stay separate."""
+import argparse
 import asyncio
 
 import numpy as np
@@ -14,24 +15,24 @@ from database.uow import UnitOfWork
 from helpers.logger import internal_logger as logger
 
 
-async def get_matching_boundary(*, session_local):
+async def get_matching_boundary(*, session_local, lang="ru"):
     async with UnitOfWork(session_local) as uow:
         await uow.session.connection(
             execution_options={"isolation_level": "REPEATABLE READ"},
         )
-        return await db_suggestion.get_last_data_checked_suggestion(uow.session)
+        return await db_suggestion.get_last_data_checked_suggestion(uow.session, lang=lang)
 
 
-async def get_patchnotes(until, *, session_local):
+async def get_patchnotes(until, *, session_local, lang="ru"):
     async with UnitOfWork(session_local) as uow:
         return await db_patchnote.get_patchnote_data(
-            uow.session, settings.CHANGE_BATCH, until,
+            uow.session, settings.CHANGE_BATCH, until, lang=lang,
         )
 
 
-async def get_ideas(until, *, session_local):
+async def get_ideas(until, *, session_local, lang="ru"):
     async with UnitOfWork(session_local) as uow:
-        return await db_suggestion.get_suggestions_for_matching(uow.session, until)
+        return await db_suggestion.get_suggestions_for_matching(uow.session, until, lang=lang)
 
 
 async def qwen_vectors(model, rows, *, session_local):
@@ -78,23 +79,23 @@ async def save_candidates(changes, candidates, *, session_local):
         await db_patchnote.mark_patchnotes_checked(uow.session, [row.id for row in changes])
 
 
-async def main():
+async def main(lang="ru"):
     # Keep one boundary for the entire run: the idea index is also built once.
     engine, session_local = create_session_factory(
         constants.SYNC_POOL_SIZE, constants.SYNC_MAX_OVERFLOW, constants.SYNC_POOL_TIMEOUT,
     )
     try:
-        await late_matching.run(session_local=session_local)
-        until = await get_matching_boundary(session_local=session_local)
+        await late_matching.run(session_local=session_local, lang=lang)
+        until = await get_matching_boundary(session_local=session_local, lang=lang)
         if until is None:
             logger.info("No suggestion topics; changes remain unchecked")
             return
         logger.info(f"Reverse matching boundary (exclusive): {until}")
-        changes = await get_patchnotes(until, session_local=session_local)
+        changes = await get_patchnotes(until, session_local=session_local, lang=lang)
         if not changes:
             logger.info("No unchecked changes before the matching boundary")
             return
-        ideas = await get_ideas(until, session_local=session_local)
+        ideas = await get_ideas(until, session_local=session_local, lang=lang)
         if not ideas:
             # No prepared corpus is not evidence of zero matches; leave changes pending.
             logger.warning("No FRIDA-ready ideas; changes remain unchecked")
@@ -112,10 +113,12 @@ async def main():
             await save_candidates(changes, candidates, session_local=session_local)
             logger.info(f"Reverse: {len(changes)} changes, {sum(map(len, pools))} retrieved pairs, "
                         f"{len(candidates)} passing BGE")
-            changes = await get_patchnotes(until, session_local=session_local)
+            changes = await get_patchnotes(until, session_local=session_local, lang=lang)
     finally:
         await engine.dispose()
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--lang", choices=("ru", "en"), default="ru")
+    asyncio.run(main(parser.parse_args().lang))

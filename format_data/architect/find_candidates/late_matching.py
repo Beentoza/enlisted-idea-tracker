@@ -66,16 +66,16 @@ async def save_candidates(ideas, candidates, *, session_local):
         )
 
 
-async def run(*, session_local):
+async def run(*, session_local, lang="ru"):
     async with UnitOfWork(session_local) as uow:
         await uow.session.connection(
             execution_options={"isolation_level": "REPEATABLE READ"},
         )
-        ideas = await db_suggestion.get_late_suggestions_for_matching(uow.session)
+        ideas = await db_suggestion.get_late_suggestions_for_matching(uow.session, lang=lang)
         if not ideas:
             return
         changes = await db_patchnote.get_patchnotes_for_late_matching(
-            uow.session, min(row.created_at for row in ideas),
+            uow.session, min(row.created_at for row in ideas), lang=lang,
         )
     if any(row.embedding is None or row.qwen_embedding is None for row in changes):
         logger.warning("Late matching postponed: missing FRIDA or Qwen vectors in changes")

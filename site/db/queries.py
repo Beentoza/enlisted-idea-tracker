@@ -197,7 +197,7 @@ async def get_forum_monthly_topic_stats(session: AsyncSession) -> Sequence[
     return result.all()
 
 
-async def get_forum_monthly_implemented(session: AsyncSession) -> Sequence[Row[tuple]]:
+async def get_forum_monthly_implemented(session: AsyncSession, lang="ru") -> Sequence[Row[tuple]]:
     """Ideas implemented per month, dated by the update that first implemented them.
 
     Same criterion as IMPLEMENTED: relation 'done' and scope 'вровень'. An idea often matches
@@ -208,8 +208,8 @@ async def get_forum_monthly_implemented(session: AsyncSession) -> Sequence[Row[t
     first_patch = (
         select(SuggestionPatchnote.suggestion_id, func.min(Update.published_at).label("published_at"))
         .join(PatchNote, PatchNote.id == SuggestionPatchnote.patchnote_id)
-        .join(Update, Update.news_id == PatchNote.patchnote_topic_id)
-        .where(SuggestionPatchnote.relation == "done", SuggestionPatchnote.scope == "вровень")
+        .join(Update, Update.id == PatchNote.update_id)
+        .where(SuggestionPatchnote.relation == "done", SuggestionPatchnote.scope == "вровень", Update.lang == lang)
         .group_by(SuggestionPatchnote.suggestion_id)
         .subquery()
     )
@@ -219,7 +219,7 @@ async def get_forum_monthly_implemented(session: AsyncSession) -> Sequence[Row[t
     return result.all()
 
 
-async def get_achievement_counts(session: AsyncSession) -> Row[tuple]:
+async def get_achievement_counts(session: AsyncSession, lang="ru") -> Row[tuple]:
     """Totals for the "Сводка" dashboard, fetched in one round trip via scalar subqueries.
 
     Players and their posts come from author_month (6 ms) rather than counting post_tag rows
@@ -228,14 +228,22 @@ async def get_achievement_counts(session: AsyncSession) -> Row[tuple]:
     the rest are events and sales.
     """
     stmt = select(
-        select(func.count(func.distinct(AuthorMonth.author_id))).scalar_subquery().label("players"),
-        select(func.sum(AuthorMonth.post_count)).scalar_subquery().label("posts"),
-        select(func.count(func.distinct(Suggestion.topic_id))).scalar_subquery().label("suggestions"),
-        select(func.count()).select_from(Suggestion).scalar_subquery().label("ideas"),
-        select(func.count(func.distinct(PatchNote.patchnote_topic_id))).scalar_subquery().label("updates"),
-        select(func.count()).select_from(PatchNote).scalar_subquery().label("patchnotes"),
+        select(func.count(func.distinct(AuthorMonth.author_id)))
+        .join(User, User.id == AuthorMonth.author_id).where(User.forum == lang).scalar_subquery().label("players"),
+        select(func.sum(AuthorMonth.post_count))
+        .join(User, User.id == AuthorMonth.author_id).where(User.forum == lang).scalar_subquery().label("posts"),
+        select(func.count(func.distinct(Suggestion.topic_id)))
+        .join(Topic, Topic.id == Suggestion.topic_id).where(Topic.forum == lang).scalar_subquery().label("suggestions"),
+        select(func.count()).select_from(Suggestion)
+        .join(Topic, Topic.id == Suggestion.topic_id).where(Topic.forum == lang).scalar_subquery().label("ideas"),
+        select(func.count(func.distinct(PatchNote.update_id)))
+        .join(Update, Update.id == PatchNote.update_id).where(Update.lang == lang).scalar_subquery().label("updates"),
+        select(func.count()).select_from(PatchNote)
+        .join(Update, Update.id == PatchNote.update_id).where(Update.lang == lang).scalar_subquery().label("patchnotes"),
         select(func.count(func.distinct(SuggestionPatchnote.patchnote_id)))
-        .where(*IMPLEMENTED)
+        .join(PatchNote, PatchNote.id == SuggestionPatchnote.patchnote_id)
+        .join(Update, Update.id == PatchNote.update_id)
+        .where(*IMPLEMENTED, Update.lang == lang)
         .scalar_subquery()
         .label("patchnotes_done"),
     )
@@ -351,7 +359,8 @@ async def get_implemented_idea_rows(session: AsyncSession, user_id: int) -> Sequ
             Suggestion.id.label("suggestion_id"),
             Suggestion.num.label("suggestion_num"),
             Suggestion.suggestion,
-            PatchNote.patchnote_topic_id.label("news_id"),
+            Update.news_id,
+            Update.lang.label("news_lang"),
             PatchNote.id.label("patchnote_id"),
             PatchNote.num.label("patchnote_num"),
             PatchNote.patchnote,
@@ -364,7 +373,7 @@ async def get_implemented_idea_rows(session: AsyncSession, user_id: int) -> Sequ
         .join(Suggestion, Suggestion.topic_id == Topic.id)
         .join(SuggestionPatchnote, SuggestionPatchnote.suggestion_id == Suggestion.id)
         .join(PatchNote, PatchNote.id == SuggestionPatchnote.patchnote_id)
-        .join(Update, Update.news_id == PatchNote.patchnote_topic_id)
+        .join(Update, Update.id == PatchNote.update_id)
         .join(User, User.id == Topic.author_id)
         # both keys: the candidate table has a row per (idea, line), joined by the idea alone
         # every judged line would repeat once per candidate of that idea
@@ -436,7 +445,7 @@ def _patchnote_authors(filters: IdeaFilters | None = None):
 
 
 async def get_updates_page(
-    session: AsyncSession, query: str | None, offset: int, limit: int
+    session: AsyncSession, query: str | None, offset: int, limit: int, lang="ru"
 ) -> tuple[Sequence[Row[tuple]], int]:
     """
     One page of updates that were cut into patch notes, newest first, and the total count; query matches the title.
@@ -446,23 +455,24 @@ async def get_updates_page(
     authors = _patchnote_authors()
     counts = (
         select(
-            PatchNote.patchnote_topic_id.label("news_id"),
+            PatchNote.update_id,
             func.count(PatchNote.id).label("patchnotes"),
             # count(column) skips NULLs: lines without ideas didn't join a row
             func.count(authors.c.patchnote_id).label("with_ideas"),
         )
         .outerjoin(authors, authors.c.patchnote_id == PatchNote.id)
-        .group_by(PatchNote.patchnote_topic_id)
+        .group_by(PatchNote.update_id)
         .subquery()
     )
     # inner join: an update that wasn't cut into patch notes has no counts row and drops out
     stmt = select(
         Update.news_id,
+        Update.lang,
         Update.title,
         cast(Update.published_at, Date).label("published_at"),
         counts.c.patchnotes,
         counts.c.with_ideas,
-    ).join(counts, counts.c.news_id == Update.news_id)
+    ).join(counts, counts.c.update_id == Update.id).where(Update.lang == lang)
     if query:
         stmt = stmt.where(_icu_lower(Update.title).contains(query.lower(), autoescape=True))
     total = (await session.execute(select(func.count()).select_from(stmt.subquery()))).scalar_one()
@@ -472,19 +482,19 @@ async def get_updates_page(
     return result.all(), total
 
 
-async def get_update(session: AsyncSession, news_id: int) -> Update | None:
-    return await session.get(Update, news_id)
+async def get_update(session: AsyncSession, news_id: int, lang="ru") -> Update | None:
+    return (await session.execute(select(Update).where(Update.news_id == news_id, Update.lang == lang))).scalar_one_or_none()
 
 
-async def get_news_blocks(session: AsyncSession, news_id: int) -> list[PatchBlock]:
+async def get_news_blocks(session: AsyncSession, update_id: int) -> list[PatchBlock]:
     """Text lines, images and tables of a news item as the LLM split it, in reading order"""
-    stmt = select(PatchBlock).where(PatchBlock.news_id == news_id).order_by(PatchBlock.id)
+    stmt = select(PatchBlock).where(PatchBlock.update_id == update_id).order_by(PatchBlock.id)
     result = await session.execute(stmt)
     return list(result.scalars().all())
 
 
 async def get_news_patchnotes(
-    session: AsyncSession, news_id: int, filters: IdeaFilters | None = None
+    session: AsyncSession, update_id: int, filters: IdeaFilters | None = None
 ) -> Sequence[Row[tuple]]:
     """Patch note lines of a news item, each with how many players asked for it (0 if nobody)"""
     authors = _patchnote_authors(filters)
@@ -499,7 +509,7 @@ async def get_news_patchnotes(
             func.coalesce(authors.c.authors, 0).label("authors"),
         )
         .outerjoin(authors, authors.c.patchnote_id == PatchNote.id)
-        .where(PatchNote.patchnote_topic_id == news_id)
+        .where(PatchNote.update_id == update_id)
         .order_by(PatchNote.num)
     )
     result = await session.execute(stmt)
@@ -508,7 +518,7 @@ async def get_news_patchnotes(
 
 
 async def get_news_idea_authors(
-    session: AsyncSession, news_id: int, filters: IdeaFilters | None = None
+    session: AsyncSession, update_id: int, filters: IdeaFilters | None = None
 ) -> Sequence[Row[tuple]]:
     """
     (patchnote_id, username, avatar_template, has_profile): every player whose implemented idea
@@ -526,7 +536,7 @@ async def get_news_idea_authors(
         .join(Suggestion, Suggestion.id == SuggestionPatchnote.suggestion_id)
         .join(Topic, Topic.id == Suggestion.topic_id)
         .join(User, User.id == Topic.author_id)
-        .where(PatchNote.patchnote_topic_id == news_id, *_news_pair_conditions(filters), PUBLIC_USER)
+        .where(PatchNote.update_id == update_id, *_news_pair_conditions(filters), PUBLIC_USER)
         .distinct()
     )
     result = await session.execute(stmt)
@@ -845,16 +855,16 @@ def _players():
     idea_lines = (
         select(
             Topic.author_id,
-            PatchNote.patchnote_topic_id.label("news_id"),
+            PatchNote.update_id.label("news_id"),
             func.min(PatchNote.num).label("num"),
         )
         .join(Suggestion, Suggestion.topic_id == Topic.id)
         .join(SuggestionPatchnote, SuggestionPatchnote.suggestion_id == Suggestion.id)
         .join(PatchNote, PatchNote.id == SuggestionPatchnote.patchnote_id)
         # inner join like get_implemented_idea_rows: a line whose news isn't imported isn't on the profile either
-        .join(Update, Update.news_id == PatchNote.patchnote_topic_id)
+        .join(Update, Update.id == PatchNote.update_id)
         .where(*IMPLEMENTED)
-        .group_by(Topic.author_id, Suggestion.id, PatchNote.patchnote_topic_id)
+        .group_by(Topic.author_id, Suggestion.id, PatchNote.update_id)
         .subquery()
     )
     ideas = (

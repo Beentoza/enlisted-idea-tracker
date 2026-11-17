@@ -122,6 +122,7 @@ class LeadersResponse(BaseModel):
 class UpdateItem(BaseModel):
     model_config = ConfigDict(frozen=True, from_attributes=True)
     news_id: int
+    lang: str
     title: str
     published_at: date
     patchnotes: int

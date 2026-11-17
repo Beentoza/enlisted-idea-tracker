@@ -4,7 +4,7 @@ from sqlalchemy.dialects.postgresql import insert
 from database.models.Updates import Update
 from helpers.logger import internal_logger as logger
 
-async def add_update(session, news_id, title, text, published_at, site_tag=None, images=None):
+async def add_update(session, news_id, title, text, published_at, site_tag=None, images=None, lang="ru"):
     """Insert or update a news item in the given session via PG UPSERT.
     Only execute; commit/rollback belong to UnitOfWork (same contract as add_topic).
 
@@ -22,18 +22,18 @@ async def add_update(session, news_id, title, text, published_at, site_tag=None,
     """
     values = dict(title=title, text=text, site_tag=site_tag,
                   images=list(images or []), published_at=published_at)
-    stmt = insert(Update).values(news_id=news_id, **values).on_conflict_do_update(
-        index_elements=["news_id"],
+    stmt = insert(Update).values(news_id=news_id, lang=lang, **values).on_conflict_do_update(
+        index_elements=["lang", "news_id"],
         set_=values,
     )
     await session.execute(stmt)
     logger.debug(f"Upserted news {news_id}: {title}")
 
 
-async def get_stored_news_ids(session):
+async def get_stored_news_ids(session, lang="ru"):
     """Ids of news already stored in the database, for an incremental run.
 
     Returns a set: the crawl checks the news list against it before opening an
     article, so what is saved is requests to the external site, not database rows.
     """
-    return {row[0] for row in (await session.execute(select(Update.news_id))).all()}
+    return {row[0] for row in (await session.execute(select(Update.news_id).where(Update.lang == lang))).all()}

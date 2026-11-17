@@ -63,11 +63,14 @@ async def add_topic(
     return internal_id
 
 
-async def get_title_created(session, topic_id):
+async def get_topic_created(session, topic_id):
+    # TODO
+    # почему идет сравнение с ... topic.id, а не topic.topic_id?
+    # исправил*
     logger.debug("Called function")
     return (await session.execute(
-        select(Topic.title, Topic.created_at).where(Topic.id == topic_id)
-    )).first()
+        select(Topic.created_at).where(Topic.id == topic_id)
+    )).scalar_one_or_none()
 
 
 async def get_last_posted(session, topic_ids, forum="ru"):

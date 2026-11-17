@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, Text, CheckConstraint, Boolean, SmallInteger, DateTime
+from sqlalchemy import Column, Integer, Text, CheckConstraint, Boolean, SmallInteger, DateTime, UniqueConstraint
 from sqlalchemy import text as sa_text
 from sqlalchemy.dialects.postgresql import JSONB
 
@@ -9,8 +9,10 @@ class Update(Base):
 
     __tablename__ = "updates"
 
+    id = Column(Integer, primary_key=True)
     # news id from the site; no autoincrement, the key is external, like topics.topic_id
-    news_id = Column(Integer, primary_key=True, autoincrement=False)
+    news_id = Column(Integer, nullable=False, autoincrement=False)
+    lang = Column(Text, nullable=False, server_default="ru")
     title = Column(Text, nullable=False)
     # plain text, paragraphs separated by "\n"
     text = Column(Text, nullable=False)
@@ -28,6 +30,8 @@ class Update(Base):
     retries = Column(SmallInteger, nullable=True, default=0)
     took_at = Column(DateTime(timezone=True), nullable=True)
     __table_args__ = (
+        UniqueConstraint("lang", "news_id", name="uq_updates_lang_news_id"),
+        CheckConstraint("lang IN ('ru', 'en')", name="ck_updates_lang"),
         CheckConstraint("site_tag <> ''", name="ck_updates_site_tag_not_empty"),
         CheckConstraint("our_tag <> ''", name="ck_updates_our_tag_not_empty"),
         # arrays only: an object or a string here would mean something other

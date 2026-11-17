@@ -1,4 +1,5 @@
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
@@ -30,7 +31,7 @@ from schemas import (
     UpdateListResponse,
 )
 from services.architect import pick_idea_authors
-from services.links import FORUM_TOPIC_URLS, NEWS_URL
+from services.links import FORUM_TOPIC_URLS, NEWS_URLS
 from services.news import build_news_body, group_idea_authors
 from templating import templates
 
@@ -55,11 +56,12 @@ def require_visitor_id(request: Request) -> uuid.UUID:
 @router.get("/api/updates", response_model=UpdateListResponse)
 async def list_updates(
     query: str | None = Query(None, max_length=100, description="Подстрока названия новости"),
+    lang: Literal["ru", "en"] = "ru",
     pagination: Pagination = Depends(get_pagination),
     uow: UnitOfWork = Depends(get_uow),
 ):
     """News for the "Идеи в обновлениях" tab, newest first; what was done is shown on the news page itself"""
-    rows, total = await get_updates_page(uow.session, query, pagination.offset, pagination.page_size)
+    rows, total = await get_updates_page(uow.session, query, pagination.offset, pagination.page_size, lang=lang)
     items = [UpdateItem.model_validate(row) for row in rows]
     return UpdateListResponse(items=items, total=total, page=pagination.page, page_size=pagination.page_size)
 
@@ -130,6 +132,7 @@ async def unvote_pair(
 async def news_page(
     request: Request,
     news_id: int,
+    lang: Literal["ru", "en"] = "ru",
     filters: IdeaFilters = Depends(idea_filters),
     uow: UnitOfWork = Depends(get_uow),
 ):
@@ -141,14 +144,14 @@ async def news_page(
         "section_3_visible": settings.section_3_visible,
         "section_4_visible": settings.section_4_visible,
     }
-    update = await get_update(uow.session, news_id)
+    update = await get_update(uow.session, news_id, lang=lang)
     if update is None:
         return templates.TemplateResponse(request, "news.html", {"update": None, **sidebar}, status_code=404)
 
-    blocks = await get_news_blocks(uow.session, news_id)
-    patchnotes = await get_news_patchnotes(uow.session, news_id, filters)
+    blocks = await get_news_blocks(uow.session, update.id)
+    patchnotes = await get_news_patchnotes(uow.session, update.id, filters)
     news_body = build_news_body(update.text, update.images or [], blocks, patchnotes)
-    idea_authors = group_idea_authors(await get_news_idea_authors(uow.session, news_id, filters), AUTHOR_AVATAR_SIZE)
+    idea_authors = group_idea_authors(await get_news_idea_authors(uow.session, update.id, filters), AUTHOR_AVATAR_SIZE)
 
     # everything the popover shows, keyed by id; authors themselves are fetched on open
     patchnote_data = {
@@ -160,7 +163,7 @@ async def news_page(
         "news.html",
         {
             "update": update,
-            "news_url": NEWS_URL.format(news_id),
+            "news_url": NEWS_URLS[update.lang].format(update.news_id),
             "news_body": news_body,
             "patchnote_data": patchnote_data,
             "idea_authors": idea_authors,

@@ -53,9 +53,17 @@ _PENDING_PAIR = (
 _JUDGE_FREE = (
     or_(Suggestion.judge_model.is_(None), Suggestion.judge_status.is_not(None)),
     Suggestion.judge_retries < constants.MAX_JUDGE_RETRIES,
-    exists().where(SuggestionCandidate.suggestion_id == Suggestion.id, *_PENDING_PAIR),
-    ~exists().where(SuggestionCandidate.suggestion_id == Suggestion.id,
-                    SuggestionCandidate.ce_score.is_(None)),
+    select(SuggestionCandidate.id)
+    .join(PatchNote, PatchNote.id == SuggestionCandidate.patchnote_id)
+    .join(Update, Update.id == PatchNote.update_id)
+    .where(SuggestionCandidate.suggestion_id == Suggestion.id, Update.lang == Topic.forum, *_PENDING_PAIR)
+    .correlate(Suggestion, Topic).exists(),
+    ~select(SuggestionCandidate.id)
+    .join(PatchNote, PatchNote.id == SuggestionCandidate.patchnote_id)
+    .join(Update, Update.id == PatchNote.update_id)
+    .where(SuggestionCandidate.suggestion_id == Suggestion.id, Update.lang == Topic.forum,
+           SuggestionCandidate.ce_score.is_(None))
+    .correlate(Suggestion, Topic).exists(),
 )
 
 
@@ -317,29 +325,31 @@ async def set_embeddings(session, rows):
     return len(rows)
 
 
-async def get_suggestion_for_judge(session):
+async def get_suggestion_for_judge(session, lang):
     logger.debug("Called function")
     stmt = (select(Suggestion.id, Suggestion.topic_id, Suggestion.suggestion)
-            .where(*_JUDGE_FREE)
+            .join(Topic, Topic.id == Suggestion.topic_id)
+            .where(*_JUDGE_FREE, Topic.forum==lang)
             .order_by(Suggestion.id)
             .limit(1)
             .with_for_update(skip_locked=True))
     return (await session.execute(stmt)).first()
 
 
-async def get_judge_candidates(session, suggestion_id):
+async def get_judge_candidates(session, suggestion_id, lang):
     logger.debug("Called function")
     stmt = (select(PatchNote.id, PatchNote.type, PatchNote.scope, PatchNote.proof,
                    PatchNote.patchnote, Update.published_at)
             .join(SuggestionCandidate, SuggestionCandidate.patchnote_id == PatchNote.id)
-            .join(Update, Update.news_id == PatchNote.patchnote_topic_id)
-            .where(SuggestionCandidate.suggestion_id == suggestion_id, *_PENDING_PAIR)
+            .join(Update, Update.id == PatchNote.update_id)
+            .where(SuggestionCandidate.suggestion_id == suggestion_id, Update.lang == lang, *_PENDING_PAIR)
             .order_by(SuggestionCandidate.ce_score.desc(), PatchNote.id)
             .limit(constants.JUDGE_BATCH_SIZE))
     return (await session.execute(stmt)).all()
 
 
 async def update_suggestion_judge(session, suggestion_id, model):
+    """Marking row as taken, so others AI will not take it"""
     logger.debug("Called function")
     result = await session.execute(
         update(Suggestion)
@@ -409,7 +419,7 @@ async def get_suggestions_data(session, limit):
         .where(Suggestion.embedding.is_not(None),
                Suggestion.last_checked_at < select(
                 func.max(Update.published_at))
-                .join(PatchNote, Update.news_id==PatchNote.patchnote_topic_id)
+                .join(PatchNote, Update.id == PatchNote.update_id)
                 .scalar_subquery())
         .limit(limit))
 
@@ -422,11 +432,11 @@ async def update_suggestions_check_time(session, ids):
         .values(last_checked_at=datetime.now(timezone.utc))
     )
 
-async def get_suggestions_for_matching(session, until=None):
+async def get_suggestions_for_matching(session, until=None, lang="ru"):
     stmt = (
         select(Suggestion.id, Suggestion.suggestion, Suggestion.embedding, Topic.created_at)
         .join(Topic, Topic.id==Suggestion.topic_id)
-        .where(Suggestion.embedding.is_not(None))
+        .where(Suggestion.embedding.is_not(None), Topic.forum == lang)
         .order_by(Suggestion.id)
     )
     if until is not None:
@@ -434,12 +444,12 @@ async def get_suggestions_for_matching(session, until=None):
     result = await session.execute(stmt)
     return result.all()
 
-async def get_late_suggestions_for_matching(session):
+async def get_late_suggestions_for_matching(session, lang="ru"):
     stmt = (
         select(Suggestion.id, Suggestion.suggestion, Suggestion.embedding,
                Suggestion.qwen_embedding, Topic.created_at)
         .join(Topic, Topic.id == Suggestion.topic_id)
-        .where(Suggestion.cut_late.is_(True), Suggestion.embedding.is_not(None),
+        .where(Topic.forum == lang, Suggestion.cut_late.is_(True), Suggestion.embedding.is_not(None),
                Suggestion.qwen_embedding.is_not(None))
         .order_by(Suggestion.id)
     )
@@ -454,7 +464,7 @@ async def mark_late_suggestions_checked(session, ids):
     )
 
 
-async def get_last_data_checked_suggestion(session):
+async def get_last_data_checked_suggestion(session, lang="ru"):
     """Return the earliest unfinished suggestion topic, or the latest topic date.
 
     The caller supplies a REPEATABLE READ transaction so both queries use
@@ -463,8 +473,8 @@ async def get_last_data_checked_suggestion(session):
     stmt = (
         select(Topic.created_at)
         .where(
-            Topic.forum == "ru",
-            Topic.category_id.in_(constants.SUG_CATS),
+            Topic.forum == lang,
+            Topic.category_id.in_(constants.SUG_CATS_BY_FORUM[lang]),
             or_(
                 # Not cut yet, with attempts remaining.
                 and_(Topic.cut_status.is_not(True),
@@ -485,7 +495,8 @@ async def get_last_data_checked_suggestion(session):
     if data is None:
         stmt = (
             select(Topic.created_at)
-            .where(Topic.forum == "ru", Topic.category_id.in_(constants.SUG_CATS))
+            .where(Topic.forum == lang,
+                   Topic.category_id.in_(constants.SUG_CATS_BY_FORUM[lang]))
             .order_by(Topic.created_at.desc())
             .limit(1)
         )

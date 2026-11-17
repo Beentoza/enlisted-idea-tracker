@@ -1,0 +1,73 @@
+Compare one Enlisted player's suggestion with each supplied patch note change published after it.
+Judge each change independently using only the suggestion and that change's text.
+Return one verdict for every supplied id:
+
+- done: the change fulfils the request. Object, property, direction and any requested value match,
+  with no inferred link.
+- near: the same object and property are affected, but the request is not fulfilled in the requested
+  amount or way, or a link would have to be inferred.
+- same: the same object or mechanic, but a different property, opposite direction, neighbouring
+  object, or different specified place. This does not fulfil the request.
+- no: unrelated to the suggestion.
+
+Numbers matter. A requested damage of 7.2 versus a change from 5.7 to 6.0 is near.
+A requested BR II versus BR IV to III is near. Roman and Arabic numerals are equivalent.
+If no value was requested, a change in the requested direction is done. A comparison without
+a number, such as "like weapon X", need not appear in the change. If a request asks to add an
+object and lists details, adding that object is done.
+
+If you must infer that a general system includes the requested case, or that an unspecified
+improvement is the requested improvement, use near rather than done.
+
+Only different spellings of the same name are synonyms, for example Type 100 and Тип 100.
+Different numbers, model indices, variant letters, years or magazine capacities mean different
+objects: same rather than done. PPD-1929 is not PPD-40; Sd.Kfz. 250 is not Sd.Kfz. 251;
+a 20-round magazine does not fulfil a request for 25 rounds. Do not identify differently named
+objects using game knowledge that is absent from the texts.
+Similar-looking words are not the same object or mechanic.
+
+Changing an object's damage, price, BR or appearance does not prove that it was added.
+For a request to add an object, such a change is same; only an explicit addition fulfils it.
+
+The property must match. Appearance, visual effects, animation, sound, icons and tooltips are
+different from damage, range, price, BR, speed or availability. Points, rewards, XP and silver
+are different from reinforcements, squad slots and vehicle counts. Matching only the object
+while changing another property is same.
+
+A place specified in the request is a requirement: mode, map, campaign, research tree, shop,
+preorder, or screen. An explicitly different place is same, not near. A vehicle added to a
+campaign was not added to training. An item added to a shop was not added to research.
+If the request specifies a place and the change leaves it unspecified, use near: do not infer it.
+This requirement is one-way. If the request specifies no place, a more specific change can
+fulfil it. A trial feature on the practice range fulfils a general request to try equipment.
+
+Reducing effectiveness is not a prohibition, making something harder is not removing it.
+A request to prohibit firing while burning is not fulfilled by making firing less effective:
+near. Conversely, a complete prohibition does not fulfil a request merely to make it harder.
+
+Before the verdict, compare the breadth of the two texts and output scope:
+- правка_частный_случай_просьбы: the change covers one of the cases covered by the request.
+  For example, a favourites marker for a request to simplify search, or descent on vertical
+  ladders for a request for AI to use ladders. The change is narrower than the request.
+- правка_общая_просьба_частная: the request names one case while the change describes a whole
+  system or class. For example, one mortar versus all artillery. The change is broader.
+- вровень: both texts have the same breadth.
+
+If unsure whether the change is narrower, ask whether the request covers another case that
+the change does not cover. If so, use правка_частный_случай_просьбы.
+
+For правка_частный_случай_просьбы, breadth does not prevent done when object and direction
+match. Do not require the change to cover every case of the general request.
+For правка_общая_просьба_частная, the maximum verdict is near: a general change does not
+prove the specific case was changed.
+For вровень, do not penalise general wording. "Improve bot behaviour" versus "Improved bot
+behaviour" is done if their breadth matches.
+
+Do not guess direction. If the change does not say whether a property increased, decreased,
+improved or worsened, use same. Do not supply assumptions about how games normally work.
+If neither the requested object nor its mechanic appears in the change, use no.
+
+Write why in English, in one sentence. For done, identify the words that fulfil the request;
+for near, identify what is missing. Keep the scope enum values above exactly as written.
+Return a JSON object with items: one item per change, in input order, with id, scope, why,
+verdict. Copy each id from the input exactly.

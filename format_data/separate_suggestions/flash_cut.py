@@ -1,6 +1,6 @@
 import constants
 from helpers import AI_requests
-from format_data.architect.separate_suggestions.AI_request import Cut, SYSTEM_INSTRUCTION
+from format_data.separate_suggestions.AI_request import Cut, SYSTEM_INSTRUCTION
 
 
 def cut(text, tokens_input):

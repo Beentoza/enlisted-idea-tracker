@@ -5,9 +5,9 @@ from sqlalchemy import text
 from google.genai import errors
 
 import constants
-from format_data.architect.separate_suggestions import select_cut_topic, AI_request, flash_cut
-from format_data.architect.separate_suggestions.route_cut_topics import route_topic, release_topic
-from format_data.architect.separate_suggestions.validate_AI_response import format_answer
+from format_data.separate_suggestions import flash_cut, AI_request, select_cut_topic
+from format_data.separate_suggestions.route_cut_topics import route_topic, release_topic
+from format_data.separate_suggestions.validate_AI_response import format_answer
 from database.db_functions import db_suggestion
 from database.factory import create_session_factory
 from database.uow import UnitOfWork
