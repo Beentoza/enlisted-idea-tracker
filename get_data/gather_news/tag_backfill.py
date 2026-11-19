@@ -72,7 +72,7 @@ if hasattr(sys.stdout, "reconfigure"):
 WITH_EDITS = {
     # Released changes as a list: «Обновление X.Y.Z», server updates,
     # ДЭЛ issues, large named updates («Пылающее небо», «Ржев»).
-    "Патчнот": [77, 90, 99, 119, 134, 137, 138, 156, 160, 200, 212, 237, 250,
+    "Патчнот": [77, 90, 99, 119, 134, 137, 138, 156, 160, 200, 206, 212, 237, 250,
                 254, 258, 267, 271, 272, 289, 293, 307, 350, 379, 385, 415, 459,
                 465, 472, 529, 532, 580, 611, 660, 673, 717, 771, 798, 829, 866,
                 908, 912, 944, 948, 968, 979, 1001, 1012, 1045, 1081],
@@ -128,7 +128,7 @@ NO_EDITS = {
     # outages, battle pass extensions, alpha team recruitment. They do not
     # change the game.
     "Анонс": [3, 5, 6, 7, 9, 10, 11, 24, 25, 33, 36, 37, 38, 43, 44, 56, 58, 73,
-              93, 97, 113, 116, 206, 221, 222, 243, 357, 419, 468, 481, 567,
+              93, 97, 113, 116, 221, 222, 243, 357, 419, 468, 481, 567,
               598, 615, 627, 682, 685, 687, 701, 719, 726, 737, 783, 795, 841,
               845, 882, 886, 890, 963, 975, 978, 1010, 1098],
     "Дайджест модов": [359, 368, 372, 376, 380, 384, 397, 402, 471, 478, 501,
@@ -257,9 +257,10 @@ async def backfill(dry_run: bool = False, *, session_local, lang="ru") -> None:
         for news_id, _ in rows:
             if lang == "en" and news_id not in plan:
                 continue
-            await uow.session.execute(
-                update(Update).where(Update.news_id == news_id, Update.lang == lang)
-                .values(our_tag=plan.get(news_id)))
+            statement = update(Update).where(Update.news_id == news_id, Update.lang == lang)
+            if lang == "en":
+                statement = statement.where(Update.our_tag.is_(None))
+            await uow.session.execute(statement.values(our_tag=plan.get(news_id)))
 
 
 async def main() -> None:
