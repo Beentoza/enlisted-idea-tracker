@@ -163,9 +163,10 @@ async def get_topics_without_budget(session):
                   .order_by(Post.forum_post_id)
                   .limit(1)
                   .lateral())
-    stmt = (select(Topic.id.label("topic_id"), Topic.title, first_post.c.cooked, first_post.c.text_clean)
+    stmt = (select(Topic.id.label("topic_id"), Topic.forum, Topic.title, first_post.c.cooked, first_post.c.text_clean)
             .join(first_post, first_post.c.cooked.is_not(None))
-            .where(Topic.forum == "ru", Topic.category_id.in_(constants.SUG_CATS),
+            .where(or_(*(and_(Topic.forum == forum, Topic.category_id.in_(categories))
+                         for forum, categories in constants.SUG_CATS_BY_FORUM.items())),
                    Topic.title.is_not(None),
                    Topic.cut_tokens_input.is_(None))
             .order_by(Topic.topic_id))

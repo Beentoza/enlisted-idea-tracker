@@ -7,9 +7,12 @@ from helpers.logger import internal_logger as logger
 from get_data.forum.post_parse import marked_cooked
 
 
-def _budget(topic_id, title, cooked, text_clean):
+CHARS_PER_TOKEN_BY_FORUM = {"ru": constants.CHARS_PER_TOKEN_RU, "en": constants.CHARS_PER_TOKEN_EN}
+
+
+def _budget(topic_id, forum, title, cooked, text_clean):
     text, images = marked_cooked(cooked)
-    tokens_input = round((len(title) + len(text or "")) / constants.CHARS_PER_TOKEN) \
+    tokens_input = round((len(title) + len(text or "")) / CHARS_PER_TOKEN_BY_FORUM[forum]) \
         + constants.CUT_TOKENS_PER_IMAGE * len(images)
     tokens_output = round(constants.CUT_OUTPUT_BASE + constants.CUT_OUTPUT_PER_CHAR * len(text_clean or ""))
     return {"topic_id": topic_id, "cut_tokens_input": tokens_input, "cut_tokens_output": tokens_output}

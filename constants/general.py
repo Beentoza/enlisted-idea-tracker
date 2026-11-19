@@ -15,8 +15,9 @@ GEMMA_TPM_INPUT = 15_000
 GEMMA_RPD = 14_400
 GEMMA_RPM = 30
 
-# Characters per token for Russian text.
-CHARS_PER_TOKEN = 3.2
+# Characters per token for text.
+CHARS_PER_TOKEN_RU = 3.2
+CHARS_PER_TOKEN_EN = 4
 
 AI_FAILS_BEFORE_SLEEP = 10
 AI_SLEEP_AFTER_FAILS_SEC = 60 * 30

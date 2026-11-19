@@ -38,7 +38,8 @@ from constants.general import (
     GEMMA_TPM_INPUT,
     GEMMA_RPD,
     GEMMA_RPM,
-    CHARS_PER_TOKEN,
+    CHARS_PER_TOKEN_RU,
+    CHARS_PER_TOKEN_EN,
     AI_FAILS_BEFORE_SLEEP,
     AI_SLEEP_AFTER_FAILS_SEC,
 )
