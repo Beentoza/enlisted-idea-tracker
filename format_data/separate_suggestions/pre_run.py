@@ -24,8 +24,11 @@ async def pre_run():
     )
     try:
         async with UnitOfWork(session_local) as uow:
-            rows = [_budget(*row) for row in await db_suggestion.get_topics_without_budget(uow.session)]
-            await db_suggestion.set_cut_budgets(uow.session, rows)
+            topics = await db_suggestion.get_topics_without_budget(uow.session)
+        rows = [_budget(*row) for row in topics]
+        for start in range(0, len(rows), 500):
+            async with UnitOfWork(session_local) as uow:
+                await db_suggestion.set_cut_budgets(uow.session, rows[start:start + 500])
         logger.info(f"topics.cut_tokens: {len(rows)} rows")
         logger.success("pre_run done")
     finally:
