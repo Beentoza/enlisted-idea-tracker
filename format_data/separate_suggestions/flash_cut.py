@@ -1,12 +1,12 @@
 import constants
 from helpers import AI_requests
-from format_data.separate_suggestions.AI_request import Cut, SYSTEM_INSTRUCTION
+from format_data.separate_suggestions.AI_request import Cut, SYSTEM_INSTRUCTIONS
 
 
-def cut(text, tokens_input):
+def cut(text, tokens_input, *, forum="ru"):
     return AI_requests.LLM_request(
         text,
-        prompt=SYSTEM_INSTRUCTION,
+        prompt=SYSTEM_INSTRUCTIONS[forum],
         schema=Cut,
         timeout_ms=constants.CUT_REQUEST_TIMEOUT_MS,
         max_output_tokens=constants.CUT_FLASH_TOKENS_OUTPUT,

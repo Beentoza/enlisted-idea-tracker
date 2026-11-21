@@ -11,7 +11,7 @@ CHARS_PER_TOKEN_BY_FORUM = {"ru": constants.CHARS_PER_TOKEN_RU, "en": constants.
 
 
 def _budget(topic_id, forum, title, cooked, text_clean):
-    text, images = marked_cooked(cooked)
+    text, images = marked_cooked(cooked, forum=forum)
     tokens_input = round((len(title) + len(text or "")) / CHARS_PER_TOKEN_BY_FORUM[forum]) \
         + constants.CUT_TOKENS_PER_IMAGE * len(images)
     tokens_output = round(constants.CUT_OUTPUT_BASE + constants.CUT_OUTPUT_PER_CHAR * len(text_clean or ""))

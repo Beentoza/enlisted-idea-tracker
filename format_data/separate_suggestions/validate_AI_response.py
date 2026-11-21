@@ -99,11 +99,17 @@ _GARBAGE_MARKERS = (
 )
 
 
-def _garbage_marker(text: str) -> str | None:
-    return next((name for name, hit in _GARBAGE_MARKERS if hit(text)), None)
+def _garbage_marker(text: str, *, forum: str = "ru") -> str | None:
+    for name, hit in _GARBAGE_MARKERS:
+        if name == "leaked_word" and forum == "en":
+            if re.search(r"ideasy|ideya|JSONObject", text, re.IGNORECASE):
+                return name
+        elif hit(text):
+            return name
+    return None
 
 
-def format_answer(response: str | None, body: str) -> tuple[list[tuple[str, str | None]] | None, int, str | None]:
+def format_answer(response: str | None, body: str, *, forum: str = "ru") -> tuple[list[tuple[str, str | None]] | None, int, str | None]:
     """Transforming answer into a list of (suggestion, anchor) pairs.
 
     Returns None if the answer is broken - the topic goes to retry as a whole.
@@ -148,7 +154,7 @@ def format_answer(response: str | None, body: str) -> tuple[list[tuple[str, str 
             dropped += 1
             continue
 
-        marker = _garbage_marker(suggestion)
+        marker = _garbage_marker(suggestion, forum=forum)
         if marker:
             logger.warning(f"garbage idea ({marker}): {suggestion[:60]}")
             return None, dropped, "garbage_idea"

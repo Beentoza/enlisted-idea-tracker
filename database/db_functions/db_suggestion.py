@@ -31,8 +31,8 @@ from helpers.logger import internal_logger as logger
 # status IS NOT TRUE rather than != True: comparing with NULL yields NULL, and
 # a fresh topic would drop out of the selection. Same set as _FREE in db_authorpart.
 _FREE = (
-    Topic.forum == "ru",
-    Topic.category_id.in_(constants.SUG_CATS),
+    or_(*(and_(Topic.forum == forum, Topic.category_id.in_(categories))
+          for forum, categories in constants.SUG_CATS_BY_FORUM.items())),
     Topic.cut_model.is_(None),
     Topic.cut_status.is_not(True),
     Topic.cut_retries < constants.MAX_CUT_RETRIES,
@@ -40,6 +40,7 @@ _FREE = (
 
 _COLS = (
     Topic.id.label("topic_id"),
+    Topic.forum,
     Topic.cut_tokens_input.label("tokens_input"),
     Topic.cut_tokens_output.label("tokens_output"),
 )

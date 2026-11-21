@@ -67,11 +67,12 @@ async def launch_cut(worker_no: int = 0, *, session_local, flash=False, upstream
                 await release_topic(topic.topic_id, topic.claimed_at, session_local=session_local)
                 continue
 
+            payload["forum"] = topic.forum
             request = await asyncio.to_thread(AI_request.serialize, payload)
             try:
                 response = await asyncio.to_thread(
                     request_cut, request,
-                    topic.tokens_input)
+                    topic.tokens_input, forum=topic.forum)
             except SystemExit as e:
                 # releasing before the sleep, unlike annotation: sleep is 15 minutes and
                 # CUT_DEADLINE_MIN is 15 too, so the sweeper would be freeing the topic
@@ -89,7 +90,7 @@ async def launch_cut(worker_no: int = 0, *, session_local, flash=False, upstream
                 await route_topic(topic.topic_id, None, f"api_{e.code}", claimed_at=topic.claimed_at, session_local=session_local)
                 continue
 
-            ideas, dropped, reason = format_answer(response, f"{payload['title']} {payload['text_clean']}")
+            ideas, dropped, reason = format_answer(response, f"{payload['title']} {payload['text_clean']}", forum=topic.forum)
             await route_topic(topic.topic_id, ideas,
                                     reason or ("broken_answer" if response else "no_answer"), dropped, topic.claimed_at, session_local=session_local, cut_late=flash)
         finally:

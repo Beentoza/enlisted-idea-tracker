@@ -25,6 +25,8 @@ class Cut(BaseModel):
 # _en, not the russian one: constants.CUT_PROMPT_TOKENS is weighed on it and
 # the cut was tuned on it
 SYSTEM_INSTRUCTION = (Path(__file__).resolve().parent / "cut_prompt_en.txt").read_text(encoding="utf-8")
+SYSTEM_INSTRUCTION_EN = (Path(__file__).resolve().parent / "cut_prompt_en_p05.txt").read_text(encoding="utf-8")
+SYSTEM_INSTRUCTIONS = {"ru": SYSTEM_INSTRUCTION, "en": SYSTEM_INSTRUCTION_EN}
 
 
 _MARKER = re.compile(r"(\[img\d+\])")
@@ -49,8 +51,13 @@ def _image(url: str) -> types.Part | None:
 def serialize(topic) -> str | list[types.Part]:
     """Making from dict the same text format the prompt was tuned on"""
     head = f"ЗАГОЛОВОК: {topic['title']}\n\nТЕКСТ:\n"
-    text, images = marked_cooked(topic["cooked"])
+    forum = topic.get("forum", "ru")
+    if forum == "en":
+        head = f"Title: {topic['title']}\n\nFirst post:\n"
+    text, images = marked_cooked(topic["cooked"], forum=forum)
     if not images:
+        if forum == "en":
+            return head + (text or "")
         return head + (topic["text_clean"] or "")
 
     parts = [types.Part.from_text(text=head)]
@@ -66,12 +73,12 @@ def serialize(topic) -> str | list[types.Part]:
     return parts
 
 
-def cut(text: str | list[types.Part], tokens_input: int = 0) -> str:
+def cut(text: str | list[types.Part], tokens_input: int = 0, *, forum: str = "ru") -> str:
     """One topic = one request. No batching: with several topics in a request
     the model loses ideas from every topic after the first"""
     return AI_requests.SLM_request(
         text,
-        prompt=SYSTEM_INSTRUCTION,
+        prompt=SYSTEM_INSTRUCTIONS[forum],
         schema=Cut, # without a schema Gemma retells the rules out loud and
         # dies in MAX_TOKENS before the first idea
         prompt_tokens=constants.CUT_PROMPT_TOKENS, # without a batch the prompt is most of the request

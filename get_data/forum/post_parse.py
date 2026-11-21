@@ -5,6 +5,7 @@ extract_like_count — extracts likes from actions_summary (the element with id=
 """
 import html
 import re
+from urllib.parse import urljoin, urlsplit
 
 from bs4 import BeautifulSoup, NavigableString
 
@@ -33,14 +34,25 @@ def clean_cooked(cooked):
     return text or None
 
 
-def _image_url(img):
+def _image_url(img, *, forum="ru"):
     if _SKIP_IMG_CLASS.search(" ".join(img.get("class") or [])):
         return None
+    if forum == "en":
+        link = img.find_parent("a", class_="lightbox")
+        original = link.get("href") if link else None
+        url = html.unescape(original or img.get("data-orig-src") or img.get("src") or "")
+        url = urljoin("https://forum.enlisted.net", url)
+        parsed = urlsplit(url)
+        if parsed.scheme not in ("http", "https") or not (
+                parsed.hostname == "i-enlisted.cdn.gaijin.net" or
+                (parsed.hostname == "forum.enlisted.net" and parsed.path.startswith("/uploads/"))):
+            return None
+        return url
     url = html.unescape(img.get("src") or "")
     return url if any(host in url for host in _IMG_HOSTS) else None
 
 
-def marked_cooked(cooked):
+def marked_cooked(cooked, *, forum="ru"):
     if not cooked:
         return None, []
 
@@ -48,9 +60,13 @@ def marked_cooked(cooked):
     for q in soup.find_all("aside", class_="quote"):
         q.decompose()
 
+    if forum == "en":
+        for quote in soup.find_all("blockquote"):
+            quote.decompose()
+
     urls = []
     for img in soup.find_all("img"):
-        url = _image_url(img)
+        url = _image_url(img, forum=forum)
         if not url:
             continue
         urls.append(url)

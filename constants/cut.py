@@ -6,7 +6,7 @@
 # The database has no category names (only topics.category_id), so the list
 # comes from the forum itself rather than from guessing by titles.
 SUG_CATS = (12, 58, 59, 60, 61, 62)
-SUG_CATS_BY_FORUM = {"ru": SUG_CATS, "en": (8, 58, 59, 60, 61, 62)}
+SUG_CATS_BY_FORUM = {"ru": SUG_CATS, "en": (8, 57, 58, 59, 60, 61, 62)}
 
 # How many times a topic is sent to the model before it is given up; the
 # selector stops taking a topic once cut_retries reaches this cap.
