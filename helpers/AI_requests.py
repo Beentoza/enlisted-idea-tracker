@@ -279,7 +279,7 @@ def _run(text: str | list, *, model: str, config, stream: bool, prompt_tokens: i
 def SLM_request(text: str | list, *, prompt: str, schema: type[BaseModel],
                 prompt_tokens: int, tokens_input: int, timeout_ms: int,
                 max_output_tokens: int | None = None,
-                correct_tpm: bool = False) -> str:
+                correct_tpm: bool = False, thinking_level: str | None = None) -> str:
     if tokens_input <= 0:
         raise ValueError(f"{constants.SLM_MODEL}: need tokens_input, got {tokens_input}")
     if prompt_tokens <= 0:
@@ -293,6 +293,8 @@ def SLM_request(text: str | list, *, prompt: str, schema: type[BaseModel],
         max_output_tokens=max_output_tokens,
         http_options=types.HttpOptions(timeout=timeout_ms),
     )
+    if thinking_level is not None:
+        config.thinking_config = types.ThinkingConfig(thinking_level=thinking_level)
     return _run(text, model=constants.SLM_MODEL, config=config, stream=True,
                 prompt_tokens=prompt_tokens, tokens_input=tokens_input,
                 correct_tpm=correct_tpm)

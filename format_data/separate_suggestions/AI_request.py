@@ -27,6 +27,7 @@ class Cut(BaseModel):
 SYSTEM_INSTRUCTION = (Path(__file__).resolve().parent / "cut_prompt_en.txt").read_text(encoding="utf-8")
 SYSTEM_INSTRUCTION_EN = (Path(__file__).resolve().parent / "cut_prompt_en_p05.txt").read_text(encoding="utf-8")
 SYSTEM_INSTRUCTIONS = {"ru": SYSTEM_INSTRUCTION, "en": SYSTEM_INSTRUCTION_EN}
+PROMPT_TOKENS_BY_FORUM = {"ru": constants.CUT_PROMPT_TOKENS, "en": 2100}
 
 
 _MARKER = re.compile(r"(\[img\d+\])")
@@ -76,15 +77,21 @@ def serialize(topic) -> str | list[types.Part]:
 def cut(text: str | list[types.Part], tokens_input: int = 0, *, forum: str = "ru") -> str:
     """One topic = one request. No batching: with several topics in a request
     the model loses ideas from every topic after the first"""
+    if forum == "en":
+        parts = [types.Part.from_text(text=SYSTEM_INSTRUCTIONS[forum] + "\n\n<post>\n")]
+        parts.extend([types.Part.from_text(text=text)] if isinstance(text, str) else text)
+        parts.append(types.Part.from_text(text="\n</post>"))
+        text = parts
     return AI_requests.SLM_request(
         text,
-        prompt=SYSTEM_INSTRUCTIONS[forum],
+        prompt="Extract developer requests and return the required JSON." if forum == "en" else SYSTEM_INSTRUCTIONS[forum],
         schema=Cut, # without a schema Gemma retells the rules out loud and
         # dies in MAX_TOKENS before the first idea
-        prompt_tokens=constants.CUT_PROMPT_TOKENS, # without a batch the prompt is most of the request
+        prompt_tokens=PROMPT_TOKENS_BY_FORUM[forum], # without a batch the prompt is most of the request
         tokens_input=tokens_input,
         timeout_ms=constants.CUT_REQUEST_TIMEOUT_MS,
         max_output_tokens=constants.CUT_TOKENS_OUTPUT, # tight on purpose: most
         # broken answers are looping, the ceiling limits the price of a loop
         correct_tpm=True,
+        thinking_level="high" if forum == "en" else None,
     )
