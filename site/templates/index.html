@@ -27,7 +27,6 @@
                     <li>разделение обновлений на патчноуты;</li>
                     <li>поиск похожих предложений и патчноутов по смыслу.</li>
                 </ul>
-                <p>* Такие данные на сайте помечены звёздочкой.</p>
             </div>
 
             <h2 class="section-heading">Что есть на сайте</h2>
@@ -84,7 +83,7 @@
                 <button class="metric-btn" data-metric="news">Новости</button>
                 {# one column: a separate one for this button made the row wider than the blocks below #}
                 <hr class="metric-divider">
-                <button class="metric-btn" data-metric="implemented">*Идеи в игре</button>
+                <button class="metric-btn" data-metric="implemented">Идеи в игре</button>
                 {% include "_ai_note.html" %}
             </div>
         </div>
@@ -148,7 +147,7 @@
                         <th data-sort="posts">Сообщения</th>
                         <th data-sort="topics">Темы</th>
                         <th data-sort="likes">Лайки</th>
-                        <th data-sort="ideas">*Идей в игре</th>
+                        <th data-sort="ideas">Идей в игре</th>
                         <th data-sort="registered">Регистрация</th>
                         <th data-sort="last_seen">Последний визит</th>
                     </tr>
@@ -177,7 +176,7 @@
 
         {% if achievements %}
         {# what the whole project went through, counted by get_achievement_counts once per process (services/cache.py).
-           * marks what the LLM produced, as elsewhere on the site; the player count is plain data #}
+           Counts from the processed forum data. #}
         {% set a = achievements %}
         <div class="achievements-box hidden tab-target" data-tab-target="4">
             <div class="achievements-grid">
@@ -186,17 +185,17 @@
                     <span class="achievement-label">{{ a.players | plural("пользователь", "пользователя", "пользователей") }} разобрано</span>
                 </div>
                 <div class="achievement-card">
-                    <span class="achievement-number">*{{ a.posts | thousands }}</span>
+                    <span class="achievement-number">{{ a.posts | thousands }}</span>
                     <span class="achievement-label">{{ a.posts | plural("сообщению", "сообщениям", "сообщениям") }} проставлен тэг</span>
                 </div>
                 {# what a thing was split into goes under its number: 332 патча → 8 666 патчноутов #}
                 <div class="achievement-card">
-                    <span class="achievement-number">*{{ a.suggestions | thousands }}</span>
+                    <span class="achievement-number">{{ a.suggestions | thousands }}</span>
                     <span class="achievement-label">{{ a.suggestions | plural("предложение", "предложения", "предложений") }} разобрано
                         на <b>{{ a.ideas | thousands }}</b> {{ a.ideas | plural("идею", "идеи", "идей") }}</span>
                 </div>
                 <div class="achievement-card">
-                    <span class="achievement-number">*{{ a.updates | thousands }}</span>
+                    <span class="achievement-number">{{ a.updates | thousands }}</span>
                     {# "патчей" whatever the number, as the site text has it #}
                     <span class="achievement-label">патчей разобрано
                         на <b>{{ a.patchnotes | thousands }}</b> {{ a.patchnotes | plural("патчноут", "патчноута", "патчноутов") }}</span>
@@ -206,7 +205,7 @@
             {# the one number that is a result, not a size: a frame across the whole width #}
             <div class="achievement-card achievement-result">
                 <span class="achievement-label">
-                    *<b>{{ a.patchnotes_done | thousands }}</b>
+                    <b>{{ a.patchnotes_done | thousands }}</b>
                     {{ a.patchnotes_done | plural("патчноут", "патчноута", "патчноутов") }} из {{ a.patchnotes | thousands }}
                     {{ a.patchnotes_done | plural("совпадает", "совпадают", "совпадают") }} по смыслу с идеями игроков, то есть <b>{{ a.share }}%</b>
                 </span>
@@ -341,7 +340,7 @@
             avg_posts: { label: "Среднее кол-во сообщений под темой", values: {{ avg_posts_values | tojson }} },
             topics: { label: "Тем", values: {{ topics_values | tojson }} },
             news: { label: "Новостей", values: {{ news_values | tojson }} },
-            implemented: { label: "*Идей в игре", values: {{ implemented_values | tojson }} },
+            implemented: { label: "Идей в игре", values: {{ implemented_values | tojson }} },
         };
 
         let forumCurrentMetric = "messages";

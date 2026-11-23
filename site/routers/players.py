@@ -57,7 +57,7 @@ AXIS_HINT_GROUPS: list[tuple[datetime, dict[str, str]]] = [
 def axis_hints(now: datetime) -> list[tuple[str, str | None]]:
     """(label, text) per axis in reveal order; text is None while its pair is still closed"""
     return [
-        (f"*{axis}" if axis in LLM_AXES else axis, text if now >= opens_at else None)
+        (axis, text if now >= opens_at else None)
         for opens_at, group in AXIS_HINT_GROUPS
         for axis, text in group.items()
     ]
@@ -158,8 +158,7 @@ async def player_page(
             "registered_at": registered_at,
             "last_seen_at": last_seen_at,
             "personality": personality,
-            # the * is display only: /personality keeps plain axis names as keys
-            "personality_labels": [f"*{axis}" if axis in LLM_AXES else axis for axis in personality],
+            "personality_labels": list(personality),
             "axis_hints": axis_hints(datetime.now(MSK)),
             **stats,
             "architect_topics": architect_topics,

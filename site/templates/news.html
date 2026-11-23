@@ -126,7 +126,7 @@
 
         {% if idea_authors %}
         <aside class="news-authors">
-            <h2 class="news-authors-title">*Чьи идеи вошли <span class="news-authors-total">{{ idea_authors | length }}</span></h2>
+            <h2 class="news-authors-title">Чьи идеи вошли <span class="news-authors-total">{{ idea_authors | length }}</span></h2>
             <ul class="news-authors-list">
                 {% for author in idea_authors %}
                 {# hover lights up the author's lines, a click scrolls to the first one (static/news.js) #}

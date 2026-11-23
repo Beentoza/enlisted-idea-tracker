@@ -30,7 +30,7 @@
         date.className = "architect-news-meta";
         // "из 1 патчноута / из 5 патчноутов": after "из" both 2–4 and 5+ take the plural genitive
         const lines = pluralize(item.patchnotes, ["патчноута", "патчноутов", "патчноутов"]);
-        date.textContent = `${formatDate(item.published_at)} · *${item.with_ideas} из ${item.patchnotes} ${lines} — идеи игроков`;
+        date.textContent = `${formatDate(item.published_at)} · ${item.with_ideas} из ${item.patchnotes} ${lines} — идеи игроков`;
         body.appendChild(title);
         body.appendChild(date);
         link.appendChild(body);

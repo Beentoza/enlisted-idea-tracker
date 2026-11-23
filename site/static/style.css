@@ -674,6 +674,47 @@ body.no-menu {
 
 /* the row is as wide as the nickname, so the nickname stays centered under the avatar
    and the pin button hangs off its right edge instead of pushing it left */
+/* Compact identity keeps the implemented ideas near the top of the profile. */
+.profile-header {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    width: 600px;
+    max-width: 100%;
+    margin: 0 auto;
+    text-align: left;
+}
+
+.profile-header .avatar {
+    flex-shrink: 0;
+    width: 64px;
+    height: 64px;
+}
+
+.profile-identity {
+    min-width: 0;
+    padding-right: 36px;
+}
+
+.profile-header .profile-name-row {
+    margin: 0;
+}
+
+.profile-header h1 {
+    margin: 0 0 8px;
+    font-size: 26px;
+    overflow-wrap: anywhere;
+}
+
+.profile-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    color: #999;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
 .profile-name-row {
     position: relative;
     width: fit-content;
@@ -1213,6 +1254,105 @@ body.no-menu {
     position: absolute;
     right: 0;
     top: 0;
+}
+
+.architect-controls .architect-info {
+    position: absolute;
+    right: 60px;
+    top: 8px;
+}
+
+.architect-tooltip {
+    position: absolute;
+    right: 0;
+    top: 100%;
+    z-index: 10;
+    width: 280px;
+    padding: 12px 14px;
+    border: 1px solid #444;
+    border-radius: 8px;
+    background: #242424;
+    color: #ddd;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    font-size: 14px;
+    line-height: 1.5;
+    text-align: left;
+    visibility: hidden;
+    opacity: 0;
+}
+
+.architect-info:hover .architect-tooltip,
+.architect-info:focus-within .architect-tooltip {
+    visibility: visible;
+    opacity: 1;
+}
+
+.profile-tabs-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    width: 600px;
+    max-width: 100%;
+    margin: 10px auto 16px;
+    border-bottom: 1px solid #333;
+}
+
+.profile-tabs {
+    display: inline-flex;
+    gap: 24px;
+}
+
+.profile-tab {
+    padding: 8px 2px 10px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: #b0b0b0;
+    font: inherit;
+    font-size: 14px;
+    line-height: 20px;
+    cursor: pointer;
+}
+
+.profile-tab.active {
+    border-bottom-color: #78aaff;
+    color: #a8c8ff;
+}
+
+.profile-tab:hover {
+    color: #e0e0e0;
+}
+
+.profile-tab:focus-visible {
+    outline: 2px solid #78aaff;
+    outline-offset: 2px;
+}
+
+.profile-tabs-row .architect-controls {
+    align-items: center;
+    gap: 12px;
+    width: auto;
+    margin: 0;
+}
+
+.profile-tabs-row .architect-controls[hidden] {
+    display: none;
+}
+
+.profile-tabs-row .architect-info {
+    position: relative;
+    top: auto;
+    right: auto;
+}
+
+.profile-tabs-row .architect-gear {
+    position: static;
+}
+
+.profile-tabs-row .theme-toggle-btn {
+    padding: 6px 10px;
+    font-size: 14px;
 }
 
 .architect-controls .theme-toggle-btn {

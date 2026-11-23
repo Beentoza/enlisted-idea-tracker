@@ -10,115 +10,46 @@
         {% include "_sidebar.html" %}
 
         <div class="tab-target" data-tab-target="2" id="profile-content">
-            <img class="avatar" src="{{ avatar_url }}" alt="{{ nickname }}">
-            {# the pin button sits right of the nickname; pinned.js gives it its text and state #}
-            <div class="profile-name-row">
-                <h1>{{ nickname }}</h1>
-                <button id="pin-btn" class="pin-btn" type="button" data-nickname="{{ nickname }}" aria-label="Закрепить профиль">📌</button>
-            </div>
+            <header class="profile-header">
+                <img class="avatar" src="{{ avatar_url }}" alt="{{ nickname }}">
+                <div class="profile-identity">
+                    <div class="profile-name-row">
+                        <h1>{{ nickname }}</h1>
+                        <button id="pin-btn" class="pin-btn" type="button" data-nickname="{{ nickname }}" aria-label="Закрепить профиль">📌</button>
+                    </div>
+                    <div class="profile-meta">
+                        <span>{{ account }}</span>
+                        {% if registered_at %}<span>Регистрация: {{ registered_at }}</span>{% endif %}
+                        {% if last_seen_at %}<span>Последний визит: {{ last_seen_at }}</span>{% endif %}
+                        <span>Идей в игре: {{ architect_summary.done }}</span>
+                    </div>
+                </div>
+            </header>
 
             {# Russian plural endings: 1 день / 2 дня / 5 дней, из 1 идеи / из 8 идей #}
             {% macro days_word(n) %}{% if n % 10 == 1 and n % 100 != 11 %}день{% elif n % 10 in [2, 3, 4] and n % 100 not in [12, 13, 14] %}дня{% else %}дней{% endif %}{% endmacro %}
             {% macro ideas_word(n) %}{% if n % 10 == 1 and n % 100 != 11 %}идеи{% else %}идей{% endif %}{% endmacro %}
 
-            <div class="about-row">
-                {% if radar_enabled %}
-                <div class="personality-box">
-                    {# popover: the browser itself opens it on a tap, closes it on a tap outside or Esc, no JS #}
-                    <h2>Личность <button type="button" class="info-btn" popovertarget="axes-help" aria-label="Что значат оси">i</button></h2>
-                    <canvas id="personality-radar"></canvas>
-                    <div id="axes-help" class="axes-help" popover>
-                        <p class="axes-help-intro">По каждой оси игрок получает от 0 до 100.</p>
-                        <dl>
-                            {% for label, text in axis_hints %}
-                            <dt>{{ label }}</dt>
-                            <dd{% if not text %} class="soon"{% endif %}>{{ text or "Пояснение появится скоро" }}</dd>
-                            {% endfor %}
-                        </dl>
-                        <button type="button" class="axes-help-close" popovertarget="axes-help" popovertargetaction="hide">Понятно</button>
-                    </div>
-                </div>
-                {% endif %}
-
-                {# everything about the account in one card, next to the radar #}
-                <div class="player-info-box">
-                    <dl class="player-info">
-                        <dt>Аккаунт</dt><dd>{{ account }}</dd>
-                        {% if registered_at %}<dt>Регистрация</dt><dd>{{ registered_at }}</dd>{% endif %}
-                        {% if last_seen_at %}<dt>Последний визит</dt><dd>{{ last_seen_at }}</dd>{% endif %}
-                        <dt>*Идей в игре</dt><dd>{{ architect_summary.done }}</dd>
-                        <dt>Сообщений</dt><dd>{{ totals.posts | thousands }}</dd>
-                        <dt>Тем</dt><dd>{{ totals.topics | thousands }}</dd>
-                        <dt>Лайков</dt><dd>{{ totals.likes | thousands }}</dd>
-                    </dl>
-                    {% include "_ai_note.html" %}
-                </div>
+            <div class="profile-tabs-row">
+            <div class="profile-tabs" role="tablist" aria-label="Разделы профиля">
+                <button type="button" id="profile-ideas-tab" class="profile-tab active" role="tab" aria-selected="true" aria-controls="profile-ideas">Идеи в игре</button>
+                <button type="button" id="profile-chart-tab" class="profile-tab" role="tab" aria-selected="false" aria-controls="profile-chart" tabindex="-1">График</button>
             </div>
-
-
-            {% if activity_chart_enabled %}
-            <h2 class="section-heading">Активность за весь период</h2>
-            {% set max_index = (activity_labels|length - 1) if activity_labels else 0 %}
-            {# review item 16, an experiment: the date slider sits in the chart's own card, right under
-               the X axis, so it's plain what it moves #}
-            <div class="chart-card">
-                <div class="activity-box">
-                    <h2>Сообщений по месяцам</h2>
-                    {% if patch_marks %}<p class="chart-legend"><span class="patch-mark-sample">▼</span> вышло обновление с *идеями игрока</p>{% endif %}
-                    {# the canvas gets a box of its own: Chart.js sizes it to its parent, and with the title
-                       and legend in that parent it grew past the card, into the slider #}
-                    <div class="chart-canvas-wrap"><canvas id="activity-chart"></canvas></div>
-                </div>
-
-                <div class="range-slider-box" id="range-slider-box">
-                <div class="range-slider">
-                    <div class="range-track"></div>
-                    <div class="range-fill" id="range-fill"></div>
-                    <input type="range" id="range-min" class="range-input" min="0" max="{{ max_index }}" value="0">
-                    <input type="range" id="range-max" class="range-input" min="0" max="{{ max_index }}" value="{{ max_index }}">
-                </div>
-                <div class="range-labels">
-                    <span id="range-label-min">{{ activity_labels[0] if activity_labels else "" }}</span>
-                    <span id="range-label-max">{{ activity_labels[-1] if activity_labels else "" }}</span>
-                </div>
-                </div>
-            </div>
-            {% endif %}
-
-            <button id="theme-toggle" class="theme-toggle-btn">*Подробнее</button>
-
-            <div id="theme-list" class="theme-list hidden">
-                {% for month_group in theme_records %}
-                    <div class="theme-record" data-month="{{ month_group.month }}">
-                        <div class="theme-record-month">{{ month_group.month }}</div>
-                        {% for part in month_group.parts %}
-                            {% if part.summary %}
-                                <div class="theme-record-summary">{{ part.summary }}</div>
-                            {% endif %}
-                            {% for theme in part.themes %}
-                                {% if theme.count > 0 %}
-                                    <div class="theme-record-text">
-                                        <a href="#" class="theme-link" data-part-id="{{ theme.part_id }}" data-theme-id="{{ theme.id }}"><span class="theme-arrow">▶</span> {{ theme.text }} <span class="theme-record-count">(x{{ theme.count }})</span></a>
-                                        <div class="theme-messages hidden"></div>
-                                    </div>
-                                {% else %}
-                                    <div class="theme-record-text">{{ theme.text }}</div>
-                                {% endif %}
-                            {% endfor %}
-                        {% endfor %}
-                    </div>
-                {% endfor %}
-            </div>
-
-            {# on the unfiltered rows: a high threshold may hide every idea, the filters must stay to lower it back #}
             {% if idea_rows %}
-            <h2 class="section-heading">*Идеи в игре</h2>
-            <p class="architect-note">Каждая тема была поделена на идеи и для каждой идеи искали подходящие патчноуты.</p>
             <div class="architect-controls" id="architect-controls">
-                <button id="architect-toggle" class="theme-toggle-btn architect-toggle-btn">Раскрыть все</button>
+                <button id="architect-toggle" class="theme-toggle-btn architect-toggle-btn">Свернуть все</button>
+                <span class="architect-info">
+                    <button type="button" class="info-btn" aria-label="Как найдены идеи в игре" aria-describedby="architect-help">i</button>
+                    <span id="architect-help" class="architect-tooltip" role="tooltip">Каждая тема была поделена на идеи и для каждой идеи искали подходящие патчноуты.</span>
+                </span>
                 <button type="button" class="theme-toggle-btn architect-gear{% if filters_changed %} active{% endif %}"
                         popovertarget="architect-settings" aria-label="Какие идеи показывать" title="Какие идеи показывать">⚙&#xFE0E;</button>
             </div>
+            {% endif %}
+            </div>
+            <section id="profile-ideas" role="tabpanel" aria-labelledby="profile-ideas-tab">
+            {# Keep settings available even when the selected filters hide every idea. #}
+            {% if idea_rows %}
             {# a popover like the axes help: the browser opens and closes it. Changes apply on close:
                the script saves them to a cookie and reloads, the server filters the cached pairs #}
             <div id="architect-settings" class="architect-settings" popover>
@@ -150,7 +81,7 @@
             </div>
             <div class="architect-list">
                 {% for topic in architect_topics %}
-                    <details class="architect-topic{% if loop.index > 10 %} hidden{% endif %}">
+                    <details class="architect-topic{% if loop.index > 10 %} hidden{% endif %}" open>
                         <summary>
                             <span class="architect-topic-title">{{ topic.title }}</span>
                             {# a link inside <summary> opens the topic instead of toggling the block #}
@@ -189,7 +120,98 @@
             {% if architect_topics | length > 10 %}
                 <button id="architect-more" class="theme-toggle-btn">Показать ещё ({{ architect_topics | length - 10 }})</button>
             {% endif %}
+            {% else %}
+            <p class="architect-note">Пока нет идей в игре.</p>
             {% endif %}
+            </section>
+            <section id="profile-chart" role="tabpanel" aria-labelledby="profile-chart-tab" hidden>
+            <div class="about-row">
+                {% if radar_enabled %}
+                <div class="personality-box">
+                    {# popover: the browser itself opens it on a tap, closes it on a tap outside or Esc, no JS #}
+                    <h2>Личность <button type="button" class="info-btn" popovertarget="axes-help" aria-label="Что значат оси">i</button></h2>
+                    <canvas id="personality-radar"></canvas>
+                    <div id="axes-help" class="axes-help" popover>
+                        <p class="axes-help-intro">По каждой оси игрок получает от 0 до 100.</p>
+                        <dl>
+                            {% for label, text in axis_hints %}
+                            <dt>{{ label }}</dt>
+                            <dd{% if not text %} class="soon"{% endif %}>{{ text or "Пояснение появится скоро" }}</dd>
+                            {% endfor %}
+                        </dl>
+                        <button type="button" class="axes-help-close" popovertarget="axes-help" popovertargetaction="hide">Понятно</button>
+                    </div>
+                </div>
+                {% endif %}
+
+                {# Detailed statistics follow the implemented ideas. #}
+                <div class="player-info-box">
+                    <dl class="player-info">
+                        <dt>Сообщений</dt><dd>{{ totals.posts | thousands }}</dd>
+                        <dt>Тем</dt><dd>{{ totals.topics | thousands }}</dd>
+                        <dt>Лайков</dt><dd>{{ totals.likes | thousands }}</dd>
+                    </dl>
+                </div>
+            </div>
+
+
+            {% if activity_chart_enabled %}
+            <h2 class="section-heading">Активность за весь период</h2>
+            {% set max_index = (activity_labels|length - 1) if activity_labels else 0 %}
+            {# review item 16, an experiment: the date slider sits in the chart's own card, right under
+               the X axis, so it's plain what it moves #}
+            <div class="chart-card">
+                <div class="activity-box">
+                    <h2>Сообщений по месяцам</h2>
+                    {% if patch_marks %}<p class="chart-legend"><span class="patch-mark-sample">▼</span> вышло обновление с идеями игрока</p>{% endif %}
+                    {# the canvas gets a box of its own: Chart.js sizes it to its parent, and with the title
+                       and legend in that parent it grew past the card, into the slider #}
+                    <div class="chart-canvas-wrap"><canvas id="activity-chart"></canvas></div>
+                </div>
+
+                <div class="range-slider-box" id="range-slider-box">
+                <div class="range-slider">
+                    <div class="range-track"></div>
+                    <div class="range-fill" id="range-fill"></div>
+                    <input type="range" id="range-min" class="range-input" min="0" max="{{ max_index }}" value="0">
+                    <input type="range" id="range-max" class="range-input" min="0" max="{{ max_index }}" value="{{ max_index }}">
+                </div>
+                <div class="range-labels">
+                    <span id="range-label-min">{{ activity_labels[0] if activity_labels else "" }}</span>
+                    <span id="range-label-max">{{ activity_labels[-1] if activity_labels else "" }}</span>
+                </div>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if theme_records %}
+            <button id="theme-toggle" class="theme-toggle-btn" aria-expanded="false" aria-controls="theme-list">Краткая сводка</button>
+
+            <div id="theme-list" class="theme-list hidden">
+                {% for month_group in theme_records %}
+                    <div class="theme-record" data-month="{{ month_group.month }}">
+                        <div class="theme-record-month">{{ month_group.month }}</div>
+                        {% for part in month_group.parts %}
+                            {% if part.summary %}
+                                <div class="theme-record-summary">{{ part.summary }}</div>
+                            {% endif %}
+                            {% for theme in part.themes %}
+                                {% if theme.count > 0 %}
+                                    <div class="theme-record-text">
+                                        <a href="#" class="theme-link" data-part-id="{{ theme.part_id }}" data-theme-id="{{ theme.id }}"><span class="theme-arrow">▶</span> {{ theme.text }} <span class="theme-record-count">(x{{ theme.count }})</span></a>
+                                        <div class="theme-messages hidden"></div>
+                                    </div>
+                                {% else %}
+                                    <div class="theme-record-text">{{ theme.text }}</div>
+                                {% endif %}
+                            {% endfor %}
+                        {% endfor %}
+                    </div>
+                {% endfor %}
+            </div>
+
+            {% endif %}
+            </section>
         </div>
     </div>
 
@@ -219,6 +241,7 @@
                     }],
                 },
                 options: {
+                    animation: false,
                     maintainAspectRatio: false,
                     // room for long axis names like «Креативность», otherwise the canvas edge cuts them
                     layout: { padding: { left: 16, right: 16 } },
@@ -295,6 +318,7 @@
                 }],
             },
             options: {
+                animation: false,
                 maintainAspectRatio: false,
                 scales: {
                     x: {
@@ -326,7 +350,7 @@
                             label: function (context) {
                                 if (context.datasetIndex !== 1) return undefined;
                                 return patchMarks[context.label].map(function (news) {
-                                    return news.title + ": *" + news.ideas + " " + pluralize(news.ideas, ["идея", "идеи", "идей"]);
+                                    return news.title + ": " + news.ideas + " " + pluralize(news.ideas, ["идея", "идеи", "идей"]);
                                 });
                             },
                         },
@@ -385,10 +409,44 @@
             updateRangeSlider();
         }
 
-        document.getElementById("theme-toggle").addEventListener("click", function () {
+        const themeToggle = document.getElementById("theme-toggle");
+        if (themeToggle) themeToggle.addEventListener("click", function () {
             const list = document.getElementById("theme-list");
             list.classList.toggle("hidden");
-            this.textContent = list.classList.contains("hidden") ? "*Подробнее" : "Скрыть";
+            const expanded = !list.classList.contains("hidden");
+            this.setAttribute("aria-expanded", String(expanded));
+            this.textContent = expanded ? "Скрыть сводку" : "Краткая сводка";
+        });
+
+        const profileTabs = Array.from(document.querySelectorAll('.profile-tab'));
+        function selectProfileTab(tab) {
+            profileTabs.forEach(function (button) {
+                const selected = button === tab;
+                button.classList.toggle('active', selected);
+                button.setAttribute('aria-selected', String(selected));
+                button.tabIndex = selected ? 0 : -1;
+                document.getElementById(button.getAttribute('aria-controls')).hidden = !selected;
+            });
+            const controls = document.getElementById('architect-controls');
+            if (controls) controls.hidden = tab.id !== 'profile-ideas-tab';
+            if (tab.id === 'profile-chart-tab') {
+                if (activityChart) activityChart.resize();
+                if (personalityCanvas) Chart.getChart(personalityCanvas).resize();
+            }
+        }
+        profileTabs.forEach(function (tab, index) {
+            tab.addEventListener('click', function () { selectProfileTab(tab); });
+            tab.addEventListener('keydown', function (event) {
+                let next;
+                if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') next = profileTabs[1 - index];
+                if (event.key === 'Home') next = profileTabs[0];
+                if (event.key === 'End') next = profileTabs[profileTabs.length - 1];
+                if (next) {
+                    event.preventDefault();
+                    selectProfileTab(next);
+                    next.focus();
+                }
+            });
         });
 
         // "Раскрыть все" acts only on topics already shown, so it doesn't also do the job of "Показать ещё"
