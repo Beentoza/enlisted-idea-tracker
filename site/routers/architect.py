@@ -40,6 +40,22 @@ router = APIRouter(tags=["architect"])
 AUTHOR_AVATAR_SIZE = 40  # shown at 20px in the news page's right column, doubled for hi-dpi screens
 
 
+def idea_author(row, votes: dict) -> IdeaAuthor:
+    return IdeaAuthor(
+        username=row.username,
+        has_profile=row.has_profile,
+        topic_title=row.topic_title,
+        topic_url=FORUM_TOPIC_URLS[row.forum].format(row.topic_id),
+        topic_created_at=row.topic_created_at.date(),
+        topic_likes=row.like_count or 0,
+        suggestion_id=row.suggestion_id,
+        suggestion=row.suggestion,
+        bucket=verdict_bucket(row),
+        ce_score=row.ce_score,
+        votes=PairVotes(**votes),
+    )
+
+
 def require_visitor_id(request: Request) -> uuid.UUID:
     """
     A vote belongs to the visitor_id cookie, which track_visits sets on the first page open.
@@ -70,28 +86,19 @@ async def list_updates(
 async def patchnote_ideas(
     request: Request,
     patchnote_id: int,
+    offset: int = Query(0, ge=0),
+    limit: int = Query(5, ge=1, le=50),
     filters: IdeaFilters = Depends(idea_filters),
     uow: UnitOfWork = Depends(get_uow),
 ):
-    """Players whose ideas match a patch note line: the earliest one, then the 4 most popular"""
+    """Page of distinct authors: earliest first, then by topic popularity."""
     rows = await get_patchnote_idea_rows(uow.session, patchnote_id, filters)
-    picked, total_authors = pick_idea_authors(rows)
+    picked, total_authors = pick_idea_authors(rows, popular_limit=None)
+    picked = picked[offset:offset + limit]
     pairs = [(row.suggestion_id, patchnote_id) for row in picked]
     votes = await get_pair_votes(uow.session, pairs, read_visitor_id(request))
     authors = [
-        IdeaAuthor(
-            username=row.username,
-            has_profile=row.has_profile,
-            topic_title=row.topic_title,
-            topic_url=FORUM_TOPIC_URLS[row.forum].format(row.topic_id),
-            topic_created_at=row.topic_created_at.date(),
-            topic_likes=row.like_count or 0,
-            suggestion_id=row.suggestion_id,
-            suggestion=row.suggestion,
-            bucket=verdict_bucket(row),
-            ce_score=row.ce_score,
-            votes=PairVotes(**votes[(row.suggestion_id, patchnote_id)]),
-        )
+        idea_author(row, votes[(row.suggestion_id, patchnote_id)])
         for row in picked
     ]
     return PatchnoteIdeasResponse(authors=authors, total_authors=total_authors)
@@ -135,6 +142,8 @@ async def news_page(
     request: Request,
     news_id: int,
     lang: Literal["ru", "en"] = "ru",
+    patchnote_id: int | None = Query(None, gt=0),
+    suggestion_id: int | None = Query(None, gt=0),
     filters: IdeaFilters = Depends(idea_filters),
     uow: UnitOfWork = Depends(get_uow),
 ):
@@ -160,6 +169,19 @@ async def news_page(
         row.id: {"text": row.patchnote, "authors": row.authors}
         for row in patchnotes
     }
+    # Load exactly this suggestion, even if another idea by the same author would
+    # win normal author deduplication. Counts, sidebar and saved filters stay intact.
+    shared_pair = None
+    pair_requested = patchnote_id is not None or suggestion_id is not None
+    if patchnote_id in patchnote_data and suggestion_id is not None:
+        rows = await get_patchnote_idea_rows(uow.session, patchnote_id, suggestion_id=suggestion_id)
+        if rows:
+            pair = (suggestion_id, patchnote_id)
+            votes = await get_pair_votes(uow.session, [pair], read_visitor_id(request))
+            shared_pair = {
+                "patchnote_id": patchnote_id,
+                "author": idea_author(rows[0], votes[pair]).model_dump(mode="json"),
+            }
     return templates.TemplateResponse(
         request,
         "news.html",
@@ -168,6 +190,8 @@ async def news_page(
             "news_url": NEWS_URLS[update.lang].format(update.news_id),
             "news_body": news_body,
             "patchnote_data": patchnote_data,
+            "shared_pair": shared_pair,
+            "shared_pair_unavailable": pair_requested and shared_pair is None,
             "idea_authors": idea_authors,
             "has_blocks": bool(blocks),
             "show": filters.show,

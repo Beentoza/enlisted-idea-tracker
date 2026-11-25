@@ -48,6 +48,9 @@
                 {{ update.published_at.strftime("%d.%m.%Y") }} ·
                 <a href="{{ news_url }}" target="_blank" rel="noopener">Открыть на сайте игры ↗</a>
             </div>
+            {% if shared_pair_unavailable %}
+            <p class="shared-pair-notice" role="status">Пара по ссылке не найдена или недоступна. Ваши фильтры не изменены.</p>
+            {% endif %}
 
             {# 0 players: plain patch note, 1: green, 2 and more: amber #}
             {% macro mark_class(authors) %}pn-mark{% if authors > 1 %} pn-ideas pn-many{% elif authors == 1 %} pn-ideas{% endif %}{% endmacro %}
@@ -128,10 +131,14 @@
         {% if idea_authors %}
         <aside class="news-authors">
             <h2 class="news-authors-title">Чьи идеи вошли <span class="news-authors-total">{{ idea_authors | length }}</span></h2>
-            <ul class="news-authors-list">
+            <input type="search" id="news-author-search" class="news-author-search"
+                   placeholder="Поиск по никнейму" aria-label="Поиск по никнейму среди авторов"
+                   aria-controls="news-authors-list" autocomplete="off">
+            <p id="news-author-search-status" class="news-author-search-status" role="status" hidden></p>
+            <ul id="news-authors-list" class="news-authors-list">
                 {% for author in idea_authors %}
                 {# hover lights up the author's lines, a click scrolls to the first one (static/news.js) #}
-                <li class="news-author" data-ids="{{ author.ids | join(',') }}">
+                <li class="news-author" data-ids="{{ author.ids | join(',') }}" data-username="{{ author.username }}">
                     {% if author.avatar_url %}<img src="{{ author.avatar_url }}" alt="" loading="lazy">{% endif %}
                     {% if author.has_profile %}
                     <a href="/player/{{ author.username | urlencode }}">{{ author.username }}</a>
@@ -160,7 +167,9 @@
     <script>
         const patchnoteData = {{ (patchnote_data or {}) | tojson }};
         const newsIdeaFilters = {{ {"show": show or [], "min_score": min_score or 3} | tojson }};
+        const sharedPair = {{ (shared_pair or none) | tojson }};
     </script>
+    <script src="{{ static_url("pair-links.js") }}"></script>
     <script src="{{ static_url("news.js") }}"></script>
 </body>
 </html>

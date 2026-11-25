@@ -103,7 +103,9 @@
                                             · {{ news.published_at.strftime("%d.%m.%Y") }}
                                         </div>
                                         <div class="match-details">
+                                            <span class="match-kind">{{ {"exact": "Реализовано полностью", "part": "Предложение шире (реализовано частично)", "wide": "Правка шире (идея — часть патчноута)", "near": "Похожее изменение"}[news.bucket] }}</span>
                                             <span class="match-score" title="Оценка релевантности пары Qwen; не вероятность">score: {{ ("%.2f" | format(news.ce_score)).rstrip("0").rstrip(".") if news.ce_score is not none else "нет оценки" }}</span>
+                                            <span class="pair-link-holder" data-pair-link="/news/{{ news.news_id }}?lang={{ news.lang }}" data-suggestion="{{ idea.suggestion_id }}" data-patchnote="{{ news.patchnote_id }}"></span>
                                         </div>
                                         <div class="architect-news-text">{{ news.patchnote }}</div>
                                         {# the buttons are drawn by votes.js, the same ones as in the news page card #}
@@ -224,6 +226,7 @@
     <script src="{{ static_url("filters.js") }}"></script>
     <script src="{{ static_url("pinned.js") }}"></script>
     <script src="{{ static_url("votes.js") }}"></script>
+    <script src="{{ static_url("pair-links.js") }}"></script>
     <script src="{{ static_url("chart.umd.js") }}"></script>
     <script>
         const personalityLabels = {{ personality_labels | tojson }};

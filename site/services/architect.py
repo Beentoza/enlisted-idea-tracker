@@ -136,14 +136,14 @@ def build_patch_marks(architect_topics: list[dict]) -> dict[str, list[dict]]:
 
 def _popularity(row: Row[tuple]) -> tuple:
     """Sort key for a topic: more likes first, then more views, then the older topic"""
-    return (row.like_count or 0, row.views or 0, -row.topic_created_at.timestamp())
+    return (row.like_count or 0, row.views or 0, -row.topic_created_at.timestamp(), -row.topic_pk)
 
 
-def pick_idea_authors(rows: Sequence[Row[tuple]], popular_limit: int = 4) -> tuple[list[Row[tuple]], int]:
+def pick_idea_authors(rows: Sequence[Row[tuple]], popular_limit: int | None = 4) -> tuple[list[Row[tuple]], int]:
     """
     Who asked for a patch note line (rows from get_patchnote_idea_rows). Rules:
     - first comes the author of the earliest topic with the idea, whatever its popularity
-    - then up to popular_limit other authors, by the likes on their topic's opening post (ties: views)
+    - then up to popular_limit other authors (None means all), by likes (ties: views)
     - one line per author: someone repeating the idea in 5 topics is still one person;
       in the popular part they're shown with their most liked topic
     - a topic with several matching ideas shows the one with the lowest num
@@ -155,7 +155,7 @@ def pick_idea_authors(rows: Sequence[Row[tuple]], popular_limit: int = 4) -> tup
     if not by_topic:
         return [], 0
 
-    first = min(by_topic.values(), key=lambda row: (row.topic_created_at, row.topic_id))
+    first = min(by_topic.values(), key=lambda row: (row.topic_created_at, row.topic_id, row.topic_pk))
     best_by_author: dict[int, Row[tuple]] = {}
     for row in by_topic.values():
         if row.author_id == first.author_id:

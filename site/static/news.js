@@ -23,12 +23,14 @@
     const popover = document.getElementById("pn-popover");
     const marks = document.querySelectorAll(".pn-mark[data-ids]");
     let pinnedMark = null;
+    let visibleMark = null;
     // Share pending and successful requests; failed requests can be retried.
     const authorsCache = new Map();
 
-    function loadAuthors(id) {
-        if (!authorsCache.has(id)) {
-            const query = new URLSearchParams({ min_score: newsIdeaFilters.min_score, show: "" });
+    function loadAuthors(id, offset = 0, limit = 5) {
+        const key = `${id}:${offset}:${limit}`;
+        if (!authorsCache.has(key)) {
+            const query = new URLSearchParams({ min_score: newsIdeaFilters.min_score, show: "", offset, limit });
             newsIdeaFilters.show.forEach((bucket) => query.append("show", bucket));
             const request = fetch(`/api/patchnotes/${id}/ideas?${query}`)
                 .then((response) => {
@@ -36,12 +38,12 @@
                     return response.json();
                 })
                 .catch((error) => {
-                    authorsCache.delete(id);
+                    authorsCache.delete(key);
                     throw error;
                 });
-            authorsCache.set(id, request);
+            authorsCache.set(key, request);
         }
-        return authorsCache.get(id);
+        return authorsCache.get(key);
     }
 
     function row(className, text) {
@@ -51,16 +53,18 @@
         return div;
     }
 
-    function renderAuthors(container, data, patchnoteId) {
-        container.innerHTML = "";
+    function renderAuthors(container, data, patchnoteId, offset = 0, shared = false) {
+        if (offset === 0) container.innerHTML = "";
         data.authors.forEach((author, index) => {
             const line = document.createElement("div");
             line.className = `patchnote-author match-author-${author.bucket}`;
+            line.dataset.suggestion = author.suggestion_id;
+            if (shared) line.classList.add("shared-pair");
 
             const head = document.createElement("div");
             head.className = "patchnote-author-head";
             // "first" only means something when there is somebody to be first among
-            if (index === 0 && data.total_authors > 1) {
+            if (!shared && offset === 0 && index === 0 && data.total_authors > 1) {
                 const badge = document.createElement("span");
                 badge.className = "patchnote-first";
                 badge.textContent = "первым";
@@ -83,10 +87,15 @@
 
             line.appendChild(head);
             const details = row("match-details", "");
+            details.appendChild(row("match-kind", pairLinks.labels[author.bucket]));
             const scoreValue = author.ce_score == null ? "нет оценки" : String(Number(author.ce_score.toFixed(2)));
             const score = row("match-score", `score: ${scoreValue}`);
             score.title = "Оценка релевантности пары Qwen; не вероятность";
             details.appendChild(score);
+            details.appendChild(pairLinks.copyButton(
+                pairLinks.urlFor(window.location.href, patchnoteId, author.suggestion_id),
+                "Скопировать ссылку на пару предложение — патчноут", true,
+            ));
             line.appendChild(details);
             line.appendChild(row("patchnote-author-idea", author.suggestion));
             const vote = document.createElement("div");
@@ -95,12 +104,28 @@
             container.appendChild(line);
         });
 
-        const hiddenAuthors = data.total_authors - data.authors.length;
-        if (hiddenAuthors > 0) {
-            container.appendChild(row(
-                "patchnote-authors-more",
-                `и ещё ${hiddenAuthors} ${pluralize(hiddenAuthors, ["автор", "автора", "авторов"])}`,
-            ));
+        const nextOffset = offset + data.authors.length;
+        const hiddenAuthors = data.total_authors - nextOffset;
+        if (hiddenAuthors > 0 && data.authors.length > 0) {
+            const more = document.createElement("button");
+            more.type = "button";
+            more.className = "patchnote-authors-more";
+            const label = `Показать ещё ${hiddenAuthors} ${pluralize(hiddenAuthors, ["автор", "автора", "авторов"])}`;
+            more.textContent = label;
+            more.addEventListener("click", async () => {
+                if (more.disabled) return;
+                more.disabled = true;
+                more.textContent = "Загрузка…";
+                try {
+                    const next = await loadAuthors(patchnoteId, nextOffset, 25);
+                    more.remove();
+                    renderAuthors(container, next, patchnoteId, nextOffset);
+                } catch {
+                    more.disabled = false;
+                    more.textContent = "Не удалось загрузить. Повторить";
+                }
+            });
+            container.appendChild(more);
         }
     }
 
@@ -123,13 +148,26 @@
         }
     }
 
-    function renderPatchnote(id) {
+    function renderPatchnote(id, shared = false) {
         const data = patchnoteData[id];
         const card = document.createElement("div");
         card.className = "pn-card";
+        const copy = pairLinks.copyButton(
+            pairLinks.urlFor(window.location.href, id), "Скопировать ссылку на патчноут",
+        );
+        card.appendChild(copy);
         card.appendChild(row("pn-card-text", data.text));
 
-        if (data.authors > 0) {
+        if (shared) {
+            card.appendChild(row("pn-card-label", "Пара по ссылке"));
+            card.appendChild(row("shared-pair-note", "Показана независимо от ваших фильтров. Настройки сохранены."));
+            const authors = row("patchnote-authors", "");
+            card.appendChild(authors);
+            renderAuthors(authors, {authors: [sharedPair.author], total_authors: 1}, id, 0, true);
+            const normal = makeLink(pairLinks.urlFor(window.location.href, id), "К обычному просмотру", false);
+            normal.className = "shared-pair-normal";
+            card.appendChild(normal);
+        } else if (data.authors > 0) {
             card.appendChild(row("pn-card-label", `Предлагали: ${data.authors} ${pluralize(data.authors, ["игрок", "игрока", "игроков"])}`));
             const authors = row("patchnote-authors", "Загрузка…");
             card.appendChild(authors);
@@ -140,30 +178,48 @@
         return card;
     }
 
-    function show(mark, pinned) {
+    function show(mark, pinned, shared = false) {
+        visibleMark = mark;
         popover.innerHTML = "";
-        mark.dataset.ids.split(",").forEach((id) => popover.appendChild(renderPatchnote(id)));
+        const ids = shared ? [String(sharedPair.patchnote_id)] : mark.dataset.ids.split(",");
+        ids.forEach((id) => popover.appendChild(renderPatchnote(id, shared)));
         popover.classList.toggle("pinned", pinned);
         popover.classList.remove("hidden");
 
-        // under the quote, kept inside the window horizontally
+        positionPopover(mark);
+    }
+
+    function positionPopover(mark) {
         const rect = mark.getBoundingClientRect();
         const left = Math.min(rect.left, document.documentElement.clientWidth - popover.offsetWidth - 16);
         popover.style.left = `${Math.max(16, left) + window.scrollX}px`;
-        popover.style.top = `${rect.bottom + 8 + window.scrollY}px`;
+        const height = popover.offsetHeight;
+        const below = window.innerHeight - rect.bottom - 8;
+        const above = rect.top - 8;
+        const top = below < height && above > below ? rect.top - height - 8 : rect.bottom + 8;
+        popover.style.top = `${Math.max(8, Math.min(top, window.innerHeight - height - 8)) + window.scrollY}px`;
     }
+
+    // Author loading changes the card height after it has opened.
+    new ResizeObserver(() => {
+        if (visibleMark && !popover.classList.contains("hidden")) positionPopover(visibleMark);
+    }).observe(popover);
+    window.addEventListener("resize", () => {
+        if (visibleMark) positionPopover(visibleMark);
+    });
 
     function hide() {
         popover.classList.add("hidden");
         if (pinnedMark) pinnedMark.classList.remove("active");
         pinnedMark = null;
+        visibleMark = null;
     }
 
-    function pin(mark) {
+    function pin(mark, shared = false) {
         if (pinnedMark) pinnedMark.classList.remove("active");
         pinnedMark = mark;
         mark.classList.add("active");
-        show(mark, true);
+        show(mark, true, shared);
     }
 
     marks.forEach((mark) => {
@@ -190,26 +246,67 @@
     });
 
     // right column: hovering a player lights up the lines that came from their ideas,
-    // clicking the row (not the nick, that one opens the profile) scrolls to the first of them.
+    // clicking the row cycles through matching quotes; the nickname opens the profile.
     // pn-lit, not active: active belongs to the pinned card and must survive the hover
-    document.querySelectorAll(".news-author").forEach((author) => {
+    const authorRows = [...document.querySelectorAll(".news-author")];
+    const authorSearch = document.getElementById("news-author-search");
+    const authorSearchStatus = document.getElementById("news-author-search-status");
+    if (authorSearch && authorSearchStatus) {
+        function filterAuthors() {
+            const query = authorSearch.value.trim().toLowerCase();
+            let found = 0;
+            authorRows.forEach((author) => {
+                author.hidden = !author.dataset.username.toLowerCase().includes(query);
+                if (!author.hidden) found++;
+            });
+            authorSearchStatus.hidden = !query;
+            authorSearchStatus.textContent = found ? `Найдено: ${found} из ${authorRows.length}` : "Никого не найдено";
+        }
+        authorSearch.addEventListener("input", filterAuthors);
+        // Browsers may restore a search value when returning to this page.
+        filterAuthors();
+    }
+    authorRows.forEach((author) => {
         const ids = author.dataset.ids.split(",");
         const theirMarks = [...marks].filter((mark) => mark.dataset.ids.split(",").some((id) => ids.includes(id)));
+        let nextMatch = 0;
+        const counter = author.querySelector(".news-author-count");
+        author.tabIndex = 0;
+        author.setAttribute("role", "group");
+        author.setAttribute("aria-label", "Перейти к совпадению игрока");
+        function advance() {
+            if (!theirMarks.length) return;
+            const index = nextMatch;
+            const mark = theirMarks[index];
+            mark.scrollIntoView({ behavior: "instant", block: "center" });
+            pin(mark);
+            if (counter) {
+                counter.textContent = `${index + 1} из ${theirMarks.length}`;
+                counter.title = "Текущее совпадение; нажмите ещё раз для следующего";
+            }
+            nextMatch = (index + 1) % theirMarks.length;
+        }
         author.addEventListener("mouseenter", () => theirMarks.forEach((mark) => mark.classList.add("pn-lit")));
         author.addEventListener("mouseleave", () => theirMarks.forEach((mark) => mark.classList.remove("pn-lit")));
         author.addEventListener("click", (event) => {
-            if (event.target.closest("a") || theirMarks.length === 0) return;
-            theirMarks[0].scrollIntoView({ behavior: "smooth", block: "center" });
+            if (event.target.closest("a")) return;
+            event.stopPropagation();
+            advance();
+        });
+        author.addEventListener("keydown", (event) => {
+            if (event.target !== author || !["Enter", " "].includes(event.key)) return;
+            event.preventDefault();
+            advance();
         });
     });
 
     // /news/778#pn-4632 comes from a search result on the architect tab: jump to that quote and open it
-    const target = window.location.hash.match(/^#pn-(\d+)$/);
+    const target = sharedPair ? [null, String(sharedPair.patchnote_id)] : window.location.hash.match(/^#pn-(\d+)$/);
     if (target) {
         const mark = [...marks].find((item) => item.dataset.ids.split(",").includes(target[1]));
         if (mark) {
             mark.scrollIntoView({ block: "center" });
-            pin(mark);
+            pin(mark, Boolean(sharedPair));
         }
     }
 })();

@@ -100,6 +100,30 @@ class NewsFiltersTests(unittest.TestCase):
     def test_unfiltered_callers_keep_existing_counts(self):
         self.assert_authors(None, [1, 5, 6, 7])
 
+    def test_shared_pair_bypasses_score_and_bucket_only_for_that_pair(self):
+        self.session.connection().exec_driver_sql('UPDATE suggestion_candidate SET ce_score=2 WHERE suggestion_id=4')
+        filters = IdeaFilters([], 3)
+        rows = asyncio.run(get_patchnote_idea_rows(self.adapter, 1, filters, suggestion_id=4))
+        self.assertEqual([row.suggestion_id for row in rows], [4])
+        self.assertEqual(rows[0].ce_score, 2)
+        self.assertEqual(rows[0].relation, 'near')
+        self.assertEqual(filters, IdeaFilters([], 3))
+        self.assert_authors(filters, [1, 7])
+
+    def test_shared_pair_never_bypasses_moderation_or_pair_identity(self):
+        for suggestion, patchnote in ((8, 1), (9, 1), (999, 1), (1, 2)):
+            with self.subTest(suggestion=suggestion, patchnote=patchnote):
+                rows = asyncio.run(get_patchnote_idea_rows(self.adapter, patchnote, suggestion_id=suggestion))
+                self.assertEqual(rows, [])
+
+    def test_shared_pair_keeps_exact_suggestion_even_with_same_author_and_topic(self):
+        self.session.connection().exec_driver_sql("INSERT INTO suggestions VALUES (10, 1, 2, 'Second idea')")
+        self.session.connection().exec_driver_sql("INSERT INTO suggestion_patchnote VALUES (10, 10, 1, 'near', 'вровень')")
+        rows = asyncio.run(get_patchnote_idea_rows(self.adapter, 1, suggestion_id=10))
+        self.assertEqual([row.suggestion_id for row in rows], [10])
+        self.assertEqual(rows[0].suggestion, 'Second idea')
+        self.assertIsNone(rows[0].ce_score)
+
     def test_saved_filters_and_explicit_url(self):
         request = Request({"type": "http", "headers": [(b"cookie", b"idea_filters=2.5:part.wide")], "query_string": b""})
         self.assertEqual(idea_filters(request), IdeaFilters(["part", "wide"], 2.5))
