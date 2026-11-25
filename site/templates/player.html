@@ -394,15 +394,14 @@
 
         if (rangeMin && rangeMax) {
             rangeMin.addEventListener("input", function () {
-                if (parseInt(rangeMin.value, 10) >= parseInt(rangeMax.value, 10)) {
-                    rangeMin.value = Math.max(0, parseInt(rangeMax.value, 10) - 1);
+                if (parseInt(rangeMin.value, 10) > parseInt(rangeMax.value, 10)) {
+                    rangeMin.value = rangeMax.value;
                 }
                 updateRangeSlider();
             });
             rangeMax.addEventListener("input", function () {
-                const maxIndex = parseInt(rangeMax.max, 10);
-                if (parseInt(rangeMax.value, 10) <= parseInt(rangeMin.value, 10)) {
-                    rangeMax.value = Math.min(maxIndex, parseInt(rangeMin.value, 10) + 1);
+                if (parseInt(rangeMax.value, 10) < parseInt(rangeMin.value, 10)) {
+                    rangeMax.value = rangeMin.value;
                 }
                 updateRangeSlider();
             });

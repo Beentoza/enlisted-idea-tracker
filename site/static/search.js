@@ -165,19 +165,38 @@ async function loadUsersPage(page) {
         const checkbox = document.createElement("input");
         checkbox.type = "checkbox";
         checkbox.checked = !item.site_hidden;
+        const errorMessage = document.createElement("p");
+        errorMessage.className = "login-message login-message-error hidden";
+        errorMessage.setAttribute("role", "alert");
         checkbox.addEventListener("change", async () => {
+            if (checkbox.disabled) return;
+            const siteHidden = !checkbox.checked;
             checkbox.disabled = true;
-            await fetch(`/admin/users/${encodeURIComponent(item.username)}`, {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ site_hidden: !checkbox.checked }),
-            });
-            checkbox.disabled = false;
+            errorMessage.classList.add("hidden");
+            try {
+                const response = await fetch(`/admin/users/${encodeURIComponent(item.username)}`, {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ site_hidden: siteHidden }),
+                });
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const saved = await response.json();
+                if (saved.site_hidden !== siteHidden) throw new Error("Visibility was not saved");
+                item.site_hidden = saved.site_hidden;
+                checkbox.checked = !saved.site_hidden;
+            } catch {
+                checkbox.checked = !item.site_hidden;
+                errorMessage.textContent = `Не удалось сохранить видимость пользователя ${item.username}. Попробуйте ещё раз.`;
+                errorMessage.classList.remove("hidden");
+            } finally {
+                checkbox.disabled = false;
+            }
         });
 
         label.appendChild(checkbox);
         label.appendChild(document.createTextNode(` ${item.username}`));
         adminUsersList.appendChild(label);
+        adminUsersList.appendChild(errorMessage);
     }
 
     const totalPages = Math.max(1, Math.ceil(data.total / data.page_size));

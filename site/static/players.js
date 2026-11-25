@@ -96,7 +96,7 @@
         markSort();
 
         const left = data.total - currentPage * pageSize;
-        moreBtn.textContent = `Показать ещё (${left})`;
+        moreBtn.textContent = "Показать ещё";
         moreBtn.classList.toggle("hidden", left <= 0);
     }
 
