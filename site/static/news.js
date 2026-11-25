@@ -29,14 +29,22 @@
     const popover = document.getElementById("pn-popover");
     const marks = document.querySelectorAll(".pn-mark[data-ids]");
     let pinnedMark = null;
-    // one request per patch note at most, however many times its card is opened
+    // Share pending and successful requests; failed requests can be retried.
     const authorsCache = new Map();
 
     function loadAuthors(id) {
         if (!authorsCache.has(id)) {
             const query = new URLSearchParams({ min_score: newsIdeaFilters.min_score });
             newsIdeaFilters.show.forEach((bucket) => query.append("show", bucket));
-            const request = fetch(`/api/patchnotes/${id}/ideas?${query}`).then((response) => (response.ok ? response.json() : null));
+            const request = fetch(`/api/patchnotes/${id}/ideas?${query}`)
+                .then((response) => {
+                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                    return response.json();
+                })
+                .catch((error) => {
+                    authorsCache.delete(id);
+                    throw error;
+                });
             authorsCache.set(id, request);
         }
         return authorsCache.get(id);
@@ -96,6 +104,25 @@
         }
     }
 
+    async function populateAuthors(container, id) {
+        container.textContent = "Загрузка…";
+        try {
+            const result = await loadAuthors(id);
+            renderAuthors(container, result, id);
+        } catch {
+            container.textContent = "Не удалось загрузить авторов. ";
+            const retry = document.createElement("button");
+            retry.type = "button";
+            retry.textContent = "Повторить";
+            retry.addEventListener("click", () => {
+                if (retry.disabled) return;
+                retry.disabled = true;
+                populateAuthors(container, id);
+            });
+            container.appendChild(retry);
+        }
+    }
+
     function renderPatchnote(id) {
         const data = patchnoteData[id];
         const card = document.createElement("div");
@@ -106,9 +133,7 @@
             card.appendChild(row("pn-card-label", `Предлагали: ${data.authors} ${pluralize(data.authors, ["игрок", "игрока", "игроков"])}`));
             const authors = row("patchnote-authors", "Загрузка…");
             card.appendChild(authors);
-            loadAuthors(id).then((result) => {
-                if (result) renderAuthors(authors, result, id);
-            });
+            populateAuthors(authors, id);
         } else {
             card.appendChild(row("pn-card-label", "Совпадений с идеями игроков нет"));
         }
