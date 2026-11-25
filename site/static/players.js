@@ -118,7 +118,7 @@
         markSort();
 
         const left = data.total - currentPage * pageSize;
-        moreBtn.textContent = `Ещё ${Math.min(pageSize, left)} пользователей`;
+        moreBtn.textContent = "Показать ещё";
         moreBtn.classList.toggle("hidden", left <= 0);
     }
 
