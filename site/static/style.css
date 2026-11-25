@@ -1691,7 +1691,7 @@ body.no-menu {
 
 /* "Идеи в обновлениях" tab: update / patch note cards reuse the profile's .architect-* styles */
 .architect-box {
-    width: 600px;
+    width: min(700px, calc(100vw - var(--menu-w) - var(--content-gap) - var(--page-offset) - var(--page-offset) - 24px));
     max-width: 100%;
     margin: 16px auto 0;
 }
@@ -1886,6 +1886,57 @@ a.patchnote:hover .architect-topic-title {
 
 .pn-popover.pinned {
     border-color: #7aa8ff;
+}
+
+.pn-action,
+button.patchnote-authors-more {
+    background: transparent;
+    border: 1px solid #555;
+    border-radius: 4px;
+    padding: 5px 8px;
+    color: #b9d0ff;
+    cursor: pointer;
+    font: inherit;
+}
+
+.pn-action:focus-visible,
+.patchnote-authors-more:focus-visible,
+.news-author:focus-visible {
+    outline: 2px solid #7aa8ff;
+    outline-offset: 2px;
+}
+
+.pn-copy {
+    float: right;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    line-height: 1;
+    margin-left: 8px;
+}
+
+.pn-copy svg {
+    width: 18px;
+    height: 18px;
+}
+
+.pn-copy.copied {
+    color: #8ed6a2;
+}
+
+button.patchnote-authors-more {
+    margin-top: 8px;
+    width: 100%;
+}
+
+.patchnote-authors-more:disabled {
+    cursor: wait;
+    opacity: 0.6;
+}
+
+.news-author-count {
+    white-space: nowrap;
 }
 
 /* several patch notes can share one quote, one card each */
@@ -2449,6 +2500,34 @@ a.patchnote:hover .architect-topic-title {
     list-style: none;
 }
 
+.news-author-search {
+    width: 100%;
+    box-sizing: border-box;
+    margin-bottom: 8px;
+    padding: 7px 8px;
+    font: inherit;
+    font-size: 13px;
+    color: #e0e0e0;
+    background: #111;
+    border: 1px solid #555;
+    border-radius: 6px;
+}
+
+.news-author-search:focus-visible {
+    outline: 2px solid #a8c8ff;
+    outline-offset: 2px;
+}
+
+.news-author-search-status {
+    margin: 0 0 8px;
+    font-size: 12px;
+    color: #aaa;
+}
+
+.news-author[hidden] {
+    display: none;
+}
+
 .news-author {
     display: flex;
     align-items: center;
@@ -2598,8 +2677,54 @@ a.patchnote:hover .architect-topic-title {
 /* Relation uses a stripe; the existing quote background still counts authors. */
 .match-details { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: 6px 0; font-size: 12px; }
 .match-score { color: #bbb; }
+.match-kind { color: #d3d3d8; }
+.match-details .pair-copy { float: none; margin-left: auto; padding: 4px; }
+.pair-link-holder { margin-left: auto; }
+.copy-link-fallback { width: 100%; box-sizing: border-box; }
+.shared-pair-note, .shared-pair-notice { color: #b9c5db; font-size: 14px; line-height: 1.45; }
+.shared-pair-notice { padding: 12px; border: 1px solid #555; border-radius: 6px; }
+.shared-pair { margin: 10px 0; }
+.shared-pair .patchnote-author-idea { font-size: 14px; }
+.shared-pair-normal { display: inline-block; margin-top: 6px; color: #a8c8ff; font-size: 14px; }
 .patchnote-author { border-left: 3px solid #50dc78; padding-left: 8px; }
 .match-author-part { border-left-color: #f58c32; }
 .match-author-wide { border-left-color: #b478f0; }
 .match-author-near { border-left-color: #f0d23c; }
 .patchnote-author-idea { border-left: none; padding-left: 0; }
+
+body:has(#architect-box:not(.hidden)) { background: #0e0e10; }
+.home-stories { margin-bottom: 24px; padding-bottom: 24px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+.home-stories h1 { font-size: 24px; line-height: 1.25; margin: 0 0 6px; }
+.home-update-meta, .home-fallback, .home-story-author, .home-stories-note { color: #a1a1a6; font-size: 13px; line-height: 1.6; }
+.home-update-meta { margin: 0; }
+.home-fallback { margin: 6px 0 0; }
+.home-stories a { color: #adadb3; text-decoration: none; }
+.home-stories a:hover { color: #e4e4e7; text-decoration: underline; }
+.home-story a { color: #7aafff; }
+.home-story a:hover { color: #a8cbff; }
+.home-stories-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 14px; }
+.home-story { display: flex; flex-direction: column; min-width: 0; border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; overflow: hidden; background: #161618; }
+.home-story:only-child { grid-column: 1 / -1; }
+.home-story-patch, .home-story-idea { padding: 12px 16px; }
+.home-story h2 { font-size: 12px; font-weight: 600; color: #adadb3; margin: 0 0 6px; }
+.home-story-patch h2::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 7px; border-radius: 50%; background: #72ae88; vertical-align: 1px; }
+.home-story blockquote { margin: 0 0 8px; font-size: 15px; line-height: 1.45; color: #e4e4e7; white-space: pre-line; overflow-wrap: anywhere; }
+.home-story-idea blockquote { border-left: 2px solid rgba(255,255,255,0.16); padding-left: 12px; }
+.home-story-patch > a { font-size: 12px; }
+.home-story-author { margin: 0; }
+.home-story-details { display: block; align-self: flex-start; margin: 4px 16px 16px; padding: 11px 16px; border: 1px solid rgba(255,255,255,0.16); border-radius: 7px; background: rgba(255,255,255,0.04); font-size: 14px; font-weight: 600; transition: background 0.15s, border-color 0.15s; }
+.home-story a.home-story-details { color: #b8b8bf; }
+.home-story a.home-story-details:hover { background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.28); color: #dedee3; text-decoration: none; }
+.home-story-details:focus-visible { outline: 2px solid #a1a1aa; outline-offset: 3px; }
+.home-stories-note { margin: 10px 0 0; }
+.updates-toolbar { display: flex; flex-direction: column; align-items: stretch; gap: 12px; margin-bottom: 10px; }
+.updates-toolbar .section-heading { margin: 0; text-align: left; }
+.updates-toolbar .users-search-input { min-width: 0; width: 100%; margin: 0; }
+
+#patchnote-list { gap: 0; }
+.update-row { display: flex; align-items: center; gap: 24px; padding: 13px 0; border-bottom: 1px solid rgba(255,255,255,0.08); text-decoration: none; }
+.update-row-body { flex: 1; min-width: 0; }
+.update-row-title { color: #d4d4d8; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.update-row-date { margin-top: 4px; color: #85858d; font-size: 12px; }
+.update-row-count { flex-shrink: 0; color: #a1a1a9; font-size: 13px; font-variant-numeric: tabular-nums; }
+.update-row:hover .update-row-title { color: #fafafa; text-decoration: underline; text-underline-offset: 3px; }

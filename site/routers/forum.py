@@ -14,6 +14,7 @@ from db.queries import (
     get_leaders,
     get_latest_processed_suggestion_date,
     get_site_settings,
+    get_home_stories,
 )
 from db.uow import UnitOfWork
 from schemas import LeaderCard, LeadersResponse
@@ -139,6 +140,10 @@ async def index(request: Request, uow: UnitOfWork = Depends(get_uow)):
     charts = await forum_cache.get_or_load("charts", lambda: _load_forum_charts(uow))
     # never cached: one row by primary key, and an admin toggle has to show up on the next request
     settings = await get_site_settings(uow.session)
+    home_stories = await get_home_stories(uow.session) if settings.section_3_visible else None
+    requested_tab = request.query_params.get("tab")
+    visible_tabs = {"0", "5"} | {str(i) for i in range(1, 5) if getattr(settings, f"section_{i}_visible")}
+    initial_tab = requested_tab if requested_tab in visible_tabs else ("3" if settings.section_3_visible else "0")
     # the dashboard tab is off: don't pay for its counts
     achievements = (
         await forum_cache.get_or_load("achievements", lambda: _load_achievements(uow))
@@ -153,6 +158,8 @@ async def index(request: Request, uow: UnitOfWork = Depends(get_uow)):
         "index.html",
         {
             **charts,
+            "home_stories": home_stories,
+            "initial_tab": initial_tab,
             "suggestions_checked_until": suggestions_checked_until,
             "leaders": leaders,
             "achievements": achievements,

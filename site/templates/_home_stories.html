@@ -1,0 +1,31 @@
+<section class="home-stories" aria-labelledby="home-stories-title">
+    <h1 id="home-stories-title">Идеи в обновлениях</h1>
+    {% if home_stories.latest %}
+    {% set latest = home_stories.latest %}
+    <p class="home-update-meta">Последнее:
+        <a href="/news/{{ latest.news_id }}?lang=ru">{{ latest.title }} →</a> · {{ latest.published_at.strftime('%d.%m.%Y') }}</p>
+    {% if home_stories.source and home_stories.source.id != latest.id %}
+    <p class="home-fallback">В последнем обновлении нет подходящих примеров.
+        Ниже — «{{ home_stories.source.title }}» от {{ home_stories.source.published_at.strftime('%d.%m.%Y') }}.</p>
+    {% endif %}
+    <div class="home-stories-grid">
+    {% for story in home_stories.stories %}
+    <article class="home-story">
+        <div class="home-story-patch">
+            <h2>В обновлении</h2>
+            <blockquote>{{ story.proof }}</blockquote>
+            <a href="https://enlisted.net/ru/news/show/{{ home_stories.source.news_id }}-x-ru/" target="_blank" rel="noopener">Источник: новость игры ↗</a>
+        </div>
+        <div class="home-story-idea">
+            <h2>Похожее предложение игрока</h2>
+            <blockquote>{{ story.suggestion | truncate(240, false, '…') }}</blockquote>
+            <p class="home-story-author">{{ story.username }} · {{ story.created_at.strftime('%d.%m.%Y') }} ·
+                <a href="https://{{ 'forum-ru.enlisted.net' if story.forum == 'ru' else 'forum.enlisted.net' }}/t/{{ story.topic_id }}" target="_blank" rel="noopener" title="{{ story.topic_title }}">Тема на форуме ↗</a></p>
+        </div>
+        <a class="home-story-details" href="/news/{{ home_stories.source.news_id }}?lang=ru#pn-{{ story.patchnote_id }}">Открыть совпадение в полной новости</a>
+    </article>
+    {% endfor %}
+    </div>
+    {% endif %}
+    <p class="home-stories-note">Автоматическое сходство не доказывает использование идеи разработчиками. Проверяйте оба источника.</p>
+</section>

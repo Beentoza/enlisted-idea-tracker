@@ -2,7 +2,8 @@
 const siteNavigation = (() => {
     const home = location.pathname === "/";
     const key = "forum.homeView";
-    const landingTab = new URLSearchParams(location.search).get("tab") || "0";
+    const defaultTab = document.body.dataset.initialTab || "0";
+    const landingTab = new URLSearchParams(location.search).get("tab") || defaultTab;
     function readStorage(name) {
         try { return JSON.parse(sessionStorage.getItem(name) || "null"); } catch { return null; }
     }
@@ -22,7 +23,7 @@ const siteNavigation = (() => {
     if (home) history.scrollRestoration = "manual";
     function save() {
         if (!home) return;
-        view.tab = new URLSearchParams(location.search).get("tab") || "0";
+        view.tab = new URLSearchParams(location.search).get("tab") || defaultTab;
         view.scroll = window.scrollY;
         history.replaceState({ ...history.state, forumView: view }, "");
         store(key, view);
@@ -35,7 +36,7 @@ const siteNavigation = (() => {
         scrollPending = true;
         requestAnimationFrame(() => {
             scrollPending = false;
-            store(scrollKey, { tab: new URLSearchParams(location.search).get("tab") || "0", y: window.scrollY });
+            store(scrollKey, { tab: new URLSearchParams(location.search).get("tab") || defaultTab, y: window.scrollY });
         });
     }, { passive: true });
     document.addEventListener("click", event => {

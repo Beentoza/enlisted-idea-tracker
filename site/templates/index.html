@@ -5,12 +5,12 @@
     <title>Поиск игрока — Forum Stats</title>
     <link rel="stylesheet" href="{{ static_url("style.css") }}">
 </head>
-<body>
+<body data-initial-tab="{{ initial_tab }}">
     {% from "_player_filters.html" import filter_fields %}
     <div class="home-page">
         {% include "_sidebar.html" %}
 
-        <div class="welcome-box tab-target" data-tab-target="0">
+        <div class="welcome-box{% if initial_tab != '0' %} hidden{% endif %} tab-target" data-tab-target="0">
             <h1>О сайте</h1>
             <p>Здесь собраны данные русской части форума Enlisted и новости игры.</p>
             {% if suggestions_checked_until %}
@@ -133,14 +133,19 @@
 
         {% if section_3_visible %}
         {# filled by static/architect.js from /api/patchnotes when the tab is first opened #}
-        <div class="architect-box hidden tab-target" data-tab-target="3" id="architect-box">
+        <div class="architect-box{% if initial_tab != '3' %} hidden{% endif %} tab-target" data-tab-target="3" id="architect-box">
+            {% include "_home_stories.html" %}
+            <div class="updates-toolbar">
+            <h2 class="section-heading">Все обновления</h2>
             <input
                 type="text"
                 id="patchnote-search"
                 class="users-search-input"
                 placeholder="Поиск по новостям"
+                aria-label="Поиск по новостям"
                 autocomplete="off"
             >
+            </div>
             <div id="patchnote-total" class="patchnote-total"></div>
             <div id="patchnote-list" class="architect-list"></div>
             <button id="patchnote-more" class="theme-toggle-btn hidden" type="button"></button>
@@ -505,7 +510,7 @@
             });
         }
 
-        const landingTab = new URLSearchParams(window.location.search).get("tab");
+        const landingTab = document.body.dataset.initialTab;
         if (/^[0-5]$/.test(landingTab || "")) {
             const landingTabBtn = document.querySelector(`.tab-btn[data-tab="${landingTab}"]`);
             if (landingTabBtn) {

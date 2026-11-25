@@ -488,6 +488,53 @@ async def get_updates_page(
     return result.all(), total
 
 
+async def get_home_stories(session: AsyncSession) -> dict:
+    """Latest update plus at most two strict matches, without a visibility cache."""
+    updates = select(Update.id, Update.news_id, Update.title, Update.published_at).where(
+        Update.lang == "ru",
+        select(1).where(PatchNote.update_id == Update.id).exists(),
+    ).order_by(Update.published_at.desc(), Update.news_id.desc())
+    latest = (await session.execute(updates.limit(1))).first()
+    if latest is None:
+        return {"latest": None, "source": None, "stories": []}
+
+    pairs = (
+        select(
+            PatchNote.update_id, PatchNote.id.label("patchnote_id"), PatchNote.proof,
+            PatchNote.num, Suggestion.suggestion, User.username,
+            Topic.topic_id, Topic.forum, Topic.title.label("topic_title"),
+            Topic.created_at, SuggestionCandidate.ce_score,
+            func.row_number().over(
+                partition_by=PatchNote.id,
+                order_by=(SuggestionCandidate.ce_score.desc(), Topic.created_at, Suggestion.id),
+            ).label("position"),
+        )
+        .select_from(PatchNote)
+        .join(SuggestionPatchnote, SuggestionPatchnote.patchnote_id == PatchNote.id)
+        .join(Suggestion, Suggestion.id == SuggestionPatchnote.suggestion_id)
+        .join(Topic, Topic.id == Suggestion.topic_id)
+        .join(User, User.id == Topic.author_id)
+        .join(SuggestionCandidate, and_(
+            SuggestionCandidate.suggestion_id == Suggestion.id,
+            SuggestionCandidate.patchnote_id == PatchNote.id,
+        ))
+        .where(PUBLIC_IDEA_AUTHOR, SuggestionPatchnote.relation == "done",
+               SuggestionPatchnote.scope == "вровень", SuggestionCandidate.ce_score >= 3,
+               func.trim(PatchNote.proof) != "")
+    )
+    eligible = pairs.with_only_columns(PatchNote.update_id).subquery()
+    source = (await session.execute(updates.where(
+        select(1).where(eligible.c.update_id == Update.id).exists()
+    ).limit(1))).first()
+    if source is None:
+        return {"latest": latest, "source": None, "stories": []}
+    # Restrict the window to one update; choose different patch notes, one author each.
+    ranked = pairs.where(PatchNote.update_id == source.id).subquery()
+    stories = (await session.execute(select(ranked).where(ranked.c.position == 1)
+        .order_by(ranked.c.ce_score.desc(), ranked.c.num, ranked.c.patchnote_id).limit(2))).all()
+    return {"latest": latest, "source": source, "stories": stories}
+
+
 async def get_update(session: AsyncSession, news_id: int, lang="ru") -> Update | None:
     return (await session.execute(select(Update).where(Update.news_id == news_id, Update.lang == lang))).scalar_one_or_none()
 
@@ -549,9 +596,14 @@ async def get_news_idea_authors(
     return result.all()
 
 async def get_patchnote_idea_rows(
-    session: AsyncSession, patchnote_id: int, filters: IdeaFilters | None = None
+    session: AsyncSession, patchnote_id: int, filters: IdeaFilters | None = None,
+    *, suggestion_id: int | None = None,
 ) -> Sequence[Row[tuple]]:
-    """One row per matched idea with its topic, author and score; site-hidden users left out."""
+    """Matched ideas; an explicit shared pair bypasses display filters, never moderation."""
+    conditions = _news_pair_conditions(filters) if suggestion_id is None else (
+        SuggestionPatchnote.suggestion_id == suggestion_id,
+        SuggestionPatchnote.relation.in_(("done", "near")),
+    )
     stmt = (
         select(
             User.id.label("author_id"),
@@ -582,7 +634,7 @@ async def get_patchnote_idea_rows(
             SuggestionCandidate.suggestion_id == SuggestionPatchnote.suggestion_id,
             SuggestionCandidate.patchnote_id == SuggestionPatchnote.patchnote_id,
         ))
-        .where(SuggestionPatchnote.patchnote_id == patchnote_id, *_news_pair_conditions(filters), PUBLIC_IDEA_AUTHOR)
+        .where(SuggestionPatchnote.patchnote_id == patchnote_id, *conditions, PUBLIC_IDEA_AUTHOR)
     )
     result = await session.execute(stmt)
     return result.all()

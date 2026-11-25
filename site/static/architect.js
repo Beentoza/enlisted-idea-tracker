@@ -23,22 +23,26 @@
 
     function newsCard(item) {
         const link = document.createElement("a");
-        link.className = "architect-topic patchnote";
+        link.className = "update-row";
         link.href = `/news/${item.news_id}?lang=${item.lang}`;
 
         const body = document.createElement("div");
-        body.className = "patchnote-body";
+        body.className = "update-row-body";
         const title = document.createElement("div");
-        title.className = "architect-topic-title";
+        title.className = "update-row-title";
         title.textContent = item.title;
         const date = document.createElement("div");
-        date.className = "architect-news-meta";
-        // "из 1 патчноута / из 5 патчноутов": after "из" both 2–4 and 5+ take the plural genitive
-        const lines = pluralize(item.patchnotes, ["патчноута", "патчноутов", "патчноутов"]);
-        date.textContent = `${formatDate(item.published_at)} · ${item.with_ideas} из ${item.patchnotes} ${lines} — идеи игроков`;
+        date.className = "update-row-date";
+        date.textContent = formatDate(item.published_at);
+        const count = document.createElement("span");
+        count.className = "update-row-count";
+        count.textContent = `${item.with_ideas} из ${item.patchnotes}`;
+        count.title = "Патчноуты с идеями игроков / всего патчноутов";
+        count.setAttribute("aria-label", `${item.with_ideas} из ${item.patchnotes} патчноутов с идеями игроков`);
         body.appendChild(title);
         body.appendChild(date);
         link.appendChild(body);
+        link.appendChild(count);
         return link;
     }
 
