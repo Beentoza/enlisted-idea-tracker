@@ -11,7 +11,10 @@
 
         <div class="tab-target" data-tab-target="2" id="profile-content">
             <header class="profile-header">
-                <img class="avatar" src="{{ avatar_url }}" alt="{{ nickname }}">
+                <div class="profile-avatar-column">
+                    <a class="page-back" data-back href="/?tab=2" aria-label="Назад" title="Назад"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6M8 12h12"/></svg></a>
+                    <img class="avatar" src="{{ avatar_url }}" alt="{{ nickname }}">
+                </div>
                 <div class="profile-identity">
                     <div class="profile-name-row">
                         <h1>{{ nickname }}</h1>
@@ -50,18 +53,14 @@
             <section id="profile-ideas" role="tabpanel" aria-labelledby="profile-ideas-tab">
             {# Keep settings available even when the selected filters hide every idea. #}
             {% if idea_rows %}
-            {# a popover like the axes help: the browser opens and closes it. Changes apply on close:
-               the script saves them to a cookie and reloads, the server filters the cached pairs #}
+            {# Shared settings are saved only by the Apply button. #}
             <div id="architect-settings" class="architect-settings" popover>
                 <div class="architect-settings-title">Какие идеи показывать</div>
                 {% for key, label in [("part", "Реализована частично"), ("wide", "Идея является частью патчноута"), ("near", "Похожее изменение")] %}
-                    {# disabled, not hidden: the settings are one for every profile, a hidden toggle
-                       would drop its saved state on this player's page #}
-                    <label class="architect-switch architect-switch-{{ key }}{% if key not in available_buckets %} disabled{% endif %}">
+                    <label class="architect-switch architect-switch-{{ key }}">
                         <span>{{ label }}</span>
                         <input type="checkbox" class="architect-show" value="{{ key }}"
-                               {%- if key in show %} checked{% endif %}
-                               {%- if key not in available_buckets %} disabled title="У игрока нет таких идей при этой оценке"{% endif %}>
+                               {%- if key in show %} checked{% endif %}>
                     </label>
                 {% endfor %}
                 <div class="architect-score">
@@ -77,7 +76,7 @@
                         {% for score in min_scores %}<span>{{ score }}</span>{% endfor %}
                     </div>
                 </div>
-                <button type="button" class="axes-help-close" popovertarget="architect-settings" popovertargetaction="hide">Готово</button>
+                <button type="button" id="profile-settings-apply" class="axes-help-close">Применить</button>
             </div>
             <div class="architect-list">
                 {% for topic in architect_topics %}
@@ -102,6 +101,9 @@
                                             {# our news page, scrolled to this line with its card open (see news.js) #}
                                             <a href="/news/{{ news.news_id }}?lang={{ news.lang }}#pn-{{ news.patchnote_id }}">{{ news.title }}</a>
                                             · {{ news.published_at.strftime("%d.%m.%Y") }}
+                                        </div>
+                                        <div class="match-details">
+                                            <span class="match-score" title="Оценка релевантности пары Qwen; не вероятность">score: {{ ("%.2f" | format(news.ce_score)).rstrip("0").rstrip(".") if news.ce_score is not none else "нет оценки" }}</span>
                                         </div>
                                         <div class="architect-news-text">{{ news.patchnote }}</div>
                                         {# the buttons are drawn by votes.js, the same ones as in the news page card #}
@@ -215,6 +217,8 @@
         </div>
     </div>
 
+    <script src="{{ static_url("idea-filters.js") }}"></script>
+    <script src="{{ static_url("navigation.js") }}"></script>
     <script src="{{ static_url("search.js") }}"></script>
     <script src="{{ static_url("utils.js") }}"></script>
     <script src="{{ static_url("filters.js") }}"></script>
@@ -482,40 +486,20 @@
             const scoreInput = document.getElementById("architect-score");
             const scoreValue = document.getElementById("architect-score-value");
             const scores = JSON.parse(scoreInput.dataset.scores);
-            // "2.5:part.wide", the format _filters_from_cookie reads; disabled toggles count too,
-            // they keep what was saved on another profile
-            function settingsValue() {
-                const show = Array.from(architectSettings.querySelectorAll(".architect-show:checked"), function (box) {
-                    return box.value;
-                });
-                return scores[scoreInput.value] + ":" + show.join(".");
-            }
-
-            let openedWith = settingsValue();
+            const boxes = [...architectSettings.querySelectorAll(".architect-show")];
+            const appliedShow = {{ show | tojson }};
+            architectSettings.addEventListener("toggle", function (event) {
+                if (event.newState !== "open") return;
+                boxes.forEach(box => { box.checked = appliedShow.includes(box.value); });
+                scoreInput.value = scores.indexOf({{ min_score | tojson }});
+                scoreValue.textContent = scores[scoreInput.value];
+            });
             scoreInput.addEventListener("input", function () {
                 scoreValue.textContent = scores[scoreInput.value];
             });
-            // applied once on close, not on every toggle: flipping three switches shouldn't reload three times
-            architectSettings.addEventListener("toggle", function (event) {
-                if (event.newState === "open") {
-                    openedWith = settingsValue();
-                    return;
-                }
-                const value = settingsValue();
-                if (value === openedWith) {
-                    return;
-                }
-                const secure = window.location.protocol === "https:" ? "; Secure" : "";
-                document.cookie = "{{ filters_cookie }}=" + value + "; Path=/player; Max-Age=31536000; SameSite=Lax" + secure;
-                // URL filters beat the cookie on the server, so drop them or the new settings wouldn't show
-                const url = new URL(window.location.href);
-                url.searchParams.delete("show");
-                url.searchParams.delete("min_score");
-                // keep the reader at the list instead of jumping back to the top of the profile
-                url.hash = "architect-controls";
-                // replace + reload, not location.replace: a URL that differs only by the hash wouldn't reload
-                history.replaceState(null, "", url);
-                window.location.reload();
+            document.getElementById("profile-settings-apply").addEventListener("click", function () {
+                const show = boxes.filter(box => box.checked).map(box => box.value);
+                applyIdeaFilters("{{ filters_cookie }}", scores[scoreInput.value], show, "architect-controls");
             });
         }
 

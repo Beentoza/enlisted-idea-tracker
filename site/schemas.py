@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
@@ -160,6 +161,8 @@ class IdeaAuthor(BaseModel):
     topic_likes: int
     suggestion_id: int
     suggestion: str
+    bucket: Literal["exact", "part", "wide", "near"]
+    ce_score: float | None
     votes: PairVotes # on this idea matched with the patch note the card is about
 
 

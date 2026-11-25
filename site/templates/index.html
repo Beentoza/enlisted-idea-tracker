@@ -321,6 +321,7 @@
         </div>
     </div>
 
+    <script src="{{ static_url("navigation.js") }}"></script>
     <script src="{{ static_url("search.js") }}"></script>
     {# before the inline script below: its ?tab=2 / ?tab=3 landing click needs the players.js / architect.js listeners #}
     <script src="{{ static_url("utils.js") }}"></script>
@@ -532,13 +533,14 @@
         }
 
         const landingTab = new URLSearchParams(window.location.search).get("tab");
-        if (landingTab) {
+        if (/^[0-5]$/.test(landingTab || "")) {
             const landingTabBtn = document.querySelector(`.tab-btn[data-tab="${landingTab}"]`);
             if (landingTabBtn) {
                 landingTabBtn.click();
             }
-            history.replaceState(null, "", "/");
+
         }
+        if (!["2", "3"].includes(landingTab)) siteNavigation.restoreScroll();
     </script>
 </body>
 </html>

@@ -55,6 +55,7 @@ def build_architect_topics(rows: Sequence[Row[tuple]], totals: dict[int, int]) -
                 "published_at": row.published_at,
                 "patchnote": row.patchnote,
                 "bucket": bucket,
+                "ce_score": row.ce_score,
                 "rank": rank,
             }
 

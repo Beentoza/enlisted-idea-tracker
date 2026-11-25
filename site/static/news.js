@@ -17,13 +17,7 @@
         document.getElementById("news-settings-apply").addEventListener("click", () => {
             const show = boxes.filter((box) => box.checked).map((box) => box.value);
             const minScore = scores[score.value];
-            const secure = window.location.protocol === "https:" ? "; Secure" : "";
-            document.cookie = `${settings.dataset.cookie}=${minScore}:${show.join(".")}; Path=/news; Max-Age=31536000; SameSite=Lax${secure}`;
-            const url = new URL(window.location.href);
-            url.searchParams.delete("show");
-            url.searchParams.delete("min_score");
-            history.replaceState(null, "", url);
-            window.location.reload();
+            applyIdeaFilters(settings.dataset.cookie, minScore, show);
         });
     }
     const popover = document.getElementById("pn-popover");
@@ -34,7 +28,7 @@
 
     function loadAuthors(id) {
         if (!authorsCache.has(id)) {
-            const query = new URLSearchParams({ min_score: newsIdeaFilters.min_score });
+            const query = new URLSearchParams({ min_score: newsIdeaFilters.min_score, show: "" });
             newsIdeaFilters.show.forEach((bucket) => query.append("show", bucket));
             const request = fetch(`/api/patchnotes/${id}/ideas?${query}`)
                 .then((response) => {
@@ -61,7 +55,7 @@
         container.innerHTML = "";
         data.authors.forEach((author, index) => {
             const line = document.createElement("div");
-            line.className = "patchnote-author";
+            line.className = `patchnote-author match-author-${author.bucket}`;
 
             const head = document.createElement("div");
             head.className = "patchnote-author-head";
@@ -88,6 +82,12 @@
             head.appendChild(document.createTextNode(` · ${formatDate(author.topic_created_at)} (${likes})`));
 
             line.appendChild(head);
+            const details = row("match-details", "");
+            const scoreValue = author.ce_score == null ? "нет оценки" : String(Number(author.ce_score.toFixed(2)));
+            const score = row("match-score", `score: ${scoreValue}`);
+            score.title = "Оценка релевантности пары Qwen; не вероятность";
+            details.appendChild(score);
+            line.appendChild(details);
             line.appendChild(row("patchnote-author-idea", author.suggestion));
             const vote = document.createElement("div");
             renderPairVote(vote, author.suggestion_id, patchnoteId, author.votes);

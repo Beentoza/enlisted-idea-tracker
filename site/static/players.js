@@ -13,8 +13,12 @@
     const sortHeaders = box.querySelectorAll("th[data-sort]");
     const pageSize = 25;
     const numberFormat = new Intl.NumberFormat("ru-RU");
-    let sort = "posts";
-    let order = "desc";
+    const saved = siteNavigation.get("catalog");
+    let sort = ["name", "posts", "topics", "likes", "ideas", "registered", "last_seen"].includes(saved?.sort) ? saved.sort : "posts";
+    let order = saved?.order === "asc" ? "asc" : "desc";
+    let restoring = true;
+    let loading = false;
+    let retryReset = false;
     let currentPage = 0;
     let started = false;
     let filterTimer = null;
@@ -68,6 +72,8 @@
     }
 
     async function loadPage(reset) {
+        if (!reset && loading) return;
+        loading = true;
         const requestId = ++latestRequest;
         const page = reset ? 1 : currentPage + 1;
         if (reset) moreBtn.classList.add("hidden");
@@ -78,10 +84,25 @@
         params.set("page", page);
         params.set("page_size", pageSize);
 
-        const response = await fetch(`/api/players?${params}`);
-        if (requestId !== latestRequest || !response.ok) return;
-        const data = await response.json();
+        let data;
+        try {
+            const response = await fetch(`/api/players?${params}`);
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            data = await response.json();
+            if (requestId !== latestRequest) return;
+        } catch {
+            if (requestId === latestRequest) {
+                totalLabel.textContent = "Не удалось загрузить игроков";
+                retryReset = reset;
+                moreBtn.textContent = "Повторить";
+                moreBtn.classList.remove("hidden");
+            }
+            return;
+        } finally {
+            if (requestId === latestRequest) loading = false;
+        }
 
+        retryReset = false;
         if (reset) rows.innerHTML = "";
         data.items.forEach((item) => rows.appendChild(playerRow(item)));
         if (data.total === 0) {
@@ -92,11 +113,12 @@
             rows.appendChild(tr);
         }
         currentPage = data.page;
+        if (!restoring) siteNavigation.set("catalog", { sort, order, pages: currentPage, filters: Object.fromEntries(playerFilters.params()) });
         totalLabel.textContent = numberFormat.format(data.total);
         markSort();
 
         const left = data.total - currentPage * pageSize;
-        moreBtn.textContent = "Показать ещё";
+        moreBtn.textContent = `Ещё ${Math.min(pageSize, left)} пользователей`;
         moreBtn.classList.toggle("hidden", left <= 0);
     }
 
@@ -109,6 +131,7 @@
                 // a nick reads А→Я, every number and date is more interesting biggest/latest first
                 order = sort === "name" ? "asc" : "desc";
             }
+            siteNavigation.set("catalog", { sort, order, pages: 1, filters: Object.fromEntries(playerFilters.params()) });
             loadPage(true);
         });
     });
@@ -116,6 +139,7 @@
     // filters can change here or in the menu popover; either way the table follows
     playerFilters.onChange(() => {
         markFilters();
+        siteNavigation.set("catalog", { sort, order, pages: 1, filters: Object.fromEntries(playerFilters.params()) });
         if (!started) return;
         clearTimeout(filterTimer);
         filterTimer = setTimeout(() => loadPage(true), 400);
@@ -124,12 +148,23 @@
     // saved filters narrow the table from the first load, so show them instead of hiding why
     if (playerFilters.count() > 0) filtersBlock.open = true;
 
-    moreBtn.addEventListener("click", () => loadPage(false));
+    moreBtn.addEventListener("click", () => loadPage(retryReset));
 
     // nothing is fetched until the tab is opened for the first time
     document.querySelector('.tab-btn[data-tab="2"]').addEventListener("click", () => {
         if (started) return;
         started = true;
-        loadPage(true);
+        (async () => {
+            await loadPage(true);
+            const target = Number.isInteger(saved?.pages) ? saved.pages : 1;
+            while (currentPage > 0 && currentPage < target && !moreBtn.classList.contains("hidden")) {
+                const before = currentPage;
+                await loadPage(false);
+                if (currentPage === before) break;
+            }
+            restoring = false;
+            siteNavigation.set("catalog", { sort, order, pages: currentPage, filters: Object.fromEntries(playerFilters.params()) });
+            siteNavigation.restoreScroll();
+        })();
     });
 })();

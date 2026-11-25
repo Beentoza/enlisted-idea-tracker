@@ -36,15 +36,21 @@ class ProfileEligibilityTests(unittest.TestCase):
                 "CREATE TABLE suggestions (id INTEGER PRIMARY KEY, topic_id INTEGER)"
             )
             conn.exec_driver_sql(
+                "CREATE TABLE suggestion_patchnote (id INTEGER PRIMARY KEY, suggestion_id INTEGER, relation TEXT)"
+            )
+            conn.exec_driver_sql(
+                "INSERT INTO suggestion_patchnote VALUES (1, 1, 'done'), (2, 3, 'near'), (3, 4, 'done'), (4, 5, 'done'), (5, 6, 'done')"
+            )
+            conn.exec_driver_sql(
                 "INSERT INTO topics VALUES "
                 "(1, 1, 'ru'), (2, 2, 'ru'), (3, 3, 'en'), "
-                "(4, 4, 'ru'), (5, 5, 'ru'), (6, 6, 'en')"
+                "(4, 4, 'ru'), (5, 5, 'ru'), (6, 6, 'en'), (8, 8, 'ru')"
             )
             # Multiple ideas must not duplicate the author. A topic without ideas
             # and ideas on another forum must not grant access.
             conn.exec_driver_sql(
                 "INSERT INTO suggestions VALUES (1, 1), (2, 1), (3, 3), "
-                "(4, 4), (5, 5), (6, 6)"
+                "(4, 4), (5, 5), (6, 6), (7, 8)"
             )
         self.session = Session(self.engine)
         self.session.add_all([
@@ -55,6 +61,7 @@ class ProfileEligibilityTests(unittest.TestCase):
             User(id=5, user_id=5, forum="ru", username="SiteHidden", site_hidden=True),
             User(id=6, user_id=6, forum="en", username="EnglishUser"),
             User(id=7, user_id=7, forum="ru", username="NoTopics", wrapped_eligible=True),
+            User(id=8, user_id=8, forum="ru", username="UnmatchedIdeas"),
         ])
         # SQLite does not interpret the model's PostgreSQL string default
         # 'false' as a boolean; set public users explicitly in this fixture.
@@ -75,7 +82,7 @@ class ProfileEligibilityTests(unittest.TestCase):
         user = asyncio.run(get_user_by_username(self.async_session, "newauthor"))
         self.assertEqual(user.id, 1)
         for nickname in ("OldWrapped", "EnglishTopic", "ForumHidden", "SiteHidden",
-                         "EnglishUser", "NoTopics"):
+                         "EnglishUser", "NoTopics", "UnmatchedIdeas"):
             with self.subTest(nickname=nickname):
                 self.assertIsNone(asyncio.run(
                     get_user_by_username(self.async_session, nickname)

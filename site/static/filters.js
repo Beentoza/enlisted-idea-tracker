@@ -16,7 +16,7 @@ const playerFilters = (() => {
     function load() {
         // storage can be blocked (private mode, site data off): then filters just don't persist
         try {
-            const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+            const saved = (location.pathname === "/" && siteNavigation.get("catalog")?.filters) || JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
             // only known names with whole numbers: a stale or hand-edited entry can't break the API call
             return Object.fromEntries(NAMES.filter((name) => isCount(saved[name])).map((name) => [name, saved[name]]));
         } catch {

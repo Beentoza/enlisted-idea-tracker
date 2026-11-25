@@ -30,7 +30,7 @@ from schemas import (
     UpdateItem,
     UpdateListResponse,
 )
-from services.architect import pick_idea_authors
+from services.architect import pick_idea_authors, verdict_bucket
 from services.links import FORUM_TOPIC_URLS, NEWS_URLS
 from services.news import build_news_body, group_idea_authors
 from templating import templates
@@ -88,6 +88,8 @@ async def patchnote_ideas(
             topic_likes=row.like_count or 0,
             suggestion_id=row.suggestion_id,
             suggestion=row.suggestion,
+            bucket=verdict_bucket(row),
+            ce_score=row.ce_score,
             votes=PairVotes(**votes[(row.suggestion_id, patchnote_id)]),
         )
         for row in picked

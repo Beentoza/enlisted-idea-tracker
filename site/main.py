@@ -4,6 +4,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from auth.router import router as auth_router
+from idea_filters import migrate_idea_filter_cookies
 from config import get_settings
 from error_handlers import not_found_handler, unhandled_error_handler, validation_error_handler
 from middleware import log_requests, track_visits
@@ -17,6 +18,8 @@ app = FastAPI(
     redoc_url="/redoc" if settings.debug else None,
     openapi_url="/openapi.json" if settings.debug else None,
 )
+
+app.middleware("http")(migrate_idea_filter_cookies)
 
 # connect loggers
 app.middleware("http")(log_requests)

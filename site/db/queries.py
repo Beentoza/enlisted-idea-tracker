@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import random
 import uuid
 from datetime import date, datetime
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Sequence
 
 from sqlalchemy import Date, Float, Row, and_, cast, delete, distinct, func, null, or_, select, tuple_, update
@@ -28,22 +30,26 @@ from database.models import (
 if TYPE_CHECKING:
     from idea_filters import IdeaFilters
 from player_filters import PlayerFilters, PlayerSort
+from services.cache import catalog_cache
 
 MONTH_UTC = func.date_trunc("month", Post.created_at.op("AT TIME ZONE")("UTC"))
 TOPIC_MONTH_UTC = func.date_trunc("month", Topic.created_at.op("AT TIME ZONE")("UTC"))
 NEWS_CATEGORY_ID = 11
 
-# Forum privacy and manual site hiding apply to every public user listing.
+# Forum privacy blocks profiles; site moderation also blocks public attribution.
 # NULL means the forum privacy flag has not been collected; only True hides.
+PUBLIC_IDEA_AUTHOR = User.site_hidden.is_(False)
 PUBLIC_USER = and_(User.site_hidden.is_(False), User.hidden.is_not(True))
 
-# A profile needs at least one extracted idea from the user's own Russian-forum
+# A profile needs at least one matched idea from the user's own Russian-forum
 # topic. Correlate only User: callers may also join Topic and Suggestion outside.
 HAS_SUGGESTIONS = (
     select(1)
     .select_from(Topic)
     .join(Suggestion, Suggestion.topic_id == Topic.id)
-    .where(Topic.author_id == User.id, Topic.forum == "ru")
+    .join(SuggestionPatchnote, SuggestionPatchnote.suggestion_id == Suggestion.id)
+    .where(Topic.author_id == User.id, Topic.forum == "ru",
+           SuggestionPatchnote.relation.in_(("done", "near")))
     .correlate(User)
     .exists()
 )
@@ -81,7 +87,7 @@ async def search_users(session: AsyncSession, query: str, limit: int = 10) -> li
 async def get_user_by_username(session: AsyncSession, username: str) -> User | None:
     """Case-insensitive like search_users(), see its docstring.
 
-    Applies the same filters as search_users(): only authors with extracted ideas have a profile,
+    Applies the same filters as search_users(): only authors with matched ideas have a profile,
     and forum-hidden or site-hidden users 404 like a nonexistent account instead of leaking
     that it exists but was hidden.
     """
@@ -424,21 +430,21 @@ def _news_pair_conditions(filters: IdeaFilters | None):
         SuggestionCandidate.suggestion_id == SuggestionPatchnote.suggestion_id,
         SuggestionCandidate.patchnote_id == SuggestionPatchnote.patchnote_id,
         SuggestionCandidate.ce_score >= filters.min_score,
-    ).exists()
+    ).correlate(SuggestionPatchnote).exists()
     return (or_(*buckets), candidate)
 
 
 def _patchnote_authors(filters: IdeaFilters | None = None):
     """
     (patchnote_id, authors) for every patch note line with implemented ideas: how many players
-    asked for it, i.e. distinct topic authors, hidden users left out. Lines without ideas are absent.
+    asked for it, i.e. distinct topic authors, site-hidden users left out. Lines without ideas are absent.
     """
     return (
         select(SuggestionPatchnote.patchnote_id, func.count(distinct(Topic.author_id)).label("authors"))
         .join(Suggestion, Suggestion.id == SuggestionPatchnote.suggestion_id)
         .join(Topic, Topic.id == Suggestion.topic_id)
         .join(User, User.id == Topic.author_id)
-        .where(*_news_pair_conditions(filters), PUBLIC_USER)
+        .where(*_news_pair_conditions(filters), PUBLIC_IDEA_AUTHOR)
         .group_by(SuggestionPatchnote.patchnote_id)
         .subquery()
     )
@@ -522,7 +528,7 @@ async def get_news_idea_authors(
 ) -> Sequence[Row[tuple]]:
     """
     (patchnote_id, username, avatar_template, has_profile): every player whose implemented idea
-    matches a line of this news, one row per (line, player). Hidden players are left out, the same
+    matches a line of this news, one row per (line, player). Site-hidden players are left out, the same
     rule _patchnote_authors uses to colour the lines, so the column and the colours agree.
     """
     stmt = (
@@ -530,13 +536,13 @@ async def get_news_idea_authors(
             SuggestionPatchnote.patchnote_id,
             User.username,
             User.avatar_template,
-            and_(User.forum == "ru", HAS_SUGGESTIONS).label("has_profile"),
+            and_(User.forum == "ru", HAS_SUGGESTIONS, PUBLIC_USER).label("has_profile"),
         )
         .join(PatchNote, PatchNote.id == SuggestionPatchnote.patchnote_id)
         .join(Suggestion, Suggestion.id == SuggestionPatchnote.suggestion_id)
         .join(Topic, Topic.id == Suggestion.topic_id)
         .join(User, User.id == Topic.author_id)
-        .where(PatchNote.update_id == update_id, *_news_pair_conditions(filters), PUBLIC_USER)
+        .where(PatchNote.update_id == update_id, *_news_pair_conditions(filters), PUBLIC_IDEA_AUTHOR)
         .distinct()
     )
     result = await session.execute(stmt)
@@ -545,12 +551,12 @@ async def get_news_idea_authors(
 async def get_patchnote_idea_rows(
     session: AsyncSession, patchnote_id: int, filters: IdeaFilters | None = None
 ) -> Sequence[Row[tuple]]:
-    """One row per implemented idea behind a patch note line, with its topic and author; hidden users left out"""
+    """One row per matched idea with its topic, author and score; site-hidden users left out."""
     stmt = (
         select(
             User.id.label("author_id"),
             User.username,
-            and_(User.forum == "ru", HAS_SUGGESTIONS).label("has_profile"),
+            and_(User.forum == "ru", HAS_SUGGESTIONS, PUBLIC_USER).label("has_profile"),
             Topic.topic_id,
             Topic.id.label("topic_pk"),
             Topic.forum,
@@ -563,13 +569,20 @@ async def get_patchnote_idea_rows(
             Suggestion.id.label("suggestion_id"),
             Suggestion.num.label("suggestion_num"),
             Suggestion.suggestion,
+            SuggestionPatchnote.relation,
+            SuggestionPatchnote.scope,
+            SuggestionCandidate.ce_score,
         )
         .select_from(SuggestionPatchnote)
         .join(Suggestion, Suggestion.id == SuggestionPatchnote.suggestion_id)
         .join(Topic, Topic.id == Suggestion.topic_id)
         .join(Post, (Post.topic_id == Topic.id) & (Post.post_number == 1))
         .join(User, User.id == Topic.author_id)
-        .where(SuggestionPatchnote.patchnote_id == patchnote_id, *_news_pair_conditions(filters), PUBLIC_USER)
+        .outerjoin(SuggestionCandidate, and_(
+            SuggestionCandidate.suggestion_id == SuggestionPatchnote.suggestion_id,
+            SuggestionCandidate.patchnote_id == SuggestionPatchnote.patchnote_id,
+        ))
+        .where(SuggestionPatchnote.patchnote_id == patchnote_id, *_news_pair_conditions(filters), PUBLIC_IDEA_AUTHOR)
     )
     result = await session.execute(stmt)
     return result.all()
@@ -833,7 +846,7 @@ async def get_player_totals(session: AsyncSession, user_id: int) -> Row[tuple]:
     ).where(stats.user_id == user_id)
     return (await session.execute(stmt)).one()
 
-def _players():
+def _players(*, include_hidden: bool = False):
     """
     One row per player with a profile, hidden ones left out, and the totals the catalog shows.
     Posts, topics and likes come from all available months in user_month_stats.
@@ -841,6 +854,7 @@ def _players():
     keeps only its lowest-numbered line (build_architect_topics drops near-duplicates that way),
     then distinct (news, line) pairs are counted (summarize_architect_topics).
     """
+    eligible = select(User.id).where(User.forum == "ru", HAS_SUGGESTIONS).cte("eligible_players")
     stats = user_month_stats.c
     activity = (
         select(
@@ -849,6 +863,7 @@ def _players():
             func.sum(stats.topics).label("topics"),
             func.sum(stats.likes).label("likes"),
         )
+        .join(eligible, eligible.c.id == stats.user_id)
         .group_by(stats.user_id)
         .subquery()
     )
@@ -858,6 +873,7 @@ def _players():
             PatchNote.update_id.label("news_id"),
             func.min(PatchNote.num).label("num"),
         )
+        .join(eligible, eligible.c.id == Topic.author_id)
         .join(Suggestion, Suggestion.topic_id == Topic.id)
         .join(SuggestionPatchnote, SuggestionPatchnote.suggestion_id == Suggestion.id)
         .join(PatchNote, PatchNote.id == SuggestionPatchnote.patchnote_id)
@@ -867,16 +883,15 @@ def _players():
         .group_by(Topic.author_id, Suggestion.id, PatchNote.update_id)
         .subquery()
     )
+    unique_lines = select(idea_lines.c.author_id, idea_lines.c.news_id, idea_lines.c.num).distinct().subquery()
     ideas = (
-        select(
-            idea_lines.c.author_id,
-            func.count(distinct(tuple_(idea_lines.c.news_id, idea_lines.c.num))).label("ideas"),
-        )
-        .group_by(idea_lines.c.author_id)
+        select(unique_lines.c.author_id, func.count().label("ideas"))
+        .group_by(unique_lines.c.author_id)
         .subquery()
     )
     return (
         select(
+            User.id.label("user_id"),
             User.username,
             User.avatar_template,
             User.created_at,
@@ -886,25 +901,43 @@ def _players():
             func.coalesce(activity.c.likes, 0).label("likes"),
             func.coalesce(ideas.c.ideas, 0).label("ideas"),
         )
+        .join(eligible, eligible.c.id == User.id)
         .outerjoin(activity, activity.c.user_id == User.id)
         .outerjoin(ideas, ideas.c.author_id == User.id)
-        .where(User.forum == "ru", HAS_SUGGESTIONS, PUBLIC_USER)
+        .where(*([] if include_hidden else [PUBLIC_USER]))
         .subquery("players")
     )
 
 
-def _filter_players(players, filters: PlayerFilters):
-    """SELECT over _players() narrowed by the catalog filters; a filter left empty doesn't narrow"""
-    stmt = select(players)
-    if filters.posts_min is not None:
-        stmt = stmt.where(players.c.posts >= filters.posts_min)
-    if filters.posts_max is not None:
-        stmt = stmt.where(players.c.posts <= filters.posts_max)
-    if filters.likes_min is not None:
-        stmt = stmt.where(players.c.likes >= filters.likes_min)
-    if filters.ideas_min is not None:
-        stmt = stmt.where(players.c.ideas >= filters.ideas_min)
-    return stmt
+async def _load_catalog_totals(session: AsyncSession) -> dict[int, dict[str, int]]:
+    # Snapshot-only counters. Never cache live visibility or per-visitor permutations.
+    players = _players(include_hidden=True)
+    rows = (await session.execute(select(
+        players.c.user_id, players.c.posts, players.c.topics, players.c.likes, players.c.ideas,
+    ))).all()
+    return {row.user_id: {name: getattr(row, name) for name in ("posts", "topics", "likes", "ideas")}
+            for row in rows}
+
+
+async def _catalog_players(session: AsyncSession, filters: PlayerFilters, descending_name=False):
+    totals = await catalog_cache.get_or_load("totals", lambda: _load_catalog_totals(session))
+    eligible = {
+        user_id: stats for user_id, stats in totals.items()
+        if (filters.posts_min is None or stats["posts"] >= filters.posts_min)
+        and (filters.posts_max is None or stats["posts"] <= filters.posts_max)
+        and (filters.likes_min is None or stats["likes"] >= filters.likes_min)
+        and (filters.ideas_min is None or stats["ideas"] >= filters.ideas_min)
+    }
+    if not eligible:
+        return []
+    # Re-read visibility and profile metadata on EVERY request, including filter previews
+    # and random picks. A concurrent admin hide cannot be resurrected by a cache fill.
+    name = User.username.collate("und-x-icu")
+    stmt = select(User.id, User.username, User.avatar_template, User.created_at, User.last_seen_at).where(
+        User.id.in_(eligible), PUBLIC_USER,
+    ).order_by(name.desc() if descending_name else name.asc(), User.username, User.id)
+    users = (await session.execute(stmt)).all()
+    return [SimpleNamespace(**row._mapping, **eligible[row.id]) for row in users]
 
 
 async def get_players_page(
@@ -914,34 +947,18 @@ async def get_players_page(
     descending: bool,
     offset: int,
     limit: int,
-) -> tuple[Sequence[Row[tuple]], int]:
-    """One page of the players catalog and how many players match the filters in total"""
-    players = _players()
-    stmt = _filter_players(players, filters)
-    total = (await session.execute(select(func.count()).select_from(stmt.subquery()))).scalar_one()
-
-    columns = {
-        # ICU so nicks sort like a person expects: case-insensitive, Cyrillic not dumped after Latin
-        "name": players.c.username.collate("und-x-icu"),
-        "posts": players.c.posts,
-        "topics": players.c.topics,
-        "likes": players.c.likes,
-        "ideas": players.c.ideas,
-        "registered": players.c.created_at,
-        "last_seen": players.c.last_seen_at,
-    }
-    column = columns[sort]
-    order = column.desc() if descending else column.asc()
-    # nulls_last: a player without a date sinks either way; the nick breaks ties so pages don't shuffle
-    stmt = stmt.order_by(order.nulls_last(), players.c.username).offset(offset).limit(limit)
-    result = await session.execute(stmt)
-    return result.all(), total
+) -> tuple[Sequence, int]:
+    """Aggregate the snapshot once; filter small totals and check live visibility each time."""
+    rows = await _catalog_players(session, filters, descending_name=sort == "name" and descending)
+    if sort != "name":
+        column = {"registered": "created_at", "last_seen": "last_seen_at"}.get(sort, sort)
+        # Stable sort keeps the DB's ICU nickname order for ties, NULL dates last both ways.
+        dated = [row for row in rows if getattr(row, column) is not None]
+        missing = [row for row in rows if getattr(row, column) is None]
+        rows = sorted(dated, key=lambda row: getattr(row, column), reverse=descending) + missing
+    return rows[offset:offset + limit], len(rows)
 
 
 async def pick_random_player(session: AsyncSession, filters: PlayerFilters) -> str | None:
-    """Nick of a random player matching the filters, None if nobody does.
-    ORDER BY random() reads every candidate, which is fine for a few hundred profiles."""
-    players = _players()
-    stmt = _filter_players(players, filters).with_only_columns(players.c.username).order_by(func.random()).limit(1)
-    return (await session.execute(stmt)).scalar_one_or_none()
-
+    rows = await _catalog_players(session, filters)
+    return random.choice(rows).username if rows else None

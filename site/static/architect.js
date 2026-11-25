@@ -10,6 +10,11 @@
     const totalLabel = document.getElementById("patchnote-total");
     const moreBtn = document.getElementById("patchnote-more");
     const pageSize = 20;
+    const saved = siteNavigation.get("updates");
+    if (saved?.query) searchInput.value = saved.query;
+    let restoring = true;
+    let loading = false;
+    let retryReset = false;
     let currentPage = 0;
     let searchTimer = null;
     // every load gets a number; a response that isn't the latest one is dropped, otherwise
@@ -38,6 +43,8 @@
     }
 
     async function loadPage(reset) {
+        if (!reset && loading) return;
+        loading = true;
         const requestId = ++latestRequest;
         const page = reset ? 1 : currentPage + 1;
         if (reset) moreBtn.classList.add("hidden");
@@ -47,31 +54,59 @@
         const query = searchInput.value.trim();
         if (query) params.set("query", query);
 
-        const response = await fetch(`/api/updates?${params}`);
-        if (requestId !== latestRequest || !response.ok) return;
-        const data = await response.json();
+        let data;
+        try {
+            const response = await fetch(`/api/updates?${params}`);
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            data = await response.json();
+            if (requestId !== latestRequest) return;
+        } catch {
+            if (requestId === latestRequest) {
+                totalLabel.textContent = "Не удалось загрузить обновления";
+                retryReset = reset;
+                moreBtn.textContent = "Повторить";
+                moreBtn.classList.remove("hidden");
+            }
+            return;
+        } finally {
+            if (requestId === latestRequest) loading = false;
+        }
 
+        retryReset = false;
         if (reset) list.innerHTML = "";
         data.items.forEach((item) => list.appendChild(newsCard(item)));
         currentPage = data.page;
+        if (!restoring) siteNavigation.set("updates", { query: searchInput.value, pages: currentPage });
         totalLabel.textContent = `Найдено: ${data.total} ${pluralize(data.total, ["новость", "новости", "новостей"])}`;
 
         const left = data.total - currentPage * pageSize;
-        moreBtn.textContent = `Показать ещё (${left})`;
+        moreBtn.textContent = `Показать ещё (${Math.min(pageSize, left)})`;
         moreBtn.classList.toggle("hidden", left <= 0);
     }
 
     searchInput.addEventListener("input", () => {
+        siteNavigation.set("updates", { query: searchInput.value, pages: 1 });
         clearTimeout(searchTimer);
         searchTimer = setTimeout(() => loadPage(true), 300);
     });
-    moreBtn.addEventListener("click", () => loadPage(false));
+    moreBtn.addEventListener("click", () => loadPage(retryReset));
 
     // nothing is fetched until the tab is opened for the first time
     let started = false;
     document.querySelector('.tab-btn[data-tab="3"]').addEventListener("click", () => {
         if (started) return;
         started = true;
-        loadPage(true);
+        (async () => {
+            await loadPage(true);
+            const target = Number.isInteger(saved?.pages) ? saved.pages : 1;
+            while (currentPage > 0 && currentPage < target && !moreBtn.classList.contains("hidden")) {
+                const before = currentPage;
+                await loadPage(false);
+                if (currentPage === before) break;
+            }
+            restoring = false;
+            siteNavigation.set("updates", { query: searchInput.value, pages: currentPage });
+            siteNavigation.restoreScroll();
+        })();
     });
 })();

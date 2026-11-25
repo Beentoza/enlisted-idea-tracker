@@ -6,13 +6,14 @@ import unittest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from starlette.requests import Request
+from starlette.responses import Response
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from database.models import User
 from db.queries import get_news_idea_authors, get_news_patchnotes, get_patchnote_idea_rows
-from idea_filters import IdeaFilters, idea_filters
+from idea_filters import IdeaFilters, idea_filters, migrate_idea_filter_cookies
 
 
 class AsyncSessionAdapter:
@@ -75,21 +76,59 @@ class NewsFiltersTests(unittest.TestCase):
         self.assertEqual({row.author_id for row in cards}, set(expected))
 
     def test_all_views_use_the_same_buckets_and_threshold(self):
-        for show, expected in [([], [1]), (["part"], [1, 2]), (["wide"], [1, 3]), (["near"], [1, 4]), (["part", "wide", "near"], [1, 2, 3, 4])]:
+        for show, expected in [([], [1, 7]), (["part"], [1, 2, 7]), (["wide"], [1, 3, 7]), (["near"], [1, 4, 7]), (["part", "wide", "near"], [1, 2, 3, 4, 7])]:
             with self.subTest(show=show):
                 self.assert_authors(IdeaFilters(show, 3), expected)
-        self.assert_authors(IdeaFilters([], 2.5), [1, 5])
-        self.assert_authors(IdeaFilters(["part", "wide", "near"], 5), [])
+        self.assert_authors(IdeaFilters([], 2.5), [1, 5, 7])
+        self.assert_authors(IdeaFilters(["part", "wide", "near"], 5), [7])
+
+    def test_forum_hidden_keeps_attribution_but_has_no_profile(self):
+        rows = asyncio.run(get_patchnote_idea_rows(self.adapter, 1, IdeaFilters([], 2.5)))
+        by_author = {row.author_id: row for row in rows}
+        self.assertFalse(by_author[7].has_profile)
+        self.assertTrue(by_author[1].has_profile)
+        self.assertNotIn(8, by_author)
+        self.assertEqual(by_author[5].ce_score, 2.5)
+        self.assertEqual(by_author[5].relation, "done")
+
+    def test_explicit_empty_show_and_partial_overrides(self):
+        request = Request({"type": "http", "headers": [(b"cookie", b"idea_filters_v2=2.5:part.wide")], "query_string": b"show="})
+        self.assertEqual(idea_filters(request, [""]), IdeaFilters([], 2.5))
+        request = Request({**request.scope, "query_string": b"show=near"})
+        self.assertEqual(idea_filters(request, ["near"]), IdeaFilters(["near"], 2.5))
 
     def test_unfiltered_callers_keep_existing_counts(self):
-        self.assert_authors(None, [1, 5, 6])
+        self.assert_authors(None, [1, 5, 6, 7])
 
     def test_saved_filters_and_explicit_url(self):
         request = Request({"type": "http", "headers": [(b"cookie", b"idea_filters=2.5:part.wide")], "query_string": b""})
         self.assertEqual(idea_filters(request), IdeaFilters(["part", "wide"], 2.5))
         request.scope["query_string"] = b"min_score=5"
         request = Request(request.scope)
-        self.assertEqual(idea_filters(request, [], 5), IdeaFilters([], 5))
+        self.assertEqual(idea_filters(request, [], 5), IdeaFilters(["part", "wide"], 5))
+
+
+class CookieMigrationTests(unittest.IsolatedAsyncioTestCase):
+    async def migrate(self, cookie):
+        request = Request({"type": "http", "method": "GET", "path": "/news/1",
+                           "scheme": "https", "server": ("example.com", 443),
+                           "headers": [(b"cookie", cookie)], "query_string": b""})
+        async def next_response(request):
+            return Response("page")
+        response = await migrate_idea_filter_cookies(request, next_response)
+        return response.headers.getlist("set-cookie")
+
+    async def test_legacy_cookie_migrates_to_root_and_clears_both_old_paths(self):
+        cookies = await self.migrate(b"idea_filters=2.5:part.wide")
+        self.assertTrue(any("idea_filters_v2=2.5:part.wide" in value
+                            and "Path=/;" in value and "Secure" in value for value in cookies))
+        for path in ("Path=/;", "Path=/player;", "Path=/news;"):
+            self.assertTrue(any("Max-Age=0" in value and path in value for value in cookies))
+
+    async def test_new_cookie_is_never_overwritten_by_a_stale_scoped_cookie(self):
+        cookies = await self.migrate(b"idea_filters=5:near; idea_filters_v2=2:part")
+        self.assertFalse(any(value.startswith("idea_filters_v2=") for value in cookies))
+        self.assertEqual(len(cookies), 3)
 
 
 if __name__ == "__main__":

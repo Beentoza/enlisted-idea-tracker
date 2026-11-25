@@ -14,9 +14,7 @@ function markActiveTab() {
 
 tabButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
-        const hasTarget = document.querySelector(`.tab-target[data-tab-target="${btn.dataset.tab}"]`);
-
-        if (!hasTarget && window.location.pathname !== "/") {
+        if (window.location.pathname !== "/") {
             window.location.href = `/?tab=${btn.dataset.tab}`;
             return;
         }
@@ -24,6 +22,9 @@ tabButtons.forEach((btn) => {
         tabTargets.forEach((el) => {
             el.classList.toggle("hidden", el.dataset.tabTarget !== btn.dataset.tab);
         });
+        const url = new URL(location.href);
+        url.searchParams.set("tab", btn.dataset.tab);
+        history.replaceState(history.state, "", url);
         markActiveTab();
     });
 });

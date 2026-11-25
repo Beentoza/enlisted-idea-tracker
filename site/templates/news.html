@@ -13,6 +13,7 @@
            beside the text instead of above it, so a player and their lines are on screen together #}
         <div class="news-layout">
         <div class="news-page tab-target" data-tab-target="3">
+            <a class="page-back news-back" data-back href="/?tab=3" aria-label="Назад" title="Назад"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6M8 12h12"/></svg></a>
             {% if update is none %}
             <h1 class="news-title">Новость не найдена</h1>
             {% else %}
@@ -41,7 +42,7 @@
                         {% for score in min_scores %}<span>{{ score }}</span>{% endfor %}
                     </div>
                 </div>
-                <button type="button" id="news-settings-apply" class="axes-help-close">OK</button>
+                <button type="button" id="news-settings-apply" class="axes-help-close">Применить</button>
             </div>
             <div class="news-meta">
                 {{ update.published_at.strftime("%d.%m.%Y") }} ·
@@ -149,6 +150,8 @@
 
     <div id="pn-popover" class="pn-popover hidden"></div>
 
+    <script src="{{ static_url("idea-filters.js") }}"></script>
+    <script src="{{ static_url("navigation.js") }}"></script>
     <script src="{{ static_url("search.js") }}"></script>
     <script src="{{ static_url("utils.js") }}"></script>
     <script src="{{ static_url("filters.js") }}"></script>
