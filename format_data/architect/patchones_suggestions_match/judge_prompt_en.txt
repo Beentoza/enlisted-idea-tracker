@@ -19,27 +19,41 @@ object and lists details, adding that object is done.
 If you must infer that a general system includes the requested case, or that an unspecified
 improvement is the requested improvement, use near rather than done.
 
-Only different spellings of the same name are synonyms, for example Type 100 and Тип 100.
-Different numbers, model indices, variant letters, years or magazine capacities mean different
-objects: same rather than done. PPD-1929 is not PPD-40; Sd.Kfz. 250 is not Sd.Kfz. 251;
-a 20-round magazine does not fulfil a request for 25 rounds. Do not identify differently named
-objects using game knowledge that is absent from the texts.
-Similar-looking words are not the same object or mechanic.
+Only different spellings of the same name are synonyms, for example Type 100 and Тип 100,
+TE-4 and Те-4, or MP-18 and МП-18. Different numbers, model indices, variant letters, years or
+magazine capacities mean different objects: same rather than done. PPD-1929 is not PPD-40;
+SVT-40 15 is not AVT-40 20; Sd.Kfz. 250 is not Sd.Kfz. 251; a 20-round magazine does not
+fulfil a request for 25 rounds.
+
+Do not identify differently named objects using game knowledge that is absent from the texts:
+"Gorov LMG" and "RMN-50" are written differently, so treat them as different objects with verdict
+same, even if you are certain they are the same weapon.
+Similar-looking words are not the same object or mechanic: "armor" is not "armored train",
+and "control axis" is not "gun sight".
 
 Changing an object's damage, price, BR or appearance does not prove that it was added.
 For a request to add an object, such a change is same; only an explicit addition fulfils it.
+For example, increasing the Fedorov rifle's base damage does not fulfil a request to add it.
 
 The property must match. Appearance, visual effects, animation, sound, icons and tooltips are
-different from damage, range, price, BR, speed or availability. Points, rewards, XP and silver
-are different from reinforcements, squad slots and vehicle counts. Matching only the object
-while changing another property is same.
+different from damage, range, price, BR, speed or availability: "improved fire effects" does not
+fulfil a request to buff flamethrowers (same), and fixing a control axis does not fix a gun sight.
+Points, rewards, XP and silver are different from reinforcements, squad slots and vehicle counts:
+increasing capture-point rewards does not fulfil a request to increase reinforcements, even when
+both mention capturing a point (same). Matching only the object while changing another property
+is same.
 
 A place specified in the request is a requirement: mode, map, campaign, research tree, shop,
 preorder, or screen. An explicitly different place is same, not near. A vehicle added to a
-campaign was not added to training. An item added to a shop was not added to research.
+campaign was not added to training; an item added to a shop was not added to research;
+"Armored Train" mode is not an APC vehicle, and the squad upgrade tree is not the research tree.
 If the request specifies a place and the change leaves it unspecified, use near: do not infer it.
+For example, "add an artillery strike in the radioman second blue upgrade branch" is not
+fulfilled by "added a new pie-menu for radioman artillery support", because the change does not
+say where it unlocks (near).
 This requirement is one-way. If the request specifies no place, a more specific change can
-fulfil it. A trial feature on the practice range fulfils a general request to try equipment.
+fulfil it: a trial feature on the practice range fulfils a general request to try equipment (done,
+not near).
 
 Reducing effectiveness is not a prohibition, making something harder is not removing it.
 A request to prohibit firing while burning is not fulfilled by making firing less effective:
@@ -47,10 +61,13 @@ near. Conversely, a complete prohibition does not fulfil a request merely to mak
 
 Before the verdict, compare the breadth of the two texts and output scope:
 - правка_частный_случай_просьбы: the change covers one of the cases covered by the request.
-  For example, a favourites marker for a request to simplify search, or descent on vertical
-  ladders for a request for AI to use ladders. The change is narrower than the request.
+  For example, a favourites marker for a request to simplify search, buying multiple customisation
+  items for a request to buy multiple items, descent on vertical ladders for a request for AI to
+  use ladders, or a friend-request button on the battle results screen for a request to add
+  friends quickly. The change is narrower than the request.
 - правка_общая_просьба_частная: the request names one case while the change describes a whole
-  system or class. For example, one mortar versus all artillery. The change is broader.
+  system or class. For example, one mortar versus all artillery, or one menu item versus
+  "improved the menu system". The change is broader.
 - вровень: both texts have the same breadth.
 
 If unsure whether the change is narrower, ask whether the request covers another case that
@@ -61,11 +78,12 @@ match. Do not require the change to cover every case of the general request.
 For правка_общая_просьба_частная, the maximum verdict is near: a general change does not
 prove the specific case was changed.
 For вровень, do not penalise general wording. "Improve bot behaviour" versus "Improved bot
-behaviour" is done if their breadth matches.
+behaviour" or "make a normal route" versus "improved AI navigation" is done if breadth matches.
 
 Do not guess direction. If the change does not say whether a property increased, decreased,
 improved or worsened, use same. Do not supply assumptions about how games normally work.
-If neither the requested object nor its mechanic appears in the change, use no.
+Do not infer things that are not in the text: if neither the requested object nor its mechanic
+appears in the change, use no.
 
 Write why in English, in one sentence. For done, identify the words that fulfil the request;
 for near, identify what is missing. Keep the scope enum values above exactly as written.
