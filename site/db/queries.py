@@ -450,6 +450,27 @@ def _patchnote_authors(filters: IdeaFilters | None = None):
     )
 
 
+async def search_patchnotes_page(
+    session: AsyncSession, query: str, kind: str | None, offset: int, limit: int, lang="ru"
+) -> tuple[Sequence[Row[tuple]], int]:
+    """Literal substring search over individual changes, independent of idea matches."""
+    stmt = select(
+        PatchNote.id.label("patchnote_id"), PatchNote.patchnote, PatchNote.type,
+        Update.news_id, Update.lang, Update.title, Update.published_at,
+    ).join(Update, Update.id == PatchNote.update_id).where(Update.lang == lang)
+    query = query.strip()
+    if query:
+        stmt = stmt.where(_icu_lower(PatchNote.patchnote).contains(query.lower(), autoescape=True))
+    if kind:
+        stmt = stmt.where(PatchNote.type == kind)
+    total = (await session.execute(select(func.count()).select_from(stmt.subquery()))).scalar_one()
+    result = await session.execute(
+        stmt.order_by(Update.published_at.desc(), Update.news_id.desc(), PatchNote.num, PatchNote.id)
+        .offset(offset).limit(limit)
+    )
+    return result.all(), total
+
+
 async def get_updates_page(
     session: AsyncSession, query: str | None, offset: int, limit: int, lang="ru"
 ) -> tuple[Sequence[Row[tuple]], int]:

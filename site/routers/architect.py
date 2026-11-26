@@ -17,6 +17,7 @@ from db.queries import (
     get_updates_page,
     pair_exists,
     set_pair_vote,
+    search_patchnotes_page,
 )
 from db.uow import UnitOfWork
 from idea_filters import DEFAULT_MIN_SCORE, FILTERS_COOKIE, MIN_SCORES, IdeaFilters, idea_filters
@@ -29,6 +30,8 @@ from schemas import (
     PatchnoteIdeasResponse,
     UpdateItem,
     UpdateListResponse,
+    PatchnoteSearchItem,
+    PatchnoteSearchResponse,
 )
 from services.architect import pick_idea_authors, verdict_bucket
 from services.links import FORUM_TOPIC_URLS, NEWS_URLS
@@ -80,6 +83,23 @@ async def list_updates(
     rows, total = await get_updates_page(uow.session, query, pagination.offset, pagination.page_size, lang=lang)
     items = [UpdateItem.model_validate(row) for row in rows]
     return UpdateListResponse(items=items, total=total, page=pagination.page, page_size=pagination.page_size)
+
+
+@router.get("/api/patchnotes/search", response_model=PatchnoteSearchResponse)
+async def search_patchnotes(
+    query: str = Query("", max_length=100),
+    kind: Literal["feature", "balance", "bugfix"] | None = None,
+    lang: Literal["ru", "en"] = "ru",
+    pagination: Pagination = Depends(get_pagination),
+    uow: UnitOfWork = Depends(get_uow),
+):
+    rows, total = await search_patchnotes_page(
+        uow.session, query, kind, pagination.offset, pagination.page_size, lang=lang,
+    )
+    return PatchnoteSearchResponse(
+        items=[PatchnoteSearchItem.model_validate(row) for row in rows],
+        total=total, page=pagination.page, page_size=pagination.page_size,
+    )
 
 
 @router.get("/api/patchnotes/{patchnote_id}/ideas", response_model=PatchnoteIdeasResponse)

@@ -2720,6 +2720,10 @@ body:has(#architect-box:not(.hidden)) { background: #0e0e10; }
 .updates-toolbar { display: flex; flex-direction: column; align-items: stretch; gap: 12px; margin-bottom: 10px; }
 .updates-toolbar .section-heading { margin: 0; text-align: left; }
 .updates-toolbar .users-search-input { min-width: 0; width: 100%; margin: 0; }
+.patchnote-search-controls { display: flex; gap: 12px; }
+.patchnote-search-controls select.users-search-input { width: auto; color-scheme: dark; cursor: pointer; }
+.patchnote-search-controls [hidden] { display: none; }
+.patchnote-search-result .update-row-title { line-height: 1.6; }
 
 #patchnote-list { gap: 0; }
 .update-row { display: flex; align-items: center; gap: 24px; padding: 13px 0; border-bottom: 1px solid rgba(255,255,255,0.08); text-decoration: none; }

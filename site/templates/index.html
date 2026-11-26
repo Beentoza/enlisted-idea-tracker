@@ -132,11 +132,23 @@
         {% endif %}
 
         {% if section_3_visible %}
-        {# filled by static/architect.js from /api/patchnotes when the tab is first opened #}
+        {# News list and individual patchnote search, loaded when the tab opens. #}
         <div class="architect-box{% if initial_tab != '3' %} hidden{% endif %} tab-target" data-tab-target="3" id="architect-box">
             {% include "_home_stories.html" %}
             <div class="updates-toolbar">
             <h2 class="section-heading">Все обновления</h2>
+            <div class="patchnote-search-controls">
+                <select id="patchnote-search-mode" class="users-search-input" aria-label="Где искать">
+                    <option value="updates">По новостям</option>
+                    <option value="patchnotes">По патчноутам</option>
+                </select>
+                <select id="patchnote-search-kind" class="users-search-input" aria-label="Тип изменения" hidden>
+                    <option value="">Все типы</option>
+                    <option value="feature">Новое</option>
+                    <option value="balance">Баланс</option>
+                    <option value="bugfix">Исправления</option>
+                </select>
+            </div>
             <input
                 type="text"
                 id="patchnote-search"
@@ -144,9 +156,10 @@
                 placeholder="Поиск по новостям"
                 aria-label="Поиск по новостям"
                 autocomplete="off"
+                maxlength="100"
             >
             </div>
-            <div id="patchnote-total" class="patchnote-total"></div>
+            <div id="patchnote-total" class="patchnote-total" role="status" aria-live="polite"></div>
             <div id="patchnote-list" class="architect-list"></div>
             <button id="patchnote-more" class="theme-toggle-btn hidden" type="button"></button>
         </div>

@@ -6,12 +6,26 @@
     if (!box) return;
 
     const searchInput = document.getElementById("patchnote-search");
+    const mode = document.getElementById("patchnote-search-mode");
+    const kind = document.getElementById("patchnote-search-kind");
+    const types = {feature: "Новое", balance: "Баланс", bugfix: "Исправления"};
     const list = document.getElementById("patchnote-list");
     const totalLabel = document.getElementById("patchnote-total");
     const moreBtn = document.getElementById("patchnote-more");
     const pageSize = 20;
     const saved = siteNavigation.get("updates");
     if (saved?.query) searchInput.value = saved.query;
+    if (saved?.mode === "patchnotes") mode.value = saved.mode;
+    if (types[saved?.kind]) kind.value = saved.kind;
+    function syncControls() {
+        kind.hidden = mode.value !== "patchnotes";
+        searchInput.placeholder = mode.value === "patchnotes" ? "Текст патчноута, например MP 40" : "Поиск по новостям";
+        searchInput.setAttribute("aria-label", mode.value === "patchnotes" ? "Поиск по тексту патчноута" : "Поиск по новостям");
+    }
+    syncControls();
+    function saveView(pages) {
+        siteNavigation.set("updates", {query: searchInput.value, mode: mode.value, kind: kind.value, pages});
+    }
     let restoring = true;
     let loading = false;
     let retryReset = false;
@@ -46,6 +60,23 @@
         return link;
     }
 
+    function patchnoteCard(item) {
+        const link = document.createElement("a");
+        link.className = "update-row patchnote-search-result";
+        link.href = `/news/${item.news_id}?lang=${item.lang}#pn-${item.patchnote_id}`;
+        const body = document.createElement("div");
+        body.className = "update-row-body";
+        const text = document.createElement("div");
+        text.className = "update-row-title";
+        text.textContent = item.patchnote;
+        const meta = document.createElement("div");
+        meta.className = "update-row-date";
+        meta.textContent = `${types[item.type] || item.type} · ${formatDate(item.published_at.slice(0, 10))} · ${item.title}`;
+        body.append(text, meta);
+        link.appendChild(body);
+        return link;
+    }
+
     async function loadPage(reset) {
         if (!reset && loading) return;
         loading = true;
@@ -57,16 +88,18 @@
         params.set("lang", new URLSearchParams(window.location.search).get("lang") || "ru");
         const query = searchInput.value.trim();
         if (query) params.set("query", query);
+        const searchingPatchnotes = mode.value === "patchnotes";
+        if (searchingPatchnotes && kind.value) params.set("kind", kind.value);
 
         let data;
         try {
-            const response = await fetch(`/api/updates?${params}`);
+            const response = await fetch(`${searchingPatchnotes ? "/api/patchnotes/search" : "/api/updates"}?${params}`);
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             data = await response.json();
             if (requestId !== latestRequest) return;
         } catch {
             if (requestId === latestRequest) {
-                totalLabel.textContent = "Не удалось загрузить обновления";
+                totalLabel.textContent = "Не удалось загрузить результаты";
                 retryReset = reset;
                 moreBtn.textContent = "Повторить";
                 moreBtn.classList.remove("hidden");
@@ -78,21 +111,33 @@
 
         retryReset = false;
         if (reset) list.innerHTML = "";
-        data.items.forEach((item) => list.appendChild(newsCard(item)));
+        data.items.forEach((item) => list.appendChild(searchingPatchnotes ? patchnoteCard(item) : newsCard(item)));
         currentPage = data.page;
-        if (!restoring) siteNavigation.set("updates", { query: searchInput.value, pages: currentPage });
-        totalLabel.textContent = `Найдено: ${data.total} ${pluralize(data.total, ["новость", "новости", "новостей"])}`;
+        if (!restoring) saveView(currentPage);
+        totalLabel.textContent = data.total
+            ? `Найдено: ${data.total} ${pluralize(data.total, searchingPatchnotes ? ["патчноут", "патчноута", "патчноутов"] : ["новость", "новости", "новостей"])}`
+            : "Ничего не найдено";
 
         const left = data.total - currentPage * pageSize;
         moreBtn.textContent = `Показать ещё (${Math.min(pageSize, left)})`;
         moreBtn.classList.toggle("hidden", left <= 0);
     }
 
-    searchInput.addEventListener("input", () => {
-        siteNavigation.set("updates", { query: searchInput.value, pages: 1 });
+    function searchChanged(immediate = false) {
+        restoring = false;
+        latestRequest++;
+        loading = false;
+        currentPage = 0;
+        list.innerHTML = "";
+        moreBtn.classList.add("hidden");
+        totalLabel.textContent = "Поиск…";
+        saveView(1);
         clearTimeout(searchTimer);
-        searchTimer = setTimeout(() => loadPage(true), 300);
-    });
+        searchTimer = setTimeout(() => loadPage(true), immediate ? 0 : 300);
+    }
+    searchInput.addEventListener("input", () => searchChanged());
+    mode.addEventListener("change", () => { syncControls(); searchChanged(true); });
+    kind.addEventListener("change", () => searchChanged(true));
     moreBtn.addEventListener("click", () => loadPage(retryReset));
 
     // nothing is fetched until the tab is opened for the first time
@@ -102,14 +147,16 @@
         started = true;
         (async () => {
             await loadPage(true);
+            if (!restoring) return;
             const target = Number.isInteger(saved?.pages) ? saved.pages : 1;
             while (currentPage > 0 && currentPage < target && !moreBtn.classList.contains("hidden")) {
                 const before = currentPage;
                 await loadPage(false);
+                if (!restoring) return;
                 if (currentPage === before) break;
             }
             restoring = false;
-            siteNavigation.set("updates", { query: searchInput.value, pages: currentPage });
+            saveView(currentPage);
             siteNavigation.restoreScroll();
         })();
     });

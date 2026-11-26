@@ -138,6 +138,24 @@ class UpdateListResponse(BaseModel):
     page_size: int
 
 
+class PatchnoteSearchItem(BaseModel):
+    model_config = ConfigDict(frozen=True, from_attributes=True)
+    patchnote_id: int
+    patchnote: str
+    type: str
+    news_id: int
+    lang: str
+    title: str
+    published_at: datetime
+
+
+class PatchnoteSearchResponse(BaseModel):
+    items: list[PatchnoteSearchItem]
+    total: int
+    page: int
+    page_size: int
+
+
 class PairVotes(BaseModel):
     """Votes on one idea <-> patch note match: is the LLM judge right"""
     model_config = ConfigDict(frozen=True)
