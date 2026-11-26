@@ -119,7 +119,7 @@
             : "Ничего не найдено";
 
         const left = data.total - currentPage * pageSize;
-        moreBtn.textContent = `Показать ещё (${Math.min(pageSize, left)})`;
+        moreBtn.textContent = "Показать ещё";
         moreBtn.classList.toggle("hidden", left <= 0);
     }
 
