@@ -1,0 +1,15 @@
+[Unit]
+Description=gathers topics from forum
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/ForumStatistic
+ExecStart=/usr/bin/docker compose run --rm --no-deps --name crawler_forum_topics crawler_forum_topics --forum ru
+ExecStart=/usr/bin/docker compose run --rm --no-deps --name crawler_forum_topics crawler_forum_topics --forum en
+ExecStopPost=-/usr/bin/docker stop --time 30 crawler_forum_topics
+TimeoutStartSec=infinity
+TimeoutStopSec=90

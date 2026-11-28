@@ -1,0 +1,10 @@
+[Unit]
+Description=gathers topics from forum
+
+[Timer]
+OnCalendar=hourly
+AccuracySec=1s
+Unit=crawler_forum_topics.service
+
+[Install]
+WantedBy=timers.target

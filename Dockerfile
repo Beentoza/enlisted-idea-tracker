@@ -21,6 +21,6 @@ WORKDIR /app/site
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
 
 FROM base AS gpu_runners
-COPY requirements-gpu.txt .
+COPY requirements.txt requirements-gpu.txt ./
 RUN pip install --no-cache-dir --user -r requirements-gpu.txt
 COPY . .

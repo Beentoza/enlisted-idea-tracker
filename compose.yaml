@@ -1,4 +1,5 @@
 services:
+
   site:
     image: forum-site:local
     build:
@@ -46,7 +47,7 @@ services:
     image: forum-runners:local
     build:
       context: .
-      target: crawler_site
+      target: runners
     command: [ "python", "-m", "get_data.gather_news.main" ]
     env_file:
       - path: ./.env
@@ -56,28 +57,70 @@ services:
     image: forum-runners:local
     build:
       context: .
-      target: crawler_forum
-    command: [ "python", "-m", "get_data.forum.topic" ]
+      target: runners
+    entrypoint: [ "python", "-m", "get_data.forum.topic" ]
+    command: []
     env_file:
       - path: ./.env
     profiles: [ "runners" ]
 
-  crawler_forum_users_weekly:
+  crawler_forum_users:
     image: forum-runners:local
     build:
       context: .
-      target: crawler_forum_users_weekly
-    command: [ "python", "-m", "get_data.forum.enrich_users" ]
+      target: runners
+    entrypoint: [ "python", "-m", "get_data.forum.enrich_users" ]
+    command: [ ]
+    env_file:
+      - path: ./.env
+    profiles: [ "runners" ]
+  separate_suggestions_pre_run:
+    image: forum-runners:local
+    build:
+      context: .
+      target: runners
+    command: [ "python", "-m", "format_data.separate_suggestions.pre_run"]
     env_file:
       - path: ./.env
     profiles: [ "runners" ]
 
-  crawler_forum_users_all:
-    image: forum-runners:local
+
+  add_embeddings_ru:
+    image: forum-gpu_runners:local
     build:
       context: .
-      target: crawler_forum_users_all
-    command: [ "python", "-m", "get_data.forum.enrich_users", "--all" ]
+      target: gpu_runners
+    command: [ "python", "-m", "format_data.architect.add_embeddings.main"]
     env_file:
       - path: ./.env
-    profiles: [ "runners" ]
+    profiles: [ "gpu_runners"]
+  add_embeddings_qwen:
+    image: forum-gpu_runners:local
+    build:
+      context: .
+      target: gpu_runners
+    command: [ "python", "-m", "format_data.architect.add_embeddings.qwen" ]
+    env_file:
+      - path: ./.env
+    profiles: [ "gpu_runners" ]
+  architect_select_candidates:
+    image: forum-gpu_runners:local
+    build:
+      context: .
+      target: gpu_runners
+    command: [ "python", "-m", "format_data.architect.find_candidates.select_candidates" ]
+    env_file:
+      - path: ./.env
+    profiles: [ "gpu_runners" ]
+
+  architect_score_candidates:
+    image: forum-gpu_runners:local
+    build:
+      context: .
+      target: gpu_runners
+    command: [ "python", "-m", "format_data.architect.score_pairs.score_candidates"]
+    env_file:
+      - path: ./.env
+    profiles: [ "gpu_runners" ]
+
+

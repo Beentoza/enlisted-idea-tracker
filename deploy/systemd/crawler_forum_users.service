@@ -1,0 +1,15 @@
+[Unit]
+Description=gathers all users from forum into DB
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/ForumStatistic
+ExecStart=/usr/bin/docker compose run --rm --no-deps --name crawler_forum_users crawler_forum_users --forum ru
+ExecStart=/usr/bin/docker compose run --rm --no-deps --name crawler_forum_users crawler_forum_users --forum en
+ExecStopPost=-/usr/bin/docker stop --time 60 crawler_forum_users
+TimeoutStartSec=infinity
+TimeoutStopSec=90

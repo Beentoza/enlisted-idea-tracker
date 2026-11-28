@@ -1,0 +1,10 @@
+[Unit]
+Description=gathers all users from forum into DB
+
+[Timer]
+OnCalendar=Mon *-*-* 04:00:00 Europe/Moscow
+AccuracySec=1s
+Unit=crawler_forum_users.service
+
+[Install]
+WantedBy=timers.target
