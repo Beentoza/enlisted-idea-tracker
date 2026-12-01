@@ -160,7 +160,7 @@
         </div>
     </div>
 
-    <div id="pn-popover" class="pn-popover hidden"></div>
+    <div id="pn-popover" class="pn-popover hidden"{% if update %} data-update-date="{{ day(update.published_at) }}"{% endif %}></div>
 
     <script src="{{ static_url("idea-filters.js") }}"></script>
     <script src="{{ static_url("locale.js") }}"></script>

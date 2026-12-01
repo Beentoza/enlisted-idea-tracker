@@ -1,10 +1,10 @@
 // Shared pairs never carry the sender's display filters to the recipient.
 const pairLinks = (() => {
+    const fullyImplemented = siteText("Выполнено полностью", "Fully implemented");
     const labels = {
-        exact: siteText("Реализовано полностью", "Fully implemented"),
-        part: siteText("Предложение шире (реализовано частично)", "Part of the suggestion was implemented"),
-        wide: siteText("Правка шире (идея — часть патчноута)", "The suggestion is part of a broader change"),
-        near: siteText("Похожее изменение", "Similar change"),
+        exact: fullyImplemented,
+        part: siteText("Частично выполнено", "Partially implemented"),
+        wide: fullyImplemented,
     };
 
     function urlFor(source, patchnoteId, suggestionId = null) {

@@ -34,6 +34,7 @@ class Element {
 }
 
 const popover = new Element(); popover.className = 'pn-popover hidden';
+popover.dataset.updateDate = '21.09.2022';
 const marks = [new Element(), new Element()];
 marks[0].dataset.ids = '1'; marks[1].dataset.ids = '2';
 const authorRow = new Element(); authorRow.dataset.ids = '1,2'; authorRow.counter = new Element();
@@ -147,8 +148,8 @@ assert.equal(marks[1].classList.contains('active'), true, 'pair id overrides a c
 assert.equal(matching('patchnote-author').length, 1);
 assert.equal(matching('patchnote-author')[0].dataset.suggestion, 6);
 assert.equal(matching('patchnote-first').length, 0, 'shared pair does not claim first authorship');
-assert.equal(matching('match-kind')[0].textContent, 'Похожее изменение');
-assert.equal(matching('match-score')[0].textContent, 'score: 2');
+assert.equal(matching('match-kind').length, 0, 'a similar change has no implementation label');
+assert.deepEqual(matching('match-meta')[0].children.map(element => element.textContent), ['21.09.2022', 'score: 2']);
 assert.equal(fetchCount, beforeShared, 'selected pair needs no filtered authors request');
 assert.deepEqual(context.newsIdeaFilters, {min_score: 3, show: []});
 assert.equal(doc.cookie, undefined, 'opening shared pair never writes filters');

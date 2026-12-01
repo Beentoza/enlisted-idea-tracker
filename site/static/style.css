@@ -2716,7 +2716,9 @@ button.patchnote-authors-more {
 
 /* Relation uses a stripe; the existing quote background still counts authors. */
 .match-details { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: 6px 0; font-size: 12px; }
-.match-score { color: #bbb; }
+.match-meta { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12px; }
+.match-meta > span:first-child { overflow-wrap: anywhere; }
+.match-score { color: #bbb; white-space: nowrap; }
 .match-kind { color: #d3d3d8; }
 .match-details .pair-copy { float: none; margin-left: auto; padding: 4px; }
 .pair-link-holder { margin-left: auto; }
