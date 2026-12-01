@@ -16,7 +16,7 @@ from helpers.logger import internal_logger as logger
 from database.uow import UnitOfWork
 from database.db_functions.db_user import mark_wrapped_eligible, wrapped_breakdown
 
-
+#
 def mark_wrapped():
     logger.info("Отбор кандидатов на Wrapped-профиль...")
     with UnitOfWork() as uow:
