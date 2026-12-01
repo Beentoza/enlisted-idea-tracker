@@ -6,7 +6,7 @@ from datetime import date, datetime
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Sequence
 
-from sqlalchemy import Date, Float, Row, and_, cast, delete, distinct, func, null, or_, select, tuple_, update
+from sqlalchemy import Date, Float, Row, and_, cast, delete, distinct, func, literal, null, or_, select, tuple_, union_all, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -34,36 +34,41 @@ from services.cache import catalog_cache
 
 MONTH_UTC = func.date_trunc("month", Post.created_at.op("AT TIME ZONE")("UTC"))
 TOPIC_MONTH_UTC = func.date_trunc("month", Topic.created_at.op("AT TIME ZONE")("UTC"))
-NEWS_CATEGORY_ID = 11
+NEWS_CATEGORY_IDS = {"ru": 11, "en": 7}
 
 # Forum privacy blocks profiles; site moderation also blocks public attribution.
 # NULL means the forum privacy flag has not been collected; only True hides.
 PUBLIC_IDEA_AUTHOR = User.site_hidden.is_(False)
 PUBLIC_USER = and_(User.site_hidden.is_(False), User.hidden.is_not(True))
 
+
+def _has_suggestions(forum):
+    return (
+        select(1)
+        .select_from(Topic)
+        .join(Suggestion, Suggestion.topic_id == Topic.id)
+        .join(SuggestionPatchnote, SuggestionPatchnote.suggestion_id == Suggestion.id)
+        .where(Topic.author_id == User.id, Topic.forum == forum,
+               SuggestionPatchnote.relation.in_(("done", "near")))
+        .correlate(User)
+        .exists()
+    )
+
+
 # A profile needs at least one matched idea from the user's own Russian-forum
 # topic. Correlate only User: callers may also join Topic and Suggestion outside.
-HAS_SUGGESTIONS = (
-    select(1)
-    .select_from(Topic)
-    .join(Suggestion, Suggestion.topic_id == Topic.id)
-    .join(SuggestionPatchnote, SuggestionPatchnote.suggestion_id == Suggestion.id)
-    .where(Topic.author_id == User.id, Topic.forum == "ru",
-           SuggestionPatchnote.relation.in_(("done", "near")))
-    .correlate(User)
-    .exists()
-)
+HAS_SUGGESTIONS = _has_suggestions("ru")
 
 
-async def get_latest_processed_suggestion_date(session: AsyncSession) -> datetime | None:
+async def get_latest_processed_suggestion_date(session: AsyncSession, forum="ru") -> datetime | None:
     stmt = select(func.max(Topic.created_at)).where(
-        Topic.forum == "ru",
+        Topic.forum == forum,
         Topic.cut_status.is_(True),
     )
     return (await session.execute(stmt)).scalar_one()
 
 
-async def search_users(session: AsyncSession, query: str, limit: int = 10) -> list[str]:
+async def search_users(session: AsyncSession, query: str, limit: int = 10, forum="ru") -> list[str]:
     """Search users by a substring of their nickname, case-insensitive.
 
     Relies on the DB's C.UTF-8 ctype: under the plain "C" locale Postgres's lower()
@@ -73,8 +78,8 @@ async def search_users(session: AsyncSession, query: str, limit: int = 10) -> li
         select(User.username)
         .where(
             func.lower(User.username).like(f"%{query.lower()}%"),
-            User.forum == "ru",
-            HAS_SUGGESTIONS,
+            User.forum == forum,
+            _has_suggestions(forum),
             PUBLIC_USER,
         )
         .order_by(User.username)
@@ -84,7 +89,7 @@ async def search_users(session: AsyncSession, query: str, limit: int = 10) -> li
     return list(result.scalars().all())
 
 
-async def get_user_by_username(session: AsyncSession, username: str) -> User | None:
+async def get_user_by_username(session: AsyncSession, username: str, forum="ru") -> User | None:
     """Case-insensitive like search_users(), see its docstring.
 
     Applies the same filters as search_users(): only authors with matched ideas have a profile,
@@ -93,8 +98,8 @@ async def get_user_by_username(session: AsyncSession, username: str) -> User | N
     """
     stmt = select(User).where(
         func.lower(User.username) == username.lower(),
-        User.forum == "ru",
-        HAS_SUGGESTIONS,
+        User.forum == forum,
+        _has_suggestions(forum),
         PUBLIC_USER,
     )
     result = await session.execute(stmt)
@@ -149,11 +154,11 @@ async def update_site_settings(session: AsyncSession, fields: dict) -> SiteSetti
     return await get_site_settings(session)
 
 
-async def get_forum_monthly_activity(session: AsyncSession) -> Sequence[Row[tuple]]:
+async def get_forum_monthly_activity(session: AsyncSession, forum="ru") -> Sequence[Row[tuple]]:
     """Count total forum posts grouped by month"""
     stmt = (
         select(MONTH_UTC.label("month"), func.count())
-        .where(Post.forum == "ru")
+        .where(Post.forum == forum)
         .group_by(MONTH_UTC)
         .order_by(MONTH_UTC)
     )
@@ -161,12 +166,12 @@ async def get_forum_monthly_activity(session: AsyncSession) -> Sequence[Row[tupl
     return result.all()
 
 
-async def _count_users_by_month(session: AsyncSession, date_column) -> Sequence[Row[tuple]]:
+async def _count_users_by_month(session: AsyncSession, date_column, forum) -> Sequence[Row[tuple]]:
     """Count users grouped by the month of the given User date column, skipping users without a date"""
     month = func.date_trunc("month", date_column.op("AT TIME ZONE")("UTC"))
     stmt = (
         select(month.label("month"), func.count().label("users"))
-        .where(User.forum == "ru", date_column.is_not(None))
+        .where(User.forum == forum, date_column.is_not(None))
         .group_by(month)
         .order_by(month)
     )
@@ -174,17 +179,17 @@ async def _count_users_by_month(session: AsyncSession, date_column) -> Sequence[
     return result.all()
 
 
-async def get_forum_monthly_inflow(session: AsyncSession) -> Sequence[Row[tuple]]:
+async def get_forum_monthly_inflow(session: AsyncSession, forum="ru") -> Sequence[Row[tuple]]:
     """Users who registered in month N (User.created_at)"""
-    return await _count_users_by_month(session, User.created_at)
+    return await _count_users_by_month(session, User.created_at, forum)
 
 
-async def get_forum_monthly_outflow(session: AsyncSession) -> Sequence[Row[tuple]]:
+async def get_forum_monthly_outflow(session: AsyncSession, forum="ru") -> Sequence[Row[tuple]]:
     """Users whose last visit was in month N (User.last_seen_at), i.e. who left"""
-    return await _count_users_by_month(session, User.last_seen_at)
+    return await _count_users_by_month(session, User.last_seen_at, forum)
 
 
-async def get_forum_monthly_topic_stats(session: AsyncSession) -> Sequence[
+async def get_forum_monthly_topic_stats(session: AsyncSession, forum="ru") -> Sequence[
     Row[tuple]]:
     stmt = (
         select(
@@ -193,9 +198,9 @@ async def get_forum_monthly_topic_stats(session: AsyncSession) -> Sequence[
             func.coalesce(func.sum(Topic.views), 0).label("views"),
             func.avg(Topic.posts_count).label("avg_posts"),
             func.count().label("topics"),
-            func.count().filter(Topic.category_id == NEWS_CATEGORY_ID).label("news"),
+            func.count().filter(Topic.category_id == NEWS_CATEGORY_IDS[forum]).label("news"),
         )
-        .where(Topic.forum == "ru")
+        .where(Topic.forum == forum)
         .group_by(TOPIC_MONTH_UTC)
         .order_by(TOPIC_MONTH_UTC)
     )
@@ -215,7 +220,9 @@ async def get_forum_monthly_implemented(session: AsyncSession, lang="ru") -> Seq
         select(SuggestionPatchnote.suggestion_id, func.min(Update.published_at).label("published_at"))
         .join(PatchNote, PatchNote.id == SuggestionPatchnote.patchnote_id)
         .join(Update, Update.id == PatchNote.update_id)
-        .where(SuggestionPatchnote.relation == "done", SuggestionPatchnote.scope == "вровень", Update.lang == lang)
+        .join(Suggestion, Suggestion.id == SuggestionPatchnote.suggestion_id)
+        .join(Topic, Topic.id == Suggestion.topic_id)
+        .where(*IMPLEMENTED, Update.lang == lang, Topic.forum == lang)
         .group_by(SuggestionPatchnote.suggestion_id)
         .subquery()
     )
@@ -249,7 +256,9 @@ async def get_achievement_counts(session: AsyncSession, lang="ru") -> Row[tuple]
         select(func.count(func.distinct(SuggestionPatchnote.patchnote_id)))
         .join(PatchNote, PatchNote.id == SuggestionPatchnote.patchnote_id)
         .join(Update, Update.id == PatchNote.update_id)
-        .where(*IMPLEMENTED, Update.lang == lang)
+        .join(Suggestion, Suggestion.id == SuggestionPatchnote.suggestion_id)
+        .join(Topic, Topic.id == Suggestion.topic_id)
+        .where(*IMPLEMENTED, Update.lang == lang, Topic.forum == lang)
         .scalar_subquery()
         .label("patchnotes_done"),
     )
@@ -269,7 +278,19 @@ async def get_tone_counts(session: AsyncSession) -> list[tuple[str, int]]:
     return [(tag, count) for tag, count in result.all()]
 
 
-async def get_monthly_activity(session: AsyncSession, user_id: int) -> list[AuthorMonth]:
+async def get_monthly_activity(
+    session: AsyncSession, user_id: int, forum="ru"
+) -> Sequence[AuthorMonth | Row[tuple]]:
+    if forum == "en":
+        month = cast(MONTH_UTC, Date)
+        stmt = (
+            select(month.label("year_month"), func.count().label("post_count"))
+            .where(Post.author_id == user_id, Post.forum == forum)
+            .group_by(month)
+            .order_by(month)
+        )
+        return (await session.execute(stmt)).all()
+
     stmt = (
         select(AuthorMonth)
         .where(AuthorMonth.author_id == user_id)
@@ -348,7 +369,7 @@ async def get_theme_messages(session: AsyncSession, user_id: int, part_id: int, 
     ]
 
 
-async def get_implemented_idea_rows(session: AsyncSession, user_id: int) -> Sequence[Row[tuple]]:
+async def get_implemented_idea_rows(session: AsyncSession, user_id: int, forum="ru") -> Sequence[Row[tuple]]:
     """
     Flat rows for the user's topics: one row per (idea, patch note line) the judge marked 'done' or
     'near', any scope, with Qwen's ce_score of the pair (None if it has no candidate row).
@@ -387,7 +408,8 @@ async def get_implemented_idea_rows(session: AsyncSession, user_id: int) -> Sequ
             SuggestionCandidate.suggestion_id == SuggestionPatchnote.suggestion_id,
             SuggestionCandidate.patchnote_id == SuggestionPatchnote.patchnote_id,
         ))
-        .where(User.id == user_id, SuggestionPatchnote.relation.in_(("done", "near")))
+        .where(User.id == user_id, Topic.forum == forum, Update.lang == forum,
+               SuggestionPatchnote.relation.in_(("done", "near")))
     )
     result = await session.execute(stmt)
     return result.all()
@@ -434,7 +456,7 @@ def _news_pair_conditions(filters: IdeaFilters | None):
     return (or_(*buckets), candidate)
 
 
-def _patchnote_authors(filters: IdeaFilters | None = None):
+def _patchnote_authors(filters: IdeaFilters | None = None, forum="ru"):
     """
     (patchnote_id, authors) for every patch note line with implemented ideas: how many players
     asked for it, i.e. distinct topic authors, site-hidden users left out. Lines without ideas are absent.
@@ -444,7 +466,7 @@ def _patchnote_authors(filters: IdeaFilters | None = None):
         .join(Suggestion, Suggestion.id == SuggestionPatchnote.suggestion_id)
         .join(Topic, Topic.id == Suggestion.topic_id)
         .join(User, User.id == Topic.author_id)
-        .where(*_news_pair_conditions(filters), PUBLIC_IDEA_AUTHOR)
+        .where(*_news_pair_conditions(filters), Topic.forum == forum, User.forum == forum, PUBLIC_IDEA_AUTHOR)
         .group_by(SuggestionPatchnote.patchnote_id)
         .subquery()
     )
@@ -479,7 +501,7 @@ async def get_updates_page(
     Each row also has how many patch note lines the update has and how many of them match players' ideas,
     the same rule that colours the lines on the news page (_patchnote_authors).
     """
-    authors = _patchnote_authors()
+    authors = _patchnote_authors(forum=lang)
     counts = (
         select(
             PatchNote.update_id,
@@ -509,10 +531,10 @@ async def get_updates_page(
     return result.all(), total
 
 
-async def get_home_stories(session: AsyncSession) -> dict:
+async def get_home_stories(session: AsyncSession, forum="ru") -> dict:
     """Latest update plus at most two strict matches, without a visibility cache."""
     updates = select(Update.id, Update.news_id, Update.title, Update.published_at).where(
-        Update.lang == "ru",
+        Update.lang == forum,
         select(1).where(PatchNote.update_id == Update.id).exists(),
     ).order_by(Update.published_at.desc(), Update.news_id.desc())
     latest = (await session.execute(updates.limit(1))).first()
@@ -539,7 +561,7 @@ async def get_home_stories(session: AsyncSession) -> dict:
             SuggestionCandidate.suggestion_id == Suggestion.id,
             SuggestionCandidate.patchnote_id == PatchNote.id,
         ))
-        .where(PUBLIC_IDEA_AUTHOR, SuggestionPatchnote.relation == "done",
+        .where(Topic.forum == forum, User.forum == forum, PUBLIC_IDEA_AUTHOR, SuggestionPatchnote.relation == "done",
                SuggestionPatchnote.scope == "вровень", SuggestionCandidate.ce_score >= 3,
                func.trim(PatchNote.proof) != "")
     )
@@ -568,10 +590,10 @@ async def get_news_blocks(session: AsyncSession, update_id: int) -> list[PatchBl
 
 
 async def get_news_patchnotes(
-    session: AsyncSession, update_id: int, filters: IdeaFilters | None = None
+    session: AsyncSession, update_id: int, filters: IdeaFilters | None = None, forum="ru"
 ) -> Sequence[Row[tuple]]:
     """Patch note lines of a news item, each with how many players asked for it (0 if nobody)"""
-    authors = _patchnote_authors(filters)
+    authors = _patchnote_authors(filters, forum)
     stmt = (
         select(
             PatchNote.id,
@@ -592,7 +614,7 @@ async def get_news_patchnotes(
 
 
 async def get_news_idea_authors(
-    session: AsyncSession, update_id: int, filters: IdeaFilters | None = None
+    session: AsyncSession, update_id: int, filters: IdeaFilters | None = None, forum="ru"
 ) -> Sequence[Row[tuple]]:
     """
     (patchnote_id, username, avatar_template, has_profile): every player whose implemented idea
@@ -604,13 +626,14 @@ async def get_news_idea_authors(
             SuggestionPatchnote.patchnote_id,
             User.username,
             User.avatar_template,
-            and_(User.forum == "ru", HAS_SUGGESTIONS, PUBLIC_USER).label("has_profile"),
+            and_(_has_suggestions(forum), PUBLIC_USER).label("has_profile"),
         )
         .join(PatchNote, PatchNote.id == SuggestionPatchnote.patchnote_id)
         .join(Suggestion, Suggestion.id == SuggestionPatchnote.suggestion_id)
         .join(Topic, Topic.id == Suggestion.topic_id)
         .join(User, User.id == Topic.author_id)
-        .where(PatchNote.update_id == update_id, *_news_pair_conditions(filters), PUBLIC_IDEA_AUTHOR)
+        .where(PatchNote.update_id == update_id, Topic.forum == forum, User.forum == forum,
+               *_news_pair_conditions(filters), PUBLIC_IDEA_AUTHOR)
         .distinct()
     )
     result = await session.execute(stmt)
@@ -618,7 +641,7 @@ async def get_news_idea_authors(
 
 async def get_patchnote_idea_rows(
     session: AsyncSession, patchnote_id: int, filters: IdeaFilters | None = None,
-    *, suggestion_id: int | None = None,
+    *, suggestion_id: int | None = None, forum="ru", check_update_language=False,
 ) -> Sequence[Row[tuple]]:
     """Matched ideas; an explicit shared pair bypasses display filters, never moderation."""
     conditions = _news_pair_conditions(filters) if suggestion_id is None else (
@@ -629,7 +652,7 @@ async def get_patchnote_idea_rows(
         select(
             User.id.label("author_id"),
             User.username,
-            and_(User.forum == "ru", HAS_SUGGESTIONS, PUBLIC_USER).label("has_profile"),
+            and_(_has_suggestions(forum), PUBLIC_USER).label("has_profile"),
             Topic.topic_id,
             Topic.id.label("topic_pk"),
             Topic.forum,
@@ -655,8 +678,13 @@ async def get_patchnote_idea_rows(
             SuggestionCandidate.suggestion_id == SuggestionPatchnote.suggestion_id,
             SuggestionCandidate.patchnote_id == SuggestionPatchnote.patchnote_id,
         ))
-        .where(SuggestionPatchnote.patchnote_id == patchnote_id, *conditions, PUBLIC_IDEA_AUTHOR)
+        .where(SuggestionPatchnote.patchnote_id == patchnote_id, Topic.forum == forum, User.forum == forum,
+               *conditions, PUBLIC_IDEA_AUTHOR)
     )
+    if check_update_language:
+        stmt = stmt.join(PatchNote, PatchNote.id == SuggestionPatchnote.patchnote_id).join(
+            Update, Update.id == PatchNote.update_id
+        ).where(Update.lang == forum)
     result = await session.execute(stmt)
     return result.all()
 
@@ -665,10 +693,16 @@ async def get_patchnote_idea_rows(
 Pair = tuple[int, int]  # (suggestion_id, patchnote_id)
 
 
-async def pair_exists(session: AsyncSession, suggestion_id: int, patchnote_id: int) -> bool:
+async def pair_exists(session: AsyncSession, suggestion_id: int, patchnote_id: int, forum="ru") -> bool:
     """Whether the judge matched this idea with this line at all, so votes can't be cast on made-up pairs"""
-    stmt = select(SuggestionPatchnote.id).where(
-        SuggestionPatchnote.suggestion_id == suggestion_id, SuggestionPatchnote.patchnote_id == patchnote_id
+    stmt = (
+        select(SuggestionPatchnote.id)
+        .join(Suggestion, Suggestion.id == SuggestionPatchnote.suggestion_id)
+        .join(Topic, Topic.id == Suggestion.topic_id)
+        .join(PatchNote, PatchNote.id == SuggestionPatchnote.patchnote_id)
+        .join(Update, Update.id == PatchNote.update_id)
+        .where(SuggestionPatchnote.suggestion_id == suggestion_id, SuggestionPatchnote.patchnote_id == patchnote_id,
+               Topic.forum == forum, Update.lang == forum)
     )
     return (await session.execute(stmt.limit(1))).first() is not None
 
@@ -850,7 +884,51 @@ async def get_top_pages(
     return result.all()
 
 
-async def get_leaders(session: AsyncSession, month_from: date | None, month_to: date | None) -> dict[str, Row[tuple]]:
+def _forum_month_stats(forum, user_ids=None):
+    if forum == "ru":
+        return user_month_stats
+
+    post_month = cast(MONTH_UTC, Date)
+    topic_month = cast(TOPIC_MONTH_UTC, Date)
+    posts = (
+        select(
+            Post.author_id.label("user_id"),
+            post_month.label("month"),
+            func.count().label("posts"),
+            literal(0).label("topics"),
+            func.count().filter(Post.tag.in_(("friendly", "deescalate"))).label("kind_posts"),
+            func.count(Post.tag).label("tagged_posts"),
+            func.count().filter(Post.post_number > 1).label("replies"),
+            func.coalesce(func.sum(Post.like_count).filter(Post.post_number > 1), 0).label("reply_likes"),
+            func.coalesce(func.sum(Post.like_count), 0).label("likes"),
+        )
+        .where(Post.forum == forum, Post.author_id.is_not(None))
+        .group_by(Post.author_id, post_month)
+    )
+    topics = (
+        select(
+            Topic.author_id.label("user_id"),
+            topic_month.label("month"),
+            literal(0).label("posts"),
+            func.count().label("topics"),
+            literal(0).label("kind_posts"),
+            literal(0).label("tagged_posts"),
+            literal(0).label("replies"),
+            literal(0).label("reply_likes"),
+            literal(0).label("likes"),
+        )
+        .where(Topic.forum == forum, Topic.author_id.is_not(None))
+        .group_by(Topic.author_id, topic_month)
+    )
+    if user_ids is not None:
+        posts = posts.where(Post.author_id.in_(user_ids))
+        topics = topics.where(Topic.author_id.in_(user_ids))
+    return union_all(posts, topics).subquery()
+
+
+async def get_leaders(
+    session: AsyncSession, month_from: date | None, month_to: date | None, forum="ru"
+) -> dict[str, Row[tuple]]:
     """Leader of each nomination over the months [month_from, month_to], keyed by nomination.
 
     Counters (posts, topics) are plain sums. Kindness and influence are ratios, and a ratio
@@ -859,8 +937,8 @@ async def get_leaders(session: AsyncSession, month_from: date | None, month_to: 
     in the same period, so "too little data" adapts to the slider window by itself.
     Ties go to the lowest user id. A nomination with nobody scoring above zero is left out.
     """
-    stats = user_month_stats.c
-    conditions = [PUBLIC_USER]
+    stats = _forum_month_stats(forum).c
+    conditions = [User.forum == forum, User.username.is_not(None), PUBLIC_USER]
     if month_to is not None:
         conditions.append(stats.month <= month_to)
     if month_from is not None:
@@ -893,25 +971,25 @@ async def get_leaders(session: AsyncSession, month_from: date | None, month_to: 
         "kind": smoothed(period.c.kind_posts, period.c.tagged_posts),
         "influence": smoothed(period.c.reply_likes, period.c.replies),
     }
-    leaders = {}
+    nominees = []
     for nomination, score in scores.items():
-        stmt = (
-            select(User.username, User.avatar_template)
+        winner = (
+            select(literal(nomination).label("nomination"), User.username, User.avatar_template)
             .join(period, period.c.user_id == User.id)
             .where(score > 0)
             .order_by(score.desc(), User.id)
             .limit(1)
+            .subquery()
         )
-        row = (await session.execute(stmt)).first()
-        if row is not None:
-            leaders[nomination] = row
-    return leaders
+        nominees.append(select(winner))
+    rows = (await session.execute(union_all(*nominees))).all()
+    return {row.nomination: row for row in rows}
 
 
 
-async def get_player_totals(session: AsyncSession, user_id: int) -> Row[tuple]:
+async def get_player_totals(session: AsyncSession, user_id: int, forum="ru") -> Row[tuple]:
     """Posts, topics and likes of one player over all available months: the same sums the players catalog shows"""
-    stats = user_month_stats.c
+    stats = _forum_month_stats(forum, (user_id,)).c
     stmt = select(
         func.coalesce(func.sum(stats.posts), 0).label("posts"),
         func.coalesce(func.sum(stats.topics), 0).label("topics"),
@@ -919,7 +997,7 @@ async def get_player_totals(session: AsyncSession, user_id: int) -> Row[tuple]:
     ).where(stats.user_id == user_id)
     return (await session.execute(stmt)).one()
 
-def _players(*, include_hidden: bool = False):
+def _players(*, include_hidden: bool = False, forum="ru"):
     """
     One row per player with a profile, hidden ones left out, and the totals the catalog shows.
     Posts, topics and likes come from all available months in user_month_stats.
@@ -927,8 +1005,8 @@ def _players(*, include_hidden: bool = False):
     keeps only its lowest-numbered line (build_architect_topics drops near-duplicates that way),
     then distinct (news, line) pairs are counted (summarize_architect_topics).
     """
-    eligible = select(User.id).where(User.forum == "ru", HAS_SUGGESTIONS).cte("eligible_players")
-    stats = user_month_stats.c
+    eligible = select(User.id).where(User.forum == forum, _has_suggestions(forum)).cte("eligible_players")
+    stats = _forum_month_stats(forum, select(eligible.c.id)).c
     activity = (
         select(
             stats.user_id,
@@ -952,7 +1030,7 @@ def _players(*, include_hidden: bool = False):
         .join(PatchNote, PatchNote.id == SuggestionPatchnote.patchnote_id)
         # inner join like get_implemented_idea_rows: a line whose news isn't imported isn't on the profile either
         .join(Update, Update.id == PatchNote.update_id)
-        .where(*IMPLEMENTED)
+        .where(*IMPLEMENTED, Topic.forum == forum, Update.lang == forum)
         .group_by(Topic.author_id, Suggestion.id, PatchNote.update_id)
         .subquery()
     )
@@ -982,9 +1060,9 @@ def _players(*, include_hidden: bool = False):
     )
 
 
-async def _load_catalog_totals(session: AsyncSession) -> dict[int, dict[str, int]]:
+async def _load_catalog_totals(session: AsyncSession, forum="ru") -> dict[int, dict[str, int]]:
     # Snapshot-only counters. Never cache live visibility or per-visitor permutations.
-    players = _players(include_hidden=True)
+    players = _players(include_hidden=True, forum=forum)
     rows = (await session.execute(select(
         players.c.user_id, players.c.posts, players.c.topics, players.c.likes, players.c.ideas,
     ))).all()
@@ -992,8 +1070,8 @@ async def _load_catalog_totals(session: AsyncSession) -> dict[int, dict[str, int
             for row in rows}
 
 
-async def _catalog_players(session: AsyncSession, filters: PlayerFilters, descending_name=False):
-    totals = await catalog_cache.get_or_load("totals", lambda: _load_catalog_totals(session))
+async def _catalog_players(session: AsyncSession, filters: PlayerFilters, descending_name=False, forum="ru"):
+    totals = await catalog_cache.get_or_load(("totals", forum), lambda: _load_catalog_totals(session, forum))
     eligible = {
         user_id: stats for user_id, stats in totals.items()
         if (filters.posts_min is None or stats["posts"] >= filters.posts_min)
@@ -1007,7 +1085,7 @@ async def _catalog_players(session: AsyncSession, filters: PlayerFilters, descen
     # and random picks. A concurrent admin hide cannot be resurrected by a cache fill.
     name = User.username.collate("und-x-icu")
     stmt = select(User.id, User.username, User.avatar_template, User.created_at, User.last_seen_at).where(
-        User.id.in_(eligible), PUBLIC_USER,
+        User.id.in_(eligible), User.forum == forum, User.username.is_not(None), PUBLIC_USER,
     ).order_by(name.desc() if descending_name else name.asc(), User.username, User.id)
     users = (await session.execute(stmt)).all()
     return [SimpleNamespace(**row._mapping, **eligible[row.id]) for row in users]
@@ -1020,9 +1098,10 @@ async def get_players_page(
     descending: bool,
     offset: int,
     limit: int,
+    forum="ru",
 ) -> tuple[Sequence, int]:
     """Aggregate the snapshot once; filter small totals and check live visibility each time."""
-    rows = await _catalog_players(session, filters, descending_name=sort == "name" and descending)
+    rows = await _catalog_players(session, filters, descending_name=sort == "name" and descending, forum=forum)
     if sort != "name":
         column = {"registered": "created_at", "last_seen": "last_seen_at"}.get(sort, sort)
         # Stable sort keeps the DB's ICU nickname order for ties, NULL dates last both ways.
@@ -1032,6 +1111,6 @@ async def get_players_page(
     return rows[offset:offset + limit], len(rows)
 
 
-async def pick_random_player(session: AsyncSession, filters: PlayerFilters) -> str | None:
-    rows = await _catalog_players(session, filters)
+async def pick_random_player(session: AsyncSession, filters: PlayerFilters, forum="ru") -> str | None:
+    rows = await _catalog_players(session, filters, forum=forum)
     return random.choice(rows).username if rows else None

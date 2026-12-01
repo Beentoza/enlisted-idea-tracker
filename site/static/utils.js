@@ -11,7 +11,7 @@ function pluralize(count, forms) {
 
 // "2021-01-17" -> "17.01.2021"
 function formatDate(isoDate) {
-    return isoDate.split("-").reverse().join(".");
+    return siteLanguage === "en" ? isoDate : isoDate.split("-").reverse().join(".");
 }
 
 function makeLink(href, text, external) {

@@ -1,12 +1,17 @@
+{% from "_locale.html" import t with context %}
 {# Left navigation shared by every page with tabs. Pages that don't pass section_2_visible
    (the player page, which *is* section 2) always show that tab. #}
 <nav class="tab-buttons">
     {# the search belongs to section 2, so it goes away together with that section #}
     {% if section_2_visible | default(true) %}{% include "_player_search.html" %}{% endif %}
-    {% if section_1_visible %}<button class="tab-btn" data-tab="1">Статистика форума</button>{% endif %}
-    {% if section_2_visible | default(true) %}<button class="tab-btn" data-tab="2">Игроки</button>{% endif %}
-    {% if section_3_visible %}<button class="tab-btn" data-tab="3">Идеи в обновлениях</button>{% endif %}
-    {% if section_4_visible %}<button class="tab-btn" data-tab="4">Сводка</button>{% endif %}
-    <button class="tab-btn" data-tab="0">О сайте</button>
+    {% if section_1_visible %}<button class="tab-btn" data-tab="1">{{ t('Статистика форума', 'Forum statistics') }}</button>{% endif %}
+    {% if section_2_visible | default(true) %}<button class="tab-btn" data-tab="2">{{ t('Игроки', 'Players') }}</button>{% endif %}
+    {% if section_3_visible %}<button class="tab-btn" data-tab="3">{{ t('Идеи в обновлениях', 'Ideas in updates') }}</button>{% endif %}
+    {% if section_4_visible %}<button class="tab-btn" data-tab="4">{{ t('Сводка', 'Summary') }}</button>{% endif %}
+    <button class="tab-btn" data-tab="0">{{ t('О сайте', 'About') }}</button>
+    {% if site_lang == "en" %}
+    <a class="tab-btn tab-btn-admin" href="/?tab=5">Admin panel</a>
+    {% else %}
     <button class="tab-btn tab-btn-admin" data-tab="5">Админская панель</button>
+    {% endif %}
 </nav>

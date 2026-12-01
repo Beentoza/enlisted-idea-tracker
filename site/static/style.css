@@ -36,6 +36,45 @@ body.no-menu {
     align-items: flex-start;
 }
 
+.language-switch {
+    position: absolute;
+    top: 24px;
+    right: max(16px, var(--page-offset));
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid #383838;
+    border-radius: 6px;
+    background: #181818;
+    font-size: 13px;
+}
+
+.language-switch > * {
+    padding: 5px 8px;
+    border-radius: 3px;
+}
+
+.language-switch .language-switch-divider {
+    padding-inline: 0;
+    color: #777;
+}
+
+.language-switch a {
+    color: #b0b0b0;
+    text-decoration: none;
+}
+
+.language-switch a:hover,
+.language-switch a:focus-visible {
+    color: #e0e0e0;
+    background: #242424;
+}
+
+.language-switch [aria-current] {
+    color: #a8c8ff;
+    background: #262f40;
+}
+
 /* several tabs center themselves with "margin: N auto 0"; in a column flex box auto side margins
    still center, so they are reset here to keep every tab on the shared left edge */
 .home-page > .tab-target {
@@ -67,6 +106,7 @@ body.no-menu {
     color: #b0b0b0;
     cursor: pointer;
     border-radius: 6px;
+    text-decoration: none;
 }
 
 .tab-btn:hover {

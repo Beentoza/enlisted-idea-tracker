@@ -1,52 +1,61 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="{{ site_lang | default('ru') }}" data-site-language="{{ site_lang | default('ru') }}">
+{% from "_locale.html" import t, day, count with context %}
 <head>
     <meta charset="UTF-8">
     <title>{{ nickname }} — Forum Stats</title>
     <link rel="stylesheet" href="{{ static_url("style.css") }}">
 </head>
 <body>
+    {% set switch_tab = "2" %}
+    {% include "_language_switch.html" %}
     <div class="profile">
         {% include "_sidebar.html" %}
 
         <div class="tab-target" data-tab-target="2" id="profile-content">
             <header class="profile-header">
                 <div class="profile-avatar-column">
-                    <a class="page-back" data-back href="/?tab=2" aria-label="Назад" title="Назад"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6M8 12h12"/></svg></a>
+                    <a class="page-back" data-back href="{{ site_prefix | default('') }}/?tab=2" aria-label="{{ t('Назад', 'Back') }}" title="{{ t('Назад', 'Back') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6M8 12h12"/></svg></a>
                     <img class="avatar" src="{{ avatar_url }}" alt="{{ nickname }}">
                 </div>
                 <div class="profile-identity">
                     <div class="profile-name-row">
                         <h1>{{ nickname }}</h1>
-                        <button id="pin-btn" class="pin-btn" type="button" data-nickname="{{ nickname }}" aria-label="Закрепить профиль">📌</button>
+                        <button id="pin-btn" class="pin-btn" type="button" data-nickname="{{ nickname }}" aria-label="{{ t('Закрепить профиль', 'Pin profile') }}">📌</button>
                     </div>
                     <div class="profile-meta">
                         <span>{{ account }}</span>
-                        {% if registered_at %}<span>Регистрация: {{ registered_at }}</span>{% endif %}
-                        {% if last_seen_at %}<span>Последний визит: {{ last_seen_at }}</span>{% endif %}
-                        <span>Идей в игре: {{ architect_summary.done }}</span>
+                        {% if registered_at %}<span>{{ t('Регистрация', 'Joined') }}: {{ registered_at }}</span>{% endif %}
+                        {% if last_seen_at %}<span>{{ t('Последний визит', 'Last seen') }}: {{ last_seen_at }}</span>{% endif %}
+                        <span>{{ t('Идей в игре', 'Ideas in the game') }}: {{ architect_summary.done }}</span>
                     </div>
                 </div>
             </header>
 
             {# Russian plural endings: 1 день / 2 дня / 5 дней, из 1 идеи / из 8 идей #}
-            {% macro days_word(n) %}{% if n % 10 == 1 and n % 100 != 11 %}день{% elif n % 10 in [2, 3, 4] and n % 100 not in [12, 13, 14] %}дня{% else %}дней{% endif %}{% endmacro %}
-            {% macro ideas_word(n) %}{% if n % 10 == 1 and n % 100 != 11 %}идеи{% else %}идей{% endif %}{% endmacro %}
+            {% macro days_word(n) %}{% if site_lang == "en" %}{{ count(n, 'day', 'days') }}{% elif n % 10 == 1 and n % 100 != 11 %}день{% elif n % 10 in [2, 3, 4] and n % 100 not in [12, 13, 14] %}дня{% else %}дней{% endif %}{% endmacro %}
+            {% macro ideas_word(n) %}{% if site_lang == "en" %}{{ count(n, 'idea', 'ideas') }}{% elif n % 10 == 1 and n % 100 != 11 %}идеи{% else %}идей{% endif %}{% endmacro %}
+            {% set match_labels = {
+                "exact": t("Реализовано полностью", "Fully implemented"),
+                "part": t("Предложение шире (реализовано частично)", "Part of the suggestion was implemented"),
+                "wide": t("Правка шире (идея — часть патчноута)", "The suggestion is part of a broader change"),
+                "near": t("Похожее изменение", "Similar change")
+            } %}
 
             <div class="profile-tabs-row">
-            <div class="profile-tabs" role="tablist" aria-label="Разделы профиля">
-                <button type="button" id="profile-ideas-tab" class="profile-tab active" role="tab" aria-selected="true" aria-controls="profile-ideas">Идеи в игре</button>
-                <button type="button" id="profile-chart-tab" class="profile-tab" role="tab" aria-selected="false" aria-controls="profile-chart" tabindex="-1">График</button>
+            <div class="profile-tabs" role="tablist" aria-label="{{ t('Разделы профиля', 'Profile sections') }}">
+                <button type="button" id="profile-ideas-tab" class="profile-tab active" role="tab" aria-selected="true" aria-controls="profile-ideas">{{ t('Идеи в игре', 'Ideas in the game') }}</button>
+                <button type="button" id="profile-chart-tab" class="profile-tab" role="tab" aria-selected="false" aria-controls="profile-chart" tabindex="-1">{{ t('График', 'Activity') }}</button>
             </div>
             {% if idea_rows %}
             <div class="architect-controls" id="architect-controls">
-                <button id="architect-toggle" class="theme-toggle-btn architect-toggle-btn">Свернуть все</button>
+                <button id="architect-toggle" class="theme-toggle-btn architect-toggle-btn">{{ t('Свернуть все', 'Collapse all') }}</button>
                 <span class="architect-info">
-                    <button type="button" class="info-btn" aria-label="Как найдены идеи в игре" aria-describedby="architect-help">i</button>
-                    <span id="architect-help" class="architect-tooltip" role="tooltip">Каждая тема была поделена на идеи и для каждой идеи искали подходящие патчноуты.</span>
+                    <button type="button" class="info-btn" aria-label="{{ t('Как найдены идеи в игре', 'How ideas were matched') }}" aria-describedby="architect-help">i</button>
+                    <span id="architect-help" class="architect-tooltip" role="tooltip">{{ t('Каждая тема была поделена на идеи и для каждой идеи искали подходящие патчноуты.', 'Each topic was split into individual ideas and searched for matching patch notes.') }}</span>
                 </span>
                 <button type="button" class="theme-toggle-btn architect-gear{% if filters_changed %} active{% endif %}"
-                        popovertarget="architect-settings" aria-label="Какие идеи показывать" title="Какие идеи показывать">⚙&#xFE0E;</button>
+                        popovertarget="architect-settings" aria-label="{{ t('Какие идеи показывать', 'Ideas to show') }}" title="{{ t('Какие идеи показывать', 'Ideas to show') }}">⚙&#xFE0E;</button>
             </div>
             {% endif %}
             </div>
@@ -55,8 +64,10 @@
             {% if idea_rows %}
             {# Shared settings are saved only by the Apply button. #}
             <div id="architect-settings" class="architect-settings" popover>
-                <div class="architect-settings-title">Какие идеи показывать</div>
-                {% for key, label in [("part", "Реализована частично"), ("wide", "Идея является частью патчноута"), ("near", "Похожее изменение")] %}
+                <div class="architect-settings-title">{{ t('Какие идеи показывать', 'Ideas to show') }}</div>
+                {% for key, label in [("part", t("Реализована частично", "Partially implemented")),
+                                       ("wide", t("Идея является частью патчноута", "Part of a broader change")),
+                                       ("near", match_labels["near"])] %}
                     <label class="architect-switch architect-switch-{{ key }}">
                         <span>{{ label }}</span>
                         <input type="checkbox" class="architect-show" value="{{ key }}"
@@ -65,10 +76,10 @@
                 {% endfor %}
                 <div class="architect-score">
                     <div class="architect-score-head">
-                        <span>Строгость подбора</span>
+                        <span>{{ t('Строгость подбора', 'Match strictness') }}</span>
                         <span id="architect-score-value">{{ "%g" | format(min_score) }}</span>
                     </div>
-                    <div class="architect-score-hint">(меньше число — меньше точность)</div>
+                    <div class="architect-score-hint">{{ t('(меньше число — меньше точность)', '(lower values allow less precise matches)') }}</div>
                     {# by position, not by value: the steps are uneven (2, 2.5, 3, 4, 5) #}
                     <input type="range" id="architect-score" min="0" max="{{ min_scores | length - 1 }}" step="1"
                            value="{{ min_scores.index(min_score) }}" data-scores='{{ min_scores | tojson }}'>
@@ -76,7 +87,7 @@
                         {% for score in min_scores %}<span>{{ score }}</span>{% endfor %}
                     </div>
                 </div>
-                <button type="button" id="profile-settings-apply" class="axes-help-close">Применить</button>
+                <button type="button" id="profile-settings-apply" class="axes-help-close">{{ t('Применить', 'Apply') }}</button>
             </div>
             <div class="architect-list">
                 {% for topic in architect_topics %}
@@ -84,8 +95,8 @@
                         <summary>
                             <span class="architect-topic-title">{{ topic.title }}</span>
                             {# a link inside <summary> opens the topic instead of toggling the block #}
-                            <a class="architect-link" href="{{ forum_topic_urls[topic.forum].format(topic.topic_id) }}" target="_blank" rel="noopener" title="Открыть тему на форуме">↗</a>
-                            <span class="architect-topic-count">{{ topic.done }} из {{ topic.total }} {{ ideas_word(topic.total) }}</span>
+                            <a class="architect-link" href="{{ forum_topic_urls[topic.forum].format(topic.topic_id) }}" target="_blank" rel="noopener" title="{{ t('Открыть тему на форуме', 'Open forum topic') }}">↗</a>
+                            <span class="architect-topic-count">{{ topic.done }} {{ t('из', 'of') }} {{ topic.total }} {{ ideas_word(topic.total) }}</span>
                         </summary>
                         {% for idea in topic.ideas %}
                             <div class="architect-idea">
@@ -93,19 +104,19 @@
                                     <span class="architect-idea-text">{{ idea.text }}</span>
                                     {# the longer it took, the dimmer: up to a quarter / a year / two years / more #}
                                     {% set days_level = 1 if idea.days <= 90 else 2 if idea.days <= 365 else 3 if idea.days <= 730 else 4 %}
-                                    <span class="architect-idea-days architect-days-{{ days_level }}">через {{ idea.days }} {{ days_word(idea.days) }}</span>
+                                    <span class="architect-idea-days architect-days-{{ days_level }}">{{ t('через', 'after') }} {{ idea.days }} {{ days_word(idea.days) }}</span>
                                 </div>
                                 {% for news in idea.news %}
                                     <div class="architect-news architect-news-{{ news.bucket }}">
                                         <div class="architect-news-meta">
                                             {# our news page, scrolled to this line with its card open (see news.js) #}
-                                            <a href="/news/{{ news.news_id }}?lang={{ news.lang }}#pn-{{ news.patchnote_id }}">{{ news.title }}</a>
-                                            · {{ news.published_at.strftime("%d.%m.%Y") }}
+                                            <a href="{{ site_prefix | default('') }}/news/{{ news.news_id }}?lang={{ news.lang }}#pn-{{ news.patchnote_id }}">{{ news.title }}</a>
+                                            · {{ day(news.published_at) }}
                                         </div>
                                         <div class="match-details">
-                                            <span class="match-kind">{{ {"exact": "Реализовано полностью", "part": "Предложение шире (реализовано частично)", "wide": "Правка шире (идея — часть патчноута)", "near": "Похожее изменение"}[news.bucket] }}</span>
-                                            <span class="match-score" title="Оценка релевантности пары Qwen; не вероятность">score: {{ ("%.2f" | format(news.ce_score)).rstrip("0").rstrip(".") if news.ce_score is not none else "нет оценки" }}</span>
-                                            <span class="pair-link-holder" data-pair-link="/news/{{ news.news_id }}?lang={{ news.lang }}" data-suggestion="{{ idea.suggestion_id }}" data-patchnote="{{ news.patchnote_id }}"></span>
+                                            <span class="match-kind">{{ match_labels[news.bucket] }}</span>
+                                            <span class="match-score" title="{{ t('Оценка релевантности пары Qwen; не вероятность', 'Qwen relevance score') }}">score: {{ ("%.2f" | format(news.ce_score)).rstrip("0").rstrip(".") if news.ce_score is not none else t("нет оценки", "unavailable") }}</span>
+                                            <span class="pair-link-holder" data-pair-link="{{ site_prefix | default('') }}/news/{{ news.news_id }}?lang={{ news.lang }}" data-suggestion="{{ idea.suggestion_id }}" data-patchnote="{{ news.patchnote_id }}"></span>
                                         </div>
                                         <div class="architect-news-text">{{ news.patchnote }}</div>
                                         {# the buttons are drawn by votes.js, the same ones as in the news page card #}
@@ -118,14 +129,14 @@
                         {% endfor %}
                     </details>
                 {% else %}
-                    <p class="architect-note">Нет идей при таком фильтре.</p>
+                    <p class="architect-note">{{ t('Нет идей при таком фильтре.', 'No ideas match these filters.') }}</p>
                 {% endfor %}
             </div>
             {% if architect_topics | length > 10 %}
-                <button id="architect-more" class="theme-toggle-btn">Показать ещё ({{ architect_topics | length - 10 }})</button>
+                <button id="architect-more" class="theme-toggle-btn">{{ t('Показать ещё', 'Show more') }} ({{ architect_topics | length - 10 }})</button>
             {% endif %}
             {% else %}
-            <p class="architect-note">Пока нет идей в игре.</p>
+            <p class="architect-note">{{ t('Пока нет идей в игре.', 'No matching ideas yet.') }}</p>
             {% endif %}
             </section>
             <section id="profile-chart" role="tabpanel" aria-labelledby="profile-chart-tab" hidden>
@@ -133,17 +144,17 @@
                 {% if radar_enabled %}
                 <div class="personality-box">
                     {# popover: the browser itself opens it on a tap, closes it on a tap outside or Esc, no JS #}
-                    <h2>Личность <button type="button" class="info-btn" popovertarget="axes-help" aria-label="Что значат оси">i</button></h2>
+                    <h2>{{ t('Личность', 'Personality') }} <button type="button" class="info-btn" popovertarget="axes-help" aria-label="{{ t('Что значат оси', 'What the axes mean') }}">i</button></h2>
                     <canvas id="personality-radar"></canvas>
                     <div id="axes-help" class="axes-help" popover>
-                        <p class="axes-help-intro">По каждой оси игрок получает от 0 до 100.</p>
+                        <p class="axes-help-intro">{{ t('По каждой оси игрок получает от 0 до 100.', 'Each axis ranges from 0 to 100.') }}</p>
                         <dl>
                             {% for label, text in axis_hints %}
                             <dt>{{ label }}</dt>
-                            <dd{% if not text %} class="soon"{% endif %}>{{ text or "Пояснение появится скоро" }}</dd>
+                            <dd{% if not text %} class="soon"{% endif %}>{{ text or t("Пояснение появится скоро", "Explanation coming soon") }}</dd>
                             {% endfor %}
                         </dl>
-                        <button type="button" class="axes-help-close" popovertarget="axes-help" popovertargetaction="hide">Понятно</button>
+                        <button type="button" class="axes-help-close" popovertarget="axes-help" popovertargetaction="hide">{{ t('Понятно', 'Got it') }}</button>
                     </div>
                 </div>
                 {% endif %}
@@ -151,23 +162,23 @@
                 {# Detailed statistics follow the implemented ideas. #}
                 <div class="player-info-box">
                     <dl class="player-info">
-                        <dt>Сообщений</dt><dd>{{ totals.posts | thousands }}</dd>
-                        <dt>Тем</dt><dd>{{ totals.topics | thousands }}</dd>
-                        <dt>Лайков</dt><dd>{{ totals.likes | thousands }}</dd>
+                        <dt>{{ t('Сообщений', 'Posts') }}</dt><dd>{{ totals.posts | thousands }}</dd>
+                        <dt>{{ t('Тем', 'Topics') }}</dt><dd>{{ totals.topics | thousands }}</dd>
+                        <dt>{{ t('Лайков', 'Likes') }}</dt><dd>{{ totals.likes | thousands }}</dd>
                     </dl>
                 </div>
             </div>
 
 
             {% if activity_chart_enabled %}
-            <h2 class="section-heading">Активность за весь период</h2>
+            <h2 class="section-heading">{{ t('Активность за весь период', 'All-time activity') }}</h2>
             {% set max_index = (activity_labels|length - 1) if activity_labels else 0 %}
             {# review item 16, an experiment: the date slider sits in the chart's own card, right under
                the X axis, so it's plain what it moves #}
             <div class="chart-card">
                 <div class="activity-box">
-                    <h2>Сообщений по месяцам</h2>
-                    {% if patch_marks %}<p class="chart-legend"><span class="patch-mark-sample">▼</span> вышло обновление с идеями игрока</p>{% endif %}
+                    <h2>{{ t('Сообщений по месяцам', 'Monthly posts') }}</h2>
+                    {% if patch_marks %}<p class="chart-legend"><span class="patch-mark-sample">▼</span> {{ t('вышло обновление с идеями игрока', 'update matches this player’s ideas') }}</p>{% endif %}
                     {# the canvas gets a box of its own: Chart.js sizes it to its parent, and with the title
                        and legend in that parent it grew past the card, into the slider #}
                     <div class="chart-canvas-wrap"><canvas id="activity-chart"></canvas></div>
@@ -189,7 +200,7 @@
             {% endif %}
 
             {% if theme_records %}
-            <button id="theme-toggle" class="theme-toggle-btn" aria-expanded="false" aria-controls="theme-list">Краткая сводка</button>
+            <button id="theme-toggle" class="theme-toggle-btn" aria-expanded="false" aria-controls="theme-list">{{ t('Краткая сводка', 'Summary') }}</button>
 
             <div id="theme-list" class="theme-list hidden">
                 {% for month_group in theme_records %}
@@ -220,6 +231,7 @@
     </div>
 
     <script src="{{ static_url("idea-filters.js") }}"></script>
+    <script src="{{ static_url("locale.js") }}"></script>
     <script src="{{ static_url("navigation.js") }}"></script>
     <script src="{{ static_url("search.js") }}"></script>
     <script src="{{ static_url("utils.js") }}"></script>
@@ -297,7 +309,7 @@
             data: {
                 labels: currentLabels,
                 datasets: [{
-                    label: "Сообщений",
+                    label: siteText("Сообщений", "Posts"),
                     data: activityValues.slice(),
                     fill: true,
                     tension: 0.3,
@@ -308,7 +320,7 @@
                     // no dots on empty months, otherwise long breaks turn into a row of green beads
                     pointRadius: function (context) { return context.raw > 0 ? 5 : 0; },
                 }, {
-                    label: "Обновления",
+                    label: siteText("Обновления", "Updates"),
                     data: markValues.slice(),
                     // its own hidden 0..1 axis: the ▼ sits on the top edge whatever the message counts are
                     yAxisID: "marks",
@@ -357,7 +369,7 @@
                             label: function (context) {
                                 if (context.datasetIndex !== 1) return undefined;
                                 return patchMarks[context.label].map(function (news) {
-                                    return news.title + ": " + news.ideas + " " + pluralize(news.ideas, ["идея", "идеи", "идей"]);
+                                    return news.title + ": " + news.ideas + " " + sitePlural(news.ideas, ["идея", "идеи", "идей"], ["idea", "ideas"]);
                                 });
                             },
                         },
@@ -421,7 +433,7 @@
             list.classList.toggle("hidden");
             const expanded = !list.classList.contains("hidden");
             this.setAttribute("aria-expanded", String(expanded));
-            this.textContent = expanded ? "Скрыть сводку" : "Краткая сводка";
+            this.textContent = expanded ? siteText("Скрыть сводку", "Hide summary") : siteText("Краткая сводка", "Summary");
         });
 
         const profileTabs = Array.from(document.querySelectorAll('.profile-tab'));
@@ -468,7 +480,7 @@
         // the label follows the actual state, so topics opened or closed by hand are taken into account too
         function syncArchitectToggle() {
             const anyClosed = visibleArchitectTopics().some(function (el) { return !el.open; });
-            architectToggle.textContent = anyClosed ? "Раскрыть все" : "Свернуть все";
+            architectToggle.textContent = anyClosed ? siteText("Раскрыть все", "Expand all") : siteText("Свернуть все", "Collapse all");
         }
 
         if (architectToggle) {

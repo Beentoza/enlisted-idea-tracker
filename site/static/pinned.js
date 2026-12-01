@@ -2,7 +2,7 @@
 // left of the dice in the menu that leads back to it. One nickname, saved in this browser only:
 // the server never needs it, so no cookie that would ride along with every request.
 (() => {
-    const STORAGE_KEY = "pinnedPlayer";
+    const STORAGE_KEY = siteLanguage === "en" ? "pinnedPlayer.en" : "pinnedPlayer";
     const menuLink = document.getElementById("pinned-player");
     const pinButton = document.getElementById("pin-btn");
 
@@ -32,8 +32,8 @@
         if (!menuLink) return;
         menuLink.classList.toggle("hidden", !nickname);
         if (nickname) {
-            menuLink.href = `/player/${encodeURIComponent(nickname)}`;
-            menuLink.title = `Закреплённый профиль: ${nickname}`;
+            menuLink.href = siteUrl(`/player/${encodeURIComponent(nickname)}`);
+            menuLink.title = `${siteText("Закреплённый профиль:", "Pinned profile:")} ${nickname}`;
         }
     }
 
@@ -42,8 +42,8 @@
         const pinned = nickname === pinButton.dataset.nickname;
         pinButton.classList.toggle("active", pinned);
         // no words on the button: the state is the frame and the pin's brightness, the words go to the tooltip
-        pinButton.title = pinned ? "Профиль закреплён. Нажми, чтобы открепить" : "Закрепить: ссылка появится в меню слева от кубика";
-        pinButton.setAttribute("aria-label", pinned ? "Открепить профиль" : "Закрепить профиль");
+        pinButton.title = pinned ? siteText("Профиль закреплён. Нажми, чтобы открепить", "Profile pinned. Select to unpin.") : siteText("Закрепить: ссылка появится в меню слева от кубика", "Pin this profile to the sidebar.");
+        pinButton.setAttribute("aria-label", pinned ? siteText("Открепить профиль", "Unpin profile") : siteText("Закрепить профиль", "Pin profile"));
         pinButton.setAttribute("aria-pressed", pinned);
     }
 

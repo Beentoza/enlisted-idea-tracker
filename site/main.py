@@ -38,8 +38,6 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 #adding routers
 app.include_router(auth_router)
 app.include_router(admin.router)
-app.include_router(architect.router)
-app.include_router(catalog.router)
-app.include_router(forum.router)
-app.include_router(players.router)
-app.include_router(search.router)
+for router in (architect.router, catalog.router, forum.router, players.router, search.router):
+    app.include_router(router)
+    app.include_router(router, prefix="/en")

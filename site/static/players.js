@@ -12,7 +12,7 @@
     const filtersCount = document.getElementById("players-filters-count");
     const sortHeaders = box.querySelectorAll("th[data-sort]");
     const pageSize = 25;
-    const numberFormat = new Intl.NumberFormat("ru-RU");
+    const numberFormat = new Intl.NumberFormat(siteLocale);
     const saved = siteNavigation.get("catalog");
     let sort = ["name", "posts", "topics", "likes", "ideas", "registered", "last_seen"].includes(saved?.sort) ? saved.sort : "posts";
     let order = saved?.order === "asc" ? "asc" : "desc";
@@ -38,7 +38,7 @@
 
         const name = document.createElement("a");
         name.className = "players-name";
-        name.href = `/player/${encodeURIComponent(item.username)}`;
+        name.href = siteUrl(`/player/${encodeURIComponent(item.username)}`);
         if (item.avatar_url) {
             const avatar = document.createElement("img");
             avatar.src = item.avatar_url;
@@ -86,15 +86,15 @@
 
         let data;
         try {
-            const response = await fetch(`/api/players?${params}`);
+            const response = await fetch(siteUrl(`/api/players?${params}`));
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             data = await response.json();
             if (requestId !== latestRequest) return;
         } catch {
             if (requestId === latestRequest) {
-                totalLabel.textContent = "Не удалось загрузить игроков";
+                totalLabel.textContent = siteText("Не удалось загрузить игроков", "Could not load players");
                 retryReset = reset;
-                moreBtn.textContent = "Повторить";
+                moreBtn.textContent = siteText("Повторить", "Retry");
                 moreBtn.classList.remove("hidden");
             }
             return;
@@ -107,7 +107,7 @@
         data.items.forEach((item) => rows.appendChild(playerRow(item)));
         if (data.total === 0) {
             const tr = document.createElement("tr");
-            const td = cell("Под эти фильтры никто не подходит", "players-empty");
+            const td = cell(siteText("Под эти фильтры никто не подходит", "No players match these filters"), "players-empty");
             td.colSpan = sortHeaders.length;
             tr.appendChild(td);
             rows.appendChild(tr);
@@ -118,7 +118,7 @@
         markSort();
 
         const left = data.total - currentPage * pageSize;
-        moreBtn.textContent = "Показать ещё";
+        moreBtn.textContent = siteText("Показать ещё", "Show more");
         moreBtn.classList.toggle("hidden", left <= 0);
     }
 

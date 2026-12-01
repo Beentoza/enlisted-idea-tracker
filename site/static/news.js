@@ -32,7 +32,7 @@
         if (!authorsCache.has(key)) {
             const query = new URLSearchParams({ min_score: newsIdeaFilters.min_score, show: "", offset, limit });
             newsIdeaFilters.show.forEach((bucket) => query.append("show", bucket));
-            const request = fetch(`/api/patchnotes/${id}/ideas?${query}`)
+            const request = fetch(siteUrl(`/api/patchnotes/${id}/ideas?${query}`))
                 .then((response) => {
                     if (!response.ok) throw new Error(`HTTP ${response.status}`);
                     return response.json();
@@ -67,13 +67,13 @@
             if (!shared && offset === 0 && index === 0 && data.total_authors > 1) {
                 const badge = document.createElement("span");
                 badge.className = "patchnote-first";
-                badge.textContent = "первым";
+                badge.textContent = siteText("первым", "first");
                 head.appendChild(badge);
             }
-            head.appendChild(document.createTextNode("от "));
+            head.appendChild(document.createTextNode(siteText("от ", "by ")));
             // players without a profile on this site are shown as plain text
             if (author.has_profile) {
-                head.appendChild(makeLink(`/player/${encodeURIComponent(author.username)}`, author.username, false));
+                head.appendChild(makeLink(siteUrl(`/player/${encodeURIComponent(author.username)}`), author.username, false));
             } else {
                 const name = document.createElement("span");
                 name.className = "patchnote-author-name";
@@ -82,19 +82,19 @@
             }
             head.appendChild(document.createTextNode(": "));
             head.appendChild(makeLink(author.topic_url, author.topic_title, true));
-            const likes = `${author.topic_likes} ${pluralize(author.topic_likes, ["лайк", "лайка", "лайков"])}`;
+            const likes = `${author.topic_likes} ${sitePlural(author.topic_likes, ["лайк", "лайка", "лайков"], ["like", "likes"])}`;
             head.appendChild(document.createTextNode(` · ${formatDate(author.topic_created_at)} (${likes})`));
 
             line.appendChild(head);
             const details = row("match-details", "");
             details.appendChild(row("match-kind", pairLinks.labels[author.bucket]));
-            const scoreValue = author.ce_score == null ? "нет оценки" : String(Number(author.ce_score.toFixed(2)));
+            const scoreValue = author.ce_score == null ? siteText("нет оценки", "unavailable") : String(Number(author.ce_score.toFixed(2)));
             const score = row("match-score", `score: ${scoreValue}`);
-            score.title = "Оценка релевантности пары Qwen; не вероятность";
+            score.title = siteText("Оценка релевантности пары Qwen; не вероятность", "Qwen relevance score");
             details.appendChild(score);
             details.appendChild(pairLinks.copyButton(
                 pairLinks.urlFor(window.location.href, patchnoteId, author.suggestion_id),
-                "Скопировать ссылку на пару предложение — патчноут", true,
+                siteText("Скопировать ссылку на пару предложение — патчноут", "Copy link to this suggestion and patch note match"), true,
             ));
             line.appendChild(details);
             line.appendChild(row("patchnote-author-idea", author.suggestion));
@@ -110,19 +110,20 @@
             const more = document.createElement("button");
             more.type = "button";
             more.className = "patchnote-authors-more";
-            const label = `Показать ещё ${hiddenAuthors} ${pluralize(hiddenAuthors, ["автор", "автора", "авторов"])}`;
+            const noun = sitePlural(hiddenAuthors, ["автор", "автора", "авторов"], ["contributor", "contributors"]);
+            const label = siteText(`Показать ещё ${hiddenAuthors} ${noun}`, `Show ${hiddenAuthors} more ${noun}`);
             more.textContent = label;
             more.addEventListener("click", async () => {
                 if (more.disabled) return;
                 more.disabled = true;
-                more.textContent = "Загрузка…";
+                more.textContent = siteText("Загрузка…", "Loading…");
                 try {
                     const next = await loadAuthors(patchnoteId, nextOffset, 25);
                     more.remove();
                     renderAuthors(container, next, patchnoteId, nextOffset);
                 } catch {
                     more.disabled = false;
-                    more.textContent = "Не удалось загрузить. Повторить";
+                    more.textContent = siteText("Не удалось загрузить. Повторить", "Could not load. Retry");
                 }
             });
             container.appendChild(more);
@@ -130,15 +131,15 @@
     }
 
     async function populateAuthors(container, id) {
-        container.textContent = "Загрузка…";
+        container.textContent = siteText("Загрузка…", "Loading…");
         try {
             const result = await loadAuthors(id);
             renderAuthors(container, result, id);
         } catch {
-            container.textContent = "Не удалось загрузить авторов. ";
+            container.textContent = siteText("Не удалось загрузить авторов. ", "Could not load contributors. ");
             const retry = document.createElement("button");
             retry.type = "button";
-            retry.textContent = "Повторить";
+            retry.textContent = siteText("Повторить", "Retry");
             retry.addEventListener("click", () => {
                 if (retry.disabled) return;
                 retry.disabled = true;
@@ -153,27 +154,28 @@
         const card = document.createElement("div");
         card.className = "pn-card";
         const copy = pairLinks.copyButton(
-            pairLinks.urlFor(window.location.href, id), "Скопировать ссылку на патчноут",
+            pairLinks.urlFor(window.location.href, id), siteText("Скопировать ссылку на патчноут", "Copy link to patch note"),
         );
         card.appendChild(copy);
         card.appendChild(row("pn-card-text", data.text));
 
         if (shared) {
-            card.appendChild(row("pn-card-label", "Пара по ссылке"));
-            card.appendChild(row("shared-pair-note", "Показана независимо от ваших фильтров. Настройки сохранены."));
+            card.appendChild(row("pn-card-label", siteText("Пара по ссылке", "Linked match")));
+            card.appendChild(row("shared-pair-note", siteText("Показана независимо от ваших фильтров. Настройки сохранены.", "The linked match is shown with your existing filter settings preserved.")));
             const authors = row("patchnote-authors", "");
             card.appendChild(authors);
             renderAuthors(authors, {authors: [sharedPair.author], total_authors: 1}, id, 0, true);
-            const normal = makeLink(pairLinks.urlFor(window.location.href, id), "К обычному просмотру", false);
+            const normal = makeLink(pairLinks.urlFor(window.location.href, id), siteText("К обычному просмотру", "Return to article"), false);
             normal.className = "shared-pair-normal";
             card.appendChild(normal);
         } else if (data.authors > 0) {
-            card.appendChild(row("pn-card-label", `Предлагали: ${data.authors} ${pluralize(data.authors, ["игрок", "игрока", "игроков"])}`));
-            const authors = row("patchnote-authors", "Загрузка…");
+            const noun = sitePlural(data.authors, ["игрок", "игрока", "игроков"], ["player", "players"]);
+            card.appendChild(row("pn-card-label", `${siteText("Предлагали:", "Suggested by")} ${data.authors} ${noun}`));
+            const authors = row("patchnote-authors", siteText("Загрузка…", "Loading…"));
             card.appendChild(authors);
             populateAuthors(authors, id);
         } else {
-            card.appendChild(row("pn-card-label", "Совпадений с идеями игроков нет"));
+            card.appendChild(row("pn-card-label", siteText("Совпадений с идеями игроков нет", "No matches with player ideas")));
         }
         return card;
     }
@@ -260,7 +262,9 @@
                 if (!author.hidden) found++;
             });
             authorSearchStatus.hidden = !query;
-            authorSearchStatus.textContent = found ? `Найдено: ${found} из ${authorRows.length}` : "Никого не найдено";
+            authorSearchStatus.textContent = found
+                ? `${siteText("Найдено:", "Found:")} ${found} ${siteText("из", "of")} ${authorRows.length}`
+                : siteText("Никого не найдено", "No contributors found");
         }
         authorSearch.addEventListener("input", filterAuthors);
         // Browsers may restore a search value when returning to this page.
@@ -273,7 +277,7 @@
         const counter = author.querySelector(".news-author-count");
         author.tabIndex = 0;
         author.setAttribute("role", "group");
-        author.setAttribute("aria-label", "Перейти к совпадению игрока");
+        author.setAttribute("aria-label", siteText("Перейти к совпадению игрока", "Go to the player’s match"));
         function advance() {
             if (!theirMarks.length) return;
             const index = nextMatch;
@@ -281,8 +285,8 @@
             mark.scrollIntoView({ behavior: "instant", block: "center" });
             pin(mark);
             if (counter) {
-                counter.textContent = `${index + 1} из ${theirMarks.length}`;
-                counter.title = "Текущее совпадение; нажмите ещё раз для следующего";
+                counter.textContent = `${index + 1} ${siteText("из", "of")} ${theirMarks.length}`;
+                counter.title = siteText("Текущее совпадение; нажмите ещё раз для следующего", "Current match. Select again for the next one.");
             }
             nextMatch = (index + 1) % theirMarks.length;
         }

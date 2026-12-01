@@ -2,7 +2,7 @@
 // One store, saved in the browser, so filters set once survive dice rolls and page changes.
 // Every input with data-filter="<API parameter>" is bound to it, wherever on the page it sits.
 const playerFilters = (() => {
-    const STORAGE_KEY = "playerFilters";
+    const STORAGE_KEY = siteLanguage === "en" ? "playerFilters.en" : "playerFilters";
     const NAMES = ["posts_min", "posts_max", "likes_min", "ideas_min"];
     // [min, max] pairs: max must not end up below min
     const RANGES = [["posts_min", "posts_max"]];
@@ -16,7 +16,7 @@ const playerFilters = (() => {
     function load() {
         // storage can be blocked (private mode, site data off): then filters just don't persist
         try {
-            const saved = (location.pathname === "/" && siteNavigation.get("catalog")?.filters) || JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+            const saved = (isSiteHome() && siteNavigation.get("catalog")?.filters) || JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
             // only known names with whole numbers: a stale or hand-edited entry can't break the API call
             return Object.fromEntries(NAMES.filter((name) => isCount(saved[name])).map((name) => [name, saved[name]]));
         } catch {
@@ -115,17 +115,20 @@ const playerFilters = (() => {
         }
         const params = playerFilters.params();
         params.set("page_size", 1);
-        const response = await fetch(`/api/players?${params}`);
+        const response = await fetch(siteUrl(`/api/players?${params}`));
         if (requestId !== latestRequest || !response.ok) return;
         const data = await response.json();
-        if (matchLabel) matchLabel.textContent = `Подходит: ${data.total} ${pluralize(data.total, ["игрок", "игрока", "игроков"])}`;
+        if (matchLabel) {
+            const noun = sitePlural(data.total, ["игрок", "игрока", "игроков"], ["player", "players"]);
+            matchLabel.textContent = `${siteText("Подходит:", "Matches:")} ${data.total} ${noun}`;
+        }
         setDisabled(data.total === 0);
     }
 
     function update() {
         const query = playerFilters.params().toString();
         diceLinks.forEach((link) => {
-            link.href = "/players/random" + (query ? `?${query}` : "");
+            link.href = siteUrl("/players/random" + (query ? `?${query}` : ""));
         });
         // the dot on "⋯" says the dice is filtered, or you'd wonder why it keeps picking the same kind of players
         if (toggle) toggle.classList.toggle("has-filters", playerFilters.count() > 0);

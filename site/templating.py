@@ -2,9 +2,11 @@ from pathlib import Path
 
 from fastapi.templating import Jinja2Templates
 
+from site_language import site_language_context
+
 STATIC_DIR = Path("static")
 
-templates = Jinja2Templates(directory="templates")
+templates = Jinja2Templates(directory="templates", context_processors=[site_language_context])
 
 
 def static_url(path: str) -> str:

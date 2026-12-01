@@ -1,6 +1,8 @@
 from datetime import date
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Request
+from fastapi.responses import RedirectResponse
 from sqlalchemy import Row
 
 from db.dependencies import get_uow
@@ -22,6 +24,7 @@ from services.avatars import avatar_url
 from services.cache import forum_cache, leaders_cache
 from services.leaders import LeadersPeriod, get_leaders_period
 from services.months import month_range
+from site_language import get_site_language
 from templating import templates
 
 router = APIRouter(tags=["forum"])
@@ -52,36 +55,44 @@ def _achievements(counts: Row[tuple]) -> dict:
     return {**counts._asdict(), "share": share}
 
 
-def _leader_cards(leaders: dict[str, Row[tuple]]) -> dict[str, LeaderCard]:
+def _leader_cards(leaders: dict[str, Row[tuple]], forum="ru") -> dict[str, LeaderCard]:
     """Turn get_leaders() rows into the cards shown under the forum chart"""
     return {
-        nomination: LeaderCard(username=row.username, avatar_url=avatar_url(row.avatar_template, LEADER_AVATAR_SIZE))
+        nomination: LeaderCard(
+            username=row.username, avatar_url=avatar_url(row.avatar_template, LEADER_AVATAR_SIZE, forum)
+        )
         for nomination, row in leaders.items()
     }
 
 
-async def _cached_leader_cards(uow: UnitOfWork, month_from: date | None, month_to: date | None) -> dict[str, LeaderCard]:
+async def _cached_leader_cards(
+    uow: UnitOfWork, month_from: date | None, month_to: date | None, forum="ru"
+) -> dict[str, LeaderCard]:
     """Leader cards for a month range, computed once per range (the cache is cleared when a player is hidden)"""
 
     async def load() -> dict[str, LeaderCard]:
-        return _leader_cards(await get_leaders(uow.session, month_from, month_to))
+        return _leader_cards(await get_leaders(uow.session, month_from, month_to, forum), forum)
 
-    return await leaders_cache.get_or_load((month_from, month_to), load)
+    return await leaders_cache.get_or_load((forum, month_from, month_to), load)
 
 
 @router.get("/api/leaders", response_model=LeadersResponse)
-async def forum_leaders(period: LeadersPeriod = Depends(get_leaders_period), uow: UnitOfWork = Depends(get_uow)):
+async def forum_leaders(
+    request: Request, period: LeadersPeriod = Depends(get_leaders_period), uow: UnitOfWork = Depends(get_uow)
+):
     """Leaders of each nomination for the month range picked on the forum chart slider"""
-    return LeadersResponse(leaders=await _cached_leader_cards(uow, period.month_from, period.month_to))
+    return LeadersResponse(leaders=await _cached_leader_cards(
+        uow, period.month_from, period.month_to, get_site_language(request)
+    ))
 
 
-async def _load_forum_charts(uow: UnitOfWork) -> dict[str, list]:
+async def _load_forum_charts(uow: UnitOfWork, forum="ru") -> dict[str, list]:
     """Every homepage chart series, aligned on one month axis. The heaviest part of the page"""
-    messages_series = await get_forum_monthly_activity(uow.session)
-    topic_stats = await get_forum_monthly_topic_stats(uow.session)
-    inflow = await get_forum_monthly_inflow(uow.session)
-    outflow = await get_forum_monthly_outflow(uow.session)
-    implemented = await get_forum_monthly_implemented(uow.session)
+    messages_series = await get_forum_monthly_activity(uow.session, forum)
+    topic_stats = await get_forum_monthly_topic_stats(uow.session, forum)
+    inflow = await get_forum_monthly_inflow(uow.session, forum)
+    outflow = await get_forum_monthly_outflow(uow.session, forum)
+    implemented = await get_forum_monthly_implemented(uow.session, forum)
 
     likes_series = [(row.month, row.likes) for row in topic_stats]
     views_series = [(row.month, row.views) for row in topic_stats]
@@ -128,30 +139,35 @@ async def _load_forum_charts(uow: UnitOfWork) -> dict[str, list]:
     }
 
 
-async def _load_achievements(uow: UnitOfWork) -> dict:
-    return _achievements(await get_achievement_counts(uow.session))
+async def _load_achievements(uow: UnitOfWork, forum="ru") -> dict:
+    return _achievements(await get_achievement_counts(uow.session, forum))
 
 
 @router.get("/")
 async def index(request: Request, uow: UnitOfWork = Depends(get_uow)):
     """Render the homepage with forum-wide monthly stats charts"""
-    suggestions_checked_until = await get_latest_processed_suggestion_date(uow.session)
+    forum = get_site_language(request)
+    if forum == "ru" and request.query_params.get("lang") == "en" and request.query_params.get("tab") in (None, "3"):
+        query = urlencode([(key, value) for key, value in request.query_params.multi_items() if key != "lang"])
+        return RedirectResponse(f"/en/?{query}" if query else "/en/")
 
-    charts = await forum_cache.get_or_load("charts", lambda: _load_forum_charts(uow))
+    suggestions_checked_until = await get_latest_processed_suggestion_date(uow.session, forum)
+
+    charts = await forum_cache.get_or_load((forum, "charts"), lambda: _load_forum_charts(uow, forum))
     # never cached: one row by primary key, and an admin toggle has to show up on the next request
     settings = await get_site_settings(uow.session)
-    home_stories = await get_home_stories(uow.session) if settings.section_3_visible else None
+    home_stories = await get_home_stories(uow.session, forum) if settings.section_3_visible else None
     requested_tab = request.query_params.get("tab")
     visible_tabs = {"0", "5"} | {str(i) for i in range(1, 5) if getattr(settings, f"section_{i}_visible")}
     initial_tab = requested_tab if requested_tab in visible_tabs else ("3" if settings.section_3_visible else "0")
     # the dashboard tab is off: don't pay for its counts
     achievements = (
-        await forum_cache.get_or_load("achievements", lambda: _load_achievements(uow))
+        await forum_cache.get_or_load((forum, "achievements"), lambda: _load_achievements(uow, forum))
         if settings.section_4_visible
         else None
     )
     # the slider starts at the full range, so the first render shows all-time leaders
-    leaders = await _cached_leader_cards(uow, None, None)
+    leaders = await _cached_leader_cards(uow, None, None, forum)
 
     return templates.TemplateResponse(
         request,

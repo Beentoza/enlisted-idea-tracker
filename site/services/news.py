@@ -142,7 +142,7 @@ def build_news_body(
     return {"items": items, "sheet": sheet, "unplaced": unplaced}
 
 
-def group_idea_authors(rows: Sequence[Row[tuple]], avatar_size: int) -> list[dict]:
+def group_idea_authors(rows: Sequence[Row[tuple]], avatar_size: int, forum="ru") -> list[dict]:
     """
     Players for the news page's right column, from get_news_idea_authors rows: each with the ids of
     the lines their ideas match (the page lights those up on hover). Most lines first, then by nick.
@@ -151,7 +151,7 @@ def group_idea_authors(rows: Sequence[Row[tuple]], avatar_size: int) -> list[dic
     for row in rows:
         author = authors.setdefault(row.username, {
             "username": row.username,
-            "avatar_url": avatar_url(row.avatar_template, avatar_size) if row.avatar_template else None,
+            "avatar_url": avatar_url(row.avatar_template, avatar_size, forum) if row.avatar_template else None,
             "has_profile": row.has_profile,
             "ids": set(),
         })

@@ -24,6 +24,7 @@ from services.avatars import avatar_url
 from services.cache import player_cache
 from services.links import FORUM_TOPIC_URLS
 from services.months import month_range
+from site_language import get_site_language
 from templating import templates
 from idea_filters import DEFAULT_MIN_SCORE, FILTERS_COOKIE, MIN_SCORES, IdeaFilters, idea_filters
 
@@ -53,19 +54,33 @@ AXIS_HINT_GROUPS: list[tuple[datetime, dict[str, str]]] = [
     }),
 ]
 
+EN_AXES = {
+    "Резкость": ("Harshness", "The share of harsh posts among all of the player's posts."),
+    "Вежливость": ("Politeness", "The share of polite or de-escalating posts among all of the player's posts."),
+    "Плодовитость": ("Topics started", "Number of topics started, excluding the Mess Room."),
+    "Активность": ("Activity", "Total number of posts."),
+    "Популярность": ("Popularity", "Average likes per post, excluding the first post of each topic."),
+    "Креативность": (
+        "Creativity",
+        "Each idea is compared with all other ideas. Ideas that differ more from their closest match score higher. "
+        "The player's score is the average across all their ideas.",
+    ),
+}
 
-def axis_hints(now: datetime) -> list[tuple[str, str | None]]:
+
+def axis_hints(now: datetime, forum="ru") -> list[tuple[str, str | None]]:
     """(label, text) per axis in reveal order; text is None while its pair is still closed"""
-    return [
-        (axis, text if now >= opens_at else None)
-        for opens_at, group in AXIS_HINT_GROUPS
-        for axis, text in group.items()
-    ]
+    hints = []
+    for opens_at, group in AXIS_HINT_GROUPS:
+        for axis, text in group.items():
+            label, hint = EN_AXES[axis] if forum == "en" else (axis, text)
+            hints.append((label, hint if now >= opens_at else None))
+    return hints
 
 
-def personality_scores(user: User) -> dict[str, int]:
+def personality_scores(user: User, forum="ru") -> dict[str, int]:
     """Radar axes in drawing order; shared by the profile page and the "Сравнить с" overlay"""
-    return {
+    scores = {
         "Резкость": user.harsh_score or 0,
         "Вежливость": user.friendly_score or 0,
         "Плодовитость": user.topic_score or 0,
@@ -73,34 +88,37 @@ def personality_scores(user: User) -> dict[str, int]:
         "Популярность": user.like_score or 0,
         "Креативность": user.creativity_score or 0,
     }
+    return {EN_AXES[axis][0]: score for axis, score in scores.items()} if forum == "en" else scores
 
 
 @router.get("/{nickname}/theme/{part_id}/{theme_id}/messages", response_model=ThemeMessagesResponse)
 async def theme_messages(
-    nickname: str, part_id: int, theme_id: int, uow: UnitOfWork = Depends(get_uow)
+    request: Request, nickname: str, part_id: int, theme_id: int, uow: UnitOfWork = Depends(get_uow)
 ):
     """Return example forum messages for a theme, shown when a theme is expanded.
     Same visibility rules as the profile page: hidden users or authors without extracted ideas get 404
     """
-    user = await get_user_by_username(uow.session, nickname)
+    forum = get_site_language(request)
+    user = await get_user_by_username(uow.session, nickname, forum)
     if user is None:
-        raise HTTPException(status_code=404, detail="Игрок не найден")
+        raise HTTPException(status_code=404, detail="Player not found" if forum == "en" else "Игрок не найден")
     return {"messages": await get_theme_messages(uow.session, user.id, part_id, theme_id)}
 
 
 @router.get("/{nickname}/personality", response_model=PersonalityResponse)
-async def player_personality(nickname: str, uow: UnitOfWork = Depends(get_uow)):
+async def player_personality(request: Request, nickname: str, uow: UnitOfWork = Depends(get_uow)):
     """Another player's radar for the "Сравнить с" overlay on a profile.
     Same visibility rules as the profile, and nothing while the admin has the radar turned off,
     or the scores hidden on the page would still be one request away
     """
+    forum = get_site_language(request)
     settings = await get_site_settings(uow.session)
     if not settings.radar_enabled:
-        raise HTTPException(status_code=404, detail="Радар выключен")
-    user = await get_user_by_username(uow.session, nickname)
+        raise HTTPException(status_code=404, detail="Radar disabled" if forum == "en" else "Радар выключен")
+    user = await get_user_by_username(uow.session, nickname, forum)
     if user is None:
-        raise HTTPException(status_code=404, detail="Игрок не найден")
-    return PersonalityResponse(username=user.username, scores=personality_scores(user))
+        raise HTTPException(status_code=404, detail="Player not found" if forum == "en" else "Игрок не найден")
+    return PersonalityResponse(username=user.username, scores=personality_scores(user, forum))
 
 
 @router.get("/{nickname}", response_class=HTMLResponse)
@@ -115,21 +133,23 @@ async def player_page(
     filters.show adds verdict buckets to the "Идеи в игре" list on top of done + 'вровень',
     filters.min_score drops pairs Qwen scored lower, every bucket included. The card and chart marks ignore both
     """
-    user = await get_user_by_username(uow.session, nickname)
+    forum = get_site_language(request)
+    user = await get_user_by_username(uow.session, nickname, forum)
     if user is None:
         return templates.TemplateResponse(
             request, "not_found.html", {"nickname": nickname}, status_code=404
         )
 
-    avatar = avatar_url(user.avatar_template, 120)
+    avatar = avatar_url(user.avatar_template, 120, forum)
     # a linked Pixelstorm id means the player moved to the Pixelstorm account, otherwise it's still Gaijin's
     account = "PixelStorm" if user.pixelstorm_id is not None else "Gaijin"
-    registered_at = user.created_at.strftime("%d.%m.%Y") if user.created_at else None
-    last_seen_at = user.last_seen_at.strftime("%d.%m.%Y") if user.last_seen_at else None
+    date_format = "%Y-%m-%d" if forum == "en" else "%d.%m.%Y"
+    registered_at = user.created_at.strftime(date_format) if user.created_at else None
+    last_seen_at = user.last_seen_at.strftime(date_format) if user.last_seen_at else None
 
-    personality = personality_scores(user)
+    personality = personality_scores(user, forum)
     # keyed by id and looked up only after get_user_by_username, so a hidden player still 404s
-    stats = await player_cache.get_or_load(user.id, lambda: _load_player_stats(uow, user.id))
+    stats = await player_cache.get_or_load(user.id, lambda: _load_player_stats(uow, user.id, forum))
     settings = await get_site_settings(uow.session)
     # a new list, the cached rows stay whole for the next visitor. No candidate row = no score = never passes
     scored_rows = [
@@ -159,7 +179,7 @@ async def player_page(
             "last_seen_at": last_seen_at,
             "personality": personality,
             "personality_labels": list(personality),
-            "axis_hints": axis_hints(datetime.now(MSK)),
+            "axis_hints": axis_hints(datetime.now(MSK), forum),
             **stats,
             "architect_topics": architect_topics,
             # "suggestion_id:patchnote_id" keys: Jinja can't build a tuple key inline
@@ -181,12 +201,12 @@ async def player_page(
     )
 
 
-async def _load_player_stats(uow: UnitOfWork, user_id: int) -> dict:
+async def _load_player_stats(uow: UnitOfWork, user_id: int, forum="ru") -> dict:
     """The query-heavy part of a profile: totals, activity chart, themes and implemented ideas"""
-    totals = await get_player_totals(uow.session, user_id)
+    totals = await get_player_totals(uow.session, user_id, forum)
     posts_by_month = {
         row.year_month.strftime("%Y-%m"): row.post_count
-        for row in await get_monthly_activity(uow.session, user_id)
+        for row in await get_monthly_activity(uow.session, user_id, forum)
     }
     # the table only has months with posts: fill the gaps with zeros, otherwise
     # a few silent years would look like a continuous line on the chart
@@ -197,7 +217,7 @@ async def _load_player_stats(uow: UnitOfWork, user_id: int) -> dict:
 
     # every done/near pair, unfiltered: the cache key is only user.id, so a list already cut by
     # one visitor's checkboxes would be served to everyone after them. player_page filters a copy
-    idea_rows = await get_implemented_idea_rows(uow.session, user_id)
+    idea_rows = await get_implemented_idea_rows(uow.session, user_id, forum)
     idea_totals = await count_topic_suggestions(uow.session, list({row.topic_pk for row in idea_rows}))
     # the card and the chart marks stay done + 'вровень' with no score threshold, whatever the visitor picks
     exact_topics = build_architect_topics([row for row in idea_rows if verdict_bucket(row) == "exact"], idea_totals)

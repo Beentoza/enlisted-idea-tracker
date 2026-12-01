@@ -1,10 +1,10 @@
 // Shared pairs never carry the sender's display filters to the recipient.
 const pairLinks = (() => {
     const labels = {
-        exact: "Реализовано полностью",
-        part: "Предложение шире (реализовано частично)",
-        wide: "Правка шире (идея — часть патчноута)",
-        near: "Похожее изменение",
+        exact: siteText("Реализовано полностью", "Fully implemented"),
+        part: siteText("Предложение шире (реализовано частично)", "Part of the suggestion was implemented"),
+        wide: siteText("Правка шире (идея — часть патчноута)", "The suggestion is part of a broader change"),
+        near: siteText("Похожее изменение", "Similar change"),
     };
 
     function urlFor(source, patchnoteId, suggestionId = null) {
@@ -28,8 +28,8 @@ const pairLinks = (() => {
         button.addEventListener("click", async () => {
             try {
                 await navigator.clipboard.writeText(url);
-                button.title = "Ссылка скопирована";
-                button.setAttribute("aria-label", "Ссылка скопирована");
+                button.title = siteText("Ссылка скопирована", "Link copied");
+                button.setAttribute("aria-label", siteText("Ссылка скопирована", "Link copied"));
                 button.classList.add("copied");
             } catch {
                 let input = button.parentElement.querySelector(".copy-link-fallback");
@@ -38,7 +38,7 @@ const pairLinks = (() => {
                     input.className = "copy-link-fallback";
                     input.readOnly = true;
                     input.value = url;
-                    input.setAttribute("aria-label", "Ссылка: скопируйте вручную");
+                    input.setAttribute("aria-label", siteText("Ссылка: скопируйте вручную", "Copy the link manually"));
                     button.parentElement.appendChild(input);
                 }
                 input.focus();
@@ -50,7 +50,7 @@ const pairLinks = (() => {
 
     document.querySelectorAll("[data-pair-link]").forEach((holder) => {
         const url = urlFor(holder.dataset.pairLink, holder.dataset.patchnote, holder.dataset.suggestion);
-        holder.appendChild(copyButton(url, "Скопировать ссылку на пару предложение — патчноут", true));
+        holder.appendChild(copyButton(url, siteText("Скопировать ссылку на пару предложение — патчноут", "Copy link to this suggestion and patch note match"), true));
     });
     return {labels, urlFor, copyButton};
 })();

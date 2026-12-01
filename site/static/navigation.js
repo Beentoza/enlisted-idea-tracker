@@ -1,7 +1,7 @@
 // Only view settings live in sessionStorage/history; API rows and visibility are reloaded.
 const siteNavigation = (() => {
-    const home = location.pathname === "/";
-    const key = "forum.homeView";
+    const home = isSiteHome();
+    const key = siteLanguage === "en" ? "forum.homeView.en" : "forum.homeView";
     const defaultTab = document.body.dataset.initialTab || "0";
     const landingTab = new URLSearchParams(location.search).get("tab") || defaultTab;
     function readStorage(name) {
@@ -18,7 +18,9 @@ const siteNavigation = (() => {
     const savedScroll = readStorage(scrollKey);
     const restoreY = savedScroll?.tab === landingTab ? savedScroll.y : saved?.tab === landingTab ? saved.scroll || 0 : 0;
     const referrer = document.referrer ? new URL(document.referrer) : null;
-    const canGoBack = history.state?.forumBack ?? (referrer?.origin === location.origin && referrer.pathname !== location.pathname);
+    const sameLanguagePath = path => (path === "/en" || path.startsWith("/en/")) === (siteLanguage === "en");
+    const canGoBack = history.state?.forumBack ?? (referrer?.origin === location.origin
+        && referrer.pathname !== location.pathname && sameLanguagePath(referrer.pathname));
     if (!home) history.replaceState({ ...history.state, forumBack: canGoBack }, "");
     if (home) history.scrollRestoration = "manual";
     function save() {
@@ -49,7 +51,8 @@ const siteNavigation = (() => {
     }, true);
     document.querySelectorAll("[data-back]").forEach(link => {
         const previous = readStorage("forum.previous:" + location.pathname);
-        if (typeof previous === "string" && previous.startsWith("/") && !previous.startsWith("//")) link.href = previous;
+        if (typeof previous === "string" && previous.startsWith("/") && !previous.startsWith("//")
+                && sameLanguagePath(new URL(previous, location.href).pathname)) link.href = previous;
         link.addEventListener("click", event => {
             if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
             if (history.length > 1 && canGoBack) {

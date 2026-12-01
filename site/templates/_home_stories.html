@@ -1,31 +1,32 @@
+{% from "_locale.html" import t, day with context %}
 <section class="home-stories" aria-labelledby="home-stories-title">
-    <h1 id="home-stories-title">Идеи в обновлениях</h1>
+    <h1 id="home-stories-title">{{ t('Идеи в обновлениях', 'Ideas in updates') }}</h1>
     {% if home_stories.latest %}
     {% set latest = home_stories.latest %}
-    <p class="home-update-meta">Последнее:
-        <a href="/news/{{ latest.news_id }}?lang=ru">{{ latest.title }} →</a> · {{ latest.published_at.strftime('%d.%m.%Y') }}</p>
+    <p class="home-update-meta">{{ t('Последнее', 'Latest') }}:
+        <a href="{{ site_prefix | default('') }}/news/{{ latest.news_id }}?lang={{ site_lang | default('ru') }}">{{ latest.title }} →</a> · {{ day(latest.published_at) }}</p>
     {% if home_stories.source and home_stories.source.id != latest.id %}
-    <p class="home-fallback">В последнем обновлении нет подходящих примеров.
-        Ниже — «{{ home_stories.source.title }}» от {{ home_stories.source.published_at.strftime('%d.%m.%Y') }}.</p>
+    <p class="home-fallback">{{ t('В последнем обновлении нет подходящих примеров.', 'No examples were found in the latest update.') }}
+        {{ t('Ниже —', 'Examples below are from') }} «{{ home_stories.source.title }}» {{ t('от', 'dated') }} {{ day(home_stories.source.published_at) }}.</p>
     {% endif %}
     <div class="home-stories-grid">
     {% for story in home_stories.stories %}
     <article class="home-story">
         <div class="home-story-patch">
-            <h2>В обновлении</h2>
+            <h2>{{ t('В обновлении', 'In the update') }}</h2>
             <blockquote>{{ story.proof }}</blockquote>
-            <a href="https://enlisted.net/ru/news/show/{{ home_stories.source.news_id }}-x-ru/" target="_blank" rel="noopener">Источник: новость игры ↗</a>
+            <a href="https://enlisted.net/{{ site_lang | default('ru') }}/news/show/{{ home_stories.source.news_id }}-x-{{ site_lang | default('ru') }}/" target="_blank" rel="noopener">{{ t('Источник: новость игры ↗', 'Source — game news ↗') }}</a>
         </div>
         <div class="home-story-idea">
-            <h2>Похожее предложение игрока</h2>
+            <h2>{{ t('Похожее предложение игрока', 'Similar player suggestion') }}</h2>
             <blockquote>{{ story.suggestion | truncate(240, false, '…') }}</blockquote>
-            <p class="home-story-author">{{ story.username }} · {{ story.created_at.strftime('%d.%m.%Y') }} ·
-                <a href="https://{{ 'forum-ru.enlisted.net' if story.forum == 'ru' else 'forum.enlisted.net' }}/t/{{ story.topic_id }}" target="_blank" rel="noopener" title="{{ story.topic_title }}">Тема на форуме ↗</a></p>
+            <p class="home-story-author">{{ story.username }} · {{ day(story.created_at) }} ·
+                <a href="https://{{ 'forum-ru.enlisted.net' if story.forum == 'ru' else 'forum.enlisted.net' }}/t/{{ story.topic_id }}" target="_blank" rel="noopener" title="{{ story.topic_title }}">{{ t('Тема на форуме ↗', 'Forum topic ↗') }}</a></p>
         </div>
-        <a class="home-story-details" href="/news/{{ home_stories.source.news_id }}?lang=ru#pn-{{ story.patchnote_id }}">Открыть совпадение в полной новости</a>
+        <a class="home-story-details" href="{{ site_prefix | default('') }}/news/{{ home_stories.source.news_id }}?lang={{ site_lang | default('ru') }}#pn-{{ story.patchnote_id }}">{{ t('Открыть совпадение в полной новости', 'Open the match in the full article') }}</a>
     </article>
     {% endfor %}
     </div>
     {% endif %}
-    <p class="home-stories-note">Автоматическое сходство не доказывает использование идеи разработчиками. Проверяйте оба источника.</p>
+    <p class="home-stories-note">{{ t('Автоматическое сходство не доказывает использование идеи разработчиками. Проверяйте оба источника.', 'Check both sources to understand how closely the suggestion matches the change.') }}</p>
 </section>

@@ -1,29 +1,30 @@
+{% from "_locale.html" import t with context %}
 {# Player search at the top of the left menu: the menu is fixed, so the search is on screen on every
    page and at any scroll, without a separate header bar. static/search.js drives it #}
-{% from "_player_filters.html" import filter_fields %}
+{% from "_player_filters.html" import filter_fields with context %}
 <div class="top-search">
     <div class="top-search-row">
         <input
             type="text"
             id="nickname-input"
-            placeholder="Введите никнейм"
+            placeholder="{{ t('Введите никнейм', 'Enter username') }}"
             autocomplete="off"
         >
         {# back to the profile pinned on its page; pinned.js shows it and sets href, hidden until then #}
-        <a class="dice-btn hidden" id="pinned-player" href="#" aria-label="Закреплённый профиль">📌</a>
+        <a class="dice-btn hidden" id="pinned-player" href="#" aria-label="{{ t('Закреплённый профиль', 'Pinned profile') }}">📌</a>
         {# a plain link: /players/random answers with a redirect to a random profile;
            filters.js adds the saved filters to href #}
-        <a class="dice-btn" href="/players/random" data-random-player title="Случайный игрок" aria-label="Случайный игрок">🎲</a>
+        <a class="dice-btn" href="{{ site_prefix | default('') }}/players/random" data-random-player title="{{ t('Случайный игрок', 'Random player') }}" aria-label="{{ t('Случайный игрок', 'Random player') }}">🎲</a>
         <button id="filters-toggle" class="dice-btn filters-toggle" type="button"
-                title="Фильтры" aria-label="Фильтры" aria-expanded="false" aria-controls="filters-popover">⋯</button>
+                title="{{ t('Фильтры', 'Filters') }}" aria-label="{{ t('Фильтры', 'Filters') }}" aria-expanded="false" aria-controls="filters-popover">⋯</button>
     </div>
     {# opens to the right of the menu, over the page: the menu itself is too narrow for these fields #}
     <div id="filters-popover" class="filters-popover hidden">
-        <div class="filters-popover-title">Фильтры</div>
+        <div class="filters-popover-title">{{ t('Фильтры', 'Filters') }}</div>
         {{ filter_fields() }}
         <div class="filters-popover-foot">
             <span id="filters-match" class="filters-match"></span>
-            <button class="players-reset" type="button" data-filters-reset>Сбросить</button>
+            <button class="players-reset" type="button" data-filters-reset>{{ t('Сбросить', 'Reset') }}</button>
         </div>
     </div>
     <ul id="suggestions" class="suggestions hidden"></ul>

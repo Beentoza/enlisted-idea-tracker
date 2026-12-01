@@ -1,20 +1,23 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="{{ site_lang | default('ru') }}" data-site-language="{{ site_lang | default('ru') }}">
+{% from "_locale.html" import t with context %}
 <head>
     <meta charset="UTF-8">
-    <title>Игрок не найден — Forum Stats</title>
+    <title>{{ t('Игрок не найден', 'Player not found') }} — Forum Stats</title>
     <link rel="stylesheet" href="{{ static_url("style.css") }}">
 </head>
 <body class="no-menu">
+    {% set switch_tab = "2" %}
+    {% include "_language_switch.html" %}
     <div class="profile">
-        <h1>Такой игрок не найден</h1>
-        <p>Профиль «{{ nickname }}» недоступен на сайте.</p>
+        <h1>{{ t('Такой игрок не найден', 'Player not found') }}</h1>
+        <p>{% if site_lang == "en" %}The profile for “{{ nickname }}” is unavailable.{% else %}Профиль «{{ nickname }}» недоступен на сайте.{% endif %}</p>
 
         <p class="not-found-note">
-            Профиль может отсутствовать в данных сайта или быть скрыт.
+            {{ t('Профиль может отсутствовать в данных сайта или быть скрыт.', 'The profile may be missing from the site data or hidden.') }}
         </p>
 
-        <a class="back-link" href="/">← Попробовать ещё раз</a>
+        <a class="back-link" href="{{ site_prefix | default('') }}/">{{ t('← Попробовать ещё раз', '← Try again') }}</a>
     </div>
 </body>
 </html>

@@ -1,0 +1,14 @@
+{% set language = site_lang | default("ru") %}
+{% set alternate_tab = switch_tab | default("0") %}
+{% set alternate_url = ("/" if language == "en" else "/en/") ~ ("?tab=" ~ alternate_tab if alternate_tab in ["1", "2", "3", "4"] else "") %}
+<nav class="language-switch" aria-label="{{ 'Site language' if language == 'en' else 'Язык сайта' }}">
+    {% if language == "en" %}
+    <a href="{{ alternate_url }}" lang="ru" hreflang="ru" data-language-switch>RU</a>
+    <span class="language-switch-divider" aria-hidden="true">|</span>
+    <span aria-current="true" lang="en">EN</span>
+    {% else %}
+    <span aria-current="true" lang="ru">RU</span>
+    <span class="language-switch-divider" aria-hidden="true">|</span>
+    <a href="{{ alternate_url }}" lang="en" hreflang="en" data-language-switch>EN</a>
+    {% endif %}
+</nav>

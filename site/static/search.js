@@ -3,19 +3,22 @@ const suggestionsBox = document.getElementById("suggestions");
 const tabTargets = document.querySelectorAll(".tab-target");
 
 const tabButtons = document.querySelectorAll(".tab-btn");
+const languageSwitch = document.querySelector("[data-language-switch]");
 
 // highlight the menu item whose section is currently shown
 function markActiveTab() {
     tabButtons.forEach((btn) => {
+        if (!btn.dataset.tab) return;
         const target = document.querySelector(`.tab-target[data-tab-target="${btn.dataset.tab}"]`);
         btn.classList.toggle("active", Boolean(target) && !target.classList.contains("hidden"));
     });
 }
 
 tabButtons.forEach((btn) => {
+    if (!btn.dataset.tab) return;
     btn.addEventListener("click", () => {
-        if (window.location.pathname !== "/") {
-            window.location.href = `/?tab=${btn.dataset.tab}`;
+        if (!isSiteHome()) {
+            window.location.href = `${siteHome}?tab=${btn.dataset.tab}`;
             return;
         }
 
@@ -25,6 +28,12 @@ tabButtons.forEach((btn) => {
         const url = new URL(location.href);
         url.searchParams.set("tab", btn.dataset.tab);
         history.replaceState(history.state, "", url);
+        if (languageSwitch) {
+            const alternate = new URL(languageSwitch.href);
+            if (["1", "2", "3", "4"].includes(btn.dataset.tab)) alternate.searchParams.set("tab", btn.dataset.tab);
+            else alternate.searchParams.delete("tab");
+            languageSwitch.href = alternate.href;
+        }
         markActiveTab();
     });
 });
@@ -45,9 +54,9 @@ document.querySelectorAll(".theme-link").forEach((link) => {
         }
 
         if (container.dataset.loaded !== "1") {
-            const nickname = decodeURIComponent(window.location.pathname.split("/")[2] || "");
+            const nickname = document.getElementById("pin-btn").dataset.nickname;
             const response = await fetch(
-                `/player/${encodeURIComponent(nickname)}/theme/${link.dataset.partId}/${link.dataset.themeId}/messages`
+                siteUrl(`/player/${encodeURIComponent(nickname)}/theme/${link.dataset.partId}/${link.dataset.themeId}/messages`)
             );
             // e.g. the profile got hidden after this page was opened
             if (!response.ok) return;
@@ -64,10 +73,11 @@ document.querySelectorAll(".theme-link").forEach((link) => {
                 if (message.topic_id && message.post_number) {
                     const postLink = document.createElement("a");
                     postLink.className = "theme-message-link";
-                    postLink.href = `https://forum-ru.enlisted.net/t/${message.topic_id}/${message.post_number}`;
+                    const forum = siteLanguage === "en" ? "forum.enlisted.net" : "forum-ru.enlisted.net";
+                    postLink.href = `https://${forum}/t/${message.topic_id}/${message.post_number}`;
                     postLink.target = "_blank";
                     postLink.rel = "noopener";
-                    postLink.textContent = "[ссылка]";
+                    postLink.textContent = siteText("[ссылка]", "[link]");
                     item.appendChild(postLink);
                     item.appendChild(document.createTextNode(` ${short}`));
                 } else {
@@ -474,7 +484,7 @@ if (loginForm) {
 let debounceTimer = null;
 
 function goToPlayer(nickname) {
-    window.location.href = "/player/" + encodeURIComponent(nickname);
+    window.location.href = siteUrl("/player/" + encodeURIComponent(nickname));
 }
 
 function renderSuggestions(nicknames) {
@@ -496,7 +506,7 @@ function renderSuggestions(nicknames) {
 }
 
 async function fetchSuggestions(query) {
-    const response = await fetch(`/search?query=${encodeURIComponent(query)}`);
+    const response = await fetch(siteUrl(`/search?query=${encodeURIComponent(query)}`));
     const data = await response.json();
     renderSuggestions(data.results);
 }

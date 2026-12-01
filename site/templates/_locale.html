@@ -1,0 +1,11 @@
+{%- macro t(ru, en) -%}
+    {{ en if site_lang == "en" else ru }}
+{%- endmacro -%}
+
+{%- macro day(date) -%}
+    {{ date.strftime("%Y-%m-%d" if site_lang == "en" else "%d.%m.%Y") }}
+{%- endmacro -%}
+
+{%- macro count(n, singular, plural) -%}
+    {{ singular if n == 1 else plural }}
+{%- endmacro -%}

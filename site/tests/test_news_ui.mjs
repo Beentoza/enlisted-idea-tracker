@@ -76,6 +76,7 @@ vm.createContext(context);
 // Profile holders are absent in this news-page fixture.
 const originalQuery = doc.querySelectorAll;
 doc.querySelectorAll = selector => selector === '[data-pair-link]' ? [] : originalQuery(selector);
+vm.runInContext(readFileSync(new URL('../static/locale.js', import.meta.url), 'utf8'), context);
 vm.runInContext(readFileSync(new URL('../static/pair-links.js', import.meta.url), 'utf8'), context);
 const newsSource = readFileSync(new URL('../static/news.js', import.meta.url), 'utf8');
 vm.runInContext(newsSource, context);

@@ -8,7 +8,7 @@ function renderPairVote(container, suggestionId, patchnoteId, votes) {
     container.className = "pair-vote";
     container.innerHTML = "";
 
-    [[true, "✓", "Предложение верно", votes.up], [false, "✗", "Предложение неверно", votes.down]].forEach(([correct, icon, title, count]) => {
+    [[true, "✓", siteText("Предложение верно", "Accurate match"), votes.up], [false, "✗", siteText("Предложение неверно", "Inaccurate match"), votes.down]].forEach(([correct, icon, title, count]) => {
         const button = document.createElement("button");
         button.type = "button";
         button.className = `pair-vote-btn ${correct ? "pair-vote-yes" : "pair-vote-no"}`;
@@ -24,7 +24,7 @@ function renderPairVote(container, suggestionId, patchnoteId, votes) {
                 body: JSON.stringify({ correct }),
             };
             // a network error leaves the buttons as they were, re-enabled
-            const response = await fetch(`/api/pairs/${suggestionId}/${patchnoteId}/vote`, options).catch(() => null);
+            const response = await fetch(siteUrl(`/api/pairs/${suggestionId}/${patchnoteId}/vote`), options).catch(() => null);
             if (response && response.ok) Object.assign(votes, await response.json());
             renderPairVote(container, suggestionId, patchnoteId, votes);
         });

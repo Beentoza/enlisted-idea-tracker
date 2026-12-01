@@ -1,11 +1,14 @@
 <!DOCTYPE html>
-<html lang="{{ update.lang if update else 'ru' }}">
+<html lang="{{ site_lang | default('ru') }}" data-site-language="{{ site_lang | default('ru') }}">
+{% from "_locale.html" import t, day with context %}
 <head>
     <meta charset="UTF-8">
-    <title>{{ update.title if update else "Новость не найдена" }} — Forum Stats</title>
+    <title>{{ update.title if update else t("Новость не найдена", "News article not found") }} — Forum Stats</title>
     <link rel="stylesheet" href="{{ static_url("style.css") }}">
 </head>
 <body>
+    {% set switch_tab = "3" %}
+    {% include "_language_switch.html" %}
     <div class="home-page">
         {% include "_sidebar.html" %}
 
@@ -13,18 +16,20 @@
            beside the text instead of above it, so a player and their lines are on screen together #}
         <div class="news-layout">
         <div class="news-page tab-target" data-tab-target="3">
-            <a class="page-back news-back" data-back href="/?tab=3" aria-label="Назад" title="Назад"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6M8 12h12"/></svg></a>
+            <a class="page-back news-back" data-back href="{{ site_prefix | default('') }}/?tab=3" aria-label="{{ t('Назад', 'Back') }}" title="{{ t('Назад', 'Back') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6M8 12h12"/></svg></a>
             {% if update is none %}
-            <h1 class="news-title">Новость не найдена</h1>
+            <h1 class="news-title">{{ t('Новость не найдена', 'News article not found') }}</h1>
             {% else %}
             <div class="news-heading">
                 <h1 class="news-title">{{ update.title }}</h1>
                 <button type="button" class="theme-toggle-btn architect-gear{% if filters_changed %} active{% endif %}"
-                        popovertarget="news-settings" aria-label="Какие идеи показывать" title="Какие идеи показывать">⚙&#xFE0E;</button>
+                        popovertarget="news-settings" aria-label="{{ t('Какие идеи показывать', 'Ideas to show') }}" title="{{ t('Какие идеи показывать', 'Ideas to show') }}">⚙&#xFE0E;</button>
             </div>
             <div id="news-settings" class="architect-settings" popover data-cookie="{{ filters_cookie }}">
-                <div class="architect-settings-title">Какие идеи показывать</div>
-                {% for key, label in [("part", "Предложение шире (реализовано частично)"), ("wide", "Правка шире (идея — часть патчноута)"), ("near", "Похожее изменение")] %}
+                <div class="architect-settings-title">{{ t('Какие идеи показывать', 'Ideas to show') }}</div>
+                {% for key, label in [("part", t("Предложение шире (реализовано частично)", "Part of the suggestion was implemented")),
+                                       ("wide", t("Правка шире (идея — часть патчноута)", "The suggestion is part of a broader change")),
+                                       ("near", t("Похожее изменение", "Similar change"))] %}
                 <label class="architect-switch architect-switch-{{ key }}">
                     <span>{{ label }}</span>
                     <input type="checkbox" class="architect-show" value="{{ key }}"{% if key in show %} checked{% endif %}>
@@ -32,24 +37,24 @@
                 {% endfor %}
                 <div class="architect-score">
                     <div class="architect-score-head">
-                        <span>Строгость подбора</span>
+                        <span>{{ t('Строгость подбора', 'Match strictness') }}</span>
                         <span id="architect-score-value">{{ "%g" | format(min_score) }}</span>
                     </div>
-                    <div class="architect-score-hint">(меньше число — меньше точность)</div>
+                    <div class="architect-score-hint">{{ t('(меньше число — меньше точность)', '(lower values allow less precise matches)') }}</div>
                     <input type="range" id="architect-score" min="0" max="{{ min_scores | length - 1 }}" step="1"
-                           value="{{ min_scores.index(min_score) }}" data-scores='{{ min_scores | tojson }}' aria-label="Строгость подбора">
+                           value="{{ min_scores.index(min_score) }}" data-scores='{{ min_scores | tojson }}' aria-label="{{ t('Строгость подбора', 'Match strictness') }}">
                     <div class="architect-score-ticks">
                         {% for score in min_scores %}<span>{{ score }}</span>{% endfor %}
                     </div>
                 </div>
-                <button type="button" id="news-settings-apply" class="axes-help-close">Применить</button>
+                <button type="button" id="news-settings-apply" class="axes-help-close">{{ t('Применить', 'Apply') }}</button>
             </div>
             <div class="news-meta">
-                {{ update.published_at.strftime("%d.%m.%Y") }} ·
-                <a href="{{ news_url }}" target="_blank" rel="noopener">Открыть на сайте игры ↗</a>
+                {{ day(update.published_at) }} ·
+                <a href="{{ news_url }}" target="_blank" rel="noopener">{{ t('Открыть на сайте игры ↗', 'Open on the game website ↗') }}</a>
             </div>
             {% if shared_pair_unavailable %}
-            <p class="shared-pair-notice" role="status">Пара по ссылке не найдена или недоступна. Ваши фильтры не изменены.</p>
+            <p class="shared-pair-notice" role="status">{{ t('Пара по ссылке не найдена или недоступна. Ваши фильтры не изменены.', 'The linked match is unavailable. Your filters are unchanged.') }}</p>
             {% endif %}
 
             {# 0 players: plain patch note, 1: green, 2 and more: amber #}
@@ -65,10 +70,10 @@
             {# plain text with a small sample of each mark: the marks themselves are clickable,
                and copying them here made the legend look like a row of links #}
             <div class="news-legend">
-                <span class="legend-item"><i class="legend-swatch legend-many"></i>идея нескольких игроков</span>
-                <span class="legend-item"><i class="legend-swatch legend-one"></i>идея одного игрока</span>
-                <span class="legend-item"><i class="legend-swatch legend-plain"></i>патчноут</span>
-                <span class="legend-item"><i class="legend-swatch legend-skipped"></i>ИИ пропустил</span>
+                <span class="legend-item"><i class="legend-swatch legend-many"></i>{{ t('идея нескольких игроков', 'idea suggested by multiple players') }}</span>
+                <span class="legend-item"><i class="legend-swatch legend-one"></i>{{ t('идея одного игрока', 'idea suggested by one player') }}</span>
+                <span class="legend-item"><i class="legend-swatch legend-plain"></i>{{ t('патчноут', 'patch note') }}</span>
+                <span class="legend-item"><i class="legend-swatch legend-skipped"></i>{{ t('ИИ пропустил', 'Skipped by AI') }}</span>
             </div>
             {% endif %}
 
@@ -78,7 +83,7 @@
                 {% if item.kind == "line" %}
                 {% set skipped = item.verdict in ["skip", "decor"] %}
                 <p class="news-line{% if skipped %} news-line-skipped{% endif %}"
-                   {%- if skipped %} title="ИИ пропустил{% if item.note %}: {{ item.note }}{% endif %}"{% endif %}>
+                   {%- if skipped %} title="{{ t('ИИ пропустил', 'Skipped by AI') }}{% if item.note %}: {{ item.note }}{% endif %}"{% endif %}>
                     {%- for segment in item.segments -%}
                     {%- if segment.ids -%}
                     <span class="{{ ids_class(segment.ids) }}" data-ids="{{ segment.ids | join(',') }}">{{ segment.text }}</span>
@@ -90,7 +95,7 @@
                 {% else %}
                 <figure class="news-image">
                     <img src="{{ item.url }}" alt="{{ item.caption or item.note or '' }}" loading="lazy"
-                         {%- if item.note %} title="ИИ видит: {{ item.note }}"{% endif %}>
+                         {%- if item.note %} title="{{ t('ИИ видит', 'AI description') }}: {{ item.note }}"{% endif %}>
                     {% if item.caption %}<figcaption>{{ item.caption }}</figcaption>{% endif %}
                     {# what the LLM read off the picture: it has no quote in the text #}
                     {% for patchnote in item.patchnotes %}
@@ -104,7 +109,7 @@
             </div>
 
             {% if news_body.sheet %}
-            <h2 class="section-heading">Таблица изменений из новости</h2>
+            <h2 class="section-heading">{{ t('Таблица изменений из новости', 'Table of changes') }}</h2>
             <table class="news-sheet">
                 {% for row in news_body.sheet %}
                 {% set ids = row.patchnotes | map(attribute="id") | list %}
@@ -116,7 +121,7 @@
             {% endif %}
 
             {% if news_body.unplaced %}
-            <h2 class="section-heading">Не нашлось в тексте</h2>
+            <h2 class="section-heading">{{ t('Не нашлось в тексте', 'Changes without an inline match') }}</h2>
             <div class="news-text">
                 {% for patchnote in news_body.unplaced %}
                 <p class="news-line">
@@ -130,9 +135,9 @@
 
         {% if idea_authors %}
         <aside class="news-authors">
-            <h2 class="news-authors-title">Чьи идеи вошли <span class="news-authors-total">{{ idea_authors | length }}</span></h2>
+            <h2 class="news-authors-title">{{ t('Чьи идеи вошли', 'Players with matching ideas') }} <span class="news-authors-total">{{ idea_authors | length }}</span></h2>
             <input type="search" id="news-author-search" class="news-author-search"
-                   placeholder="Поиск по никнейму" aria-label="Поиск по никнейму среди авторов"
+                   placeholder="{{ t('Поиск по никнейму', 'Search by username') }}" aria-label="{{ t('Поиск по никнейму среди авторов', 'Search contributors by username') }}"
                    aria-controls="news-authors-list" autocomplete="off">
             <p id="news-author-search-status" class="news-author-search-status" role="status" hidden></p>
             <ul id="news-authors-list" class="news-authors-list">
@@ -141,11 +146,11 @@
                 <li class="news-author" data-ids="{{ author.ids | join(',') }}" data-username="{{ author.username }}">
                     {% if author.avatar_url %}<img src="{{ author.avatar_url }}" alt="" loading="lazy">{% endif %}
                     {% if author.has_profile %}
-                    <a href="/player/{{ author.username | urlencode }}">{{ author.username }}</a>
+                    <a href="{{ site_prefix | default('') }}/player/{{ author.username | urlencode }}">{{ author.username }}</a>
                     {% else %}
                     <span>{{ author.username }}</span>
                     {% endif %}
-                    <span class="news-author-count" title="Строк этой новости">{{ author.ids | length }}</span>
+                    <span class="news-author-count" title="{{ t('Строк этой новости', 'Matching lines in this article') }}">{{ author.ids | length }}</span>
                 </li>
                 {% endfor %}
             </ul>
@@ -158,6 +163,7 @@
     <div id="pn-popover" class="pn-popover hidden"></div>
 
     <script src="{{ static_url("idea-filters.js") }}"></script>
+    <script src="{{ static_url("locale.js") }}"></script>
     <script src="{{ static_url("navigation.js") }}"></script>
     <script src="{{ static_url("search.js") }}"></script>
     <script src="{{ static_url("utils.js") }}"></script>

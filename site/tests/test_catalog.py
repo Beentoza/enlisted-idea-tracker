@@ -91,13 +91,14 @@ class CatalogTests(unittest.TestCase):
                 "CREATE TABLE suggestions (id INTEGER PRIMARY KEY, topic_id INTEGER)",
                 "CREATE TABLE suggestion_patchnote (id INTEGER PRIMARY KEY, suggestion_id INTEGER, patchnote_id INTEGER, relation TEXT, scope TEXT)",
                 "CREATE TABLE patch_notes (id INTEGER PRIMARY KEY, update_id INTEGER, num INTEGER)",
-                "CREATE TABLE updates (id INTEGER PRIMARY KEY)",
+                "CREATE TABLE updates (id INTEGER PRIMARY KEY, lang TEXT)",
                 "CREATE TABLE user_month_stats (user_id INTEGER, posts INTEGER, topics INTEGER, likes INTEGER)",
                 "INSERT INTO topics VALUES (1, 1, 'ru'), (2, 2, 'ru'), (3, 3, 'ru')",
                 "INSERT INTO suggestions VALUES (1, 1), (2, 1), (3, 2), (4, 3)",
-                "INSERT INTO updates VALUES (10), (11)",
-                "INSERT INTO patch_notes VALUES (1, 10, 1), (2, 10, 2), (3, 11, 1)",
+                "INSERT INTO updates VALUES (10, 'ru'), (11, 'ru'), (12, 'en')",
+                "INSERT INTO patch_notes VALUES (1, 10, 1), (2, 10, 2), (3, 11, 1), (4, 12, 1)",
                 "INSERT INTO suggestion_patchnote VALUES (1, 1, 1, 'done', 'вровень'), (2, 1, 2, 'done', 'вровень'), (3, 2, 1, 'done', 'вровень'), (4, 2, 3, 'done', 'вровень'), (5, 3, 1, 'near', 'вровень'), (6, 4, 1, 'no', 'вровень')",
+                "INSERT INTO suggestion_patchnote SELECT 7, 1, 4, relation, scope FROM suggestion_patchnote WHERE id = 1",
                 "INSERT INTO user_month_stats VALUES (1, 10, 1, 3), (1, 20, 2, 4), (3, 999, 999, 999)",
             ):
                 conn.exec_driver_sql(sql)

@@ -1,18 +1,19 @@
+{% from "_locale.html" import t with context %}
 {# Players filter fields. They appear twice, in the "Игроки" tab and in the menu's "⋯" popover, and
    static/filters.js binds every input by data-filter (= the API parameter name) to one shared store,
    so the two copies always show the same values. A macro keeps their markup identical. #}
 {% macro filter_fields() %}
 <div class="filter-field">
-    <span class="filter-name">Сообщений</span>
-    <label>от <input data-filter="posts_min" type="number" min="0" inputmode="numeric" placeholder="0"></label>
-    <label>до <input data-filter="posts_max" type="number" min="0" inputmode="numeric" placeholder="∞"></label>
+    <span class="filter-name">{{ t('Сообщений', 'Posts') }}</span>
+    <label>{{ t('от', 'min') }} <input data-filter="posts_min" type="number" min="0" inputmode="numeric" placeholder="0"></label>
+    <label>{{ t('до', 'max') }} <input data-filter="posts_max" type="number" min="0" inputmode="numeric" placeholder="∞"></label>
 </div>
 <div class="filter-field">
-    <span class="filter-name">Лайков</span>
-    <label>от <input data-filter="likes_min" type="number" min="0" inputmode="numeric" placeholder="0"></label>
+    <span class="filter-name">{{ t('Лайков', 'Likes') }}</span>
+    <label>{{ t('от', 'min') }} <input data-filter="likes_min" type="number" min="0" inputmode="numeric" placeholder="0"></label>
 </div>
 <div class="filter-field">
-    <span class="filter-name">Идей в игре</span>
-    <label>от <input data-filter="ideas_min" type="number" min="0" inputmode="numeric" placeholder="0"></label>
+    <span class="filter-name">{{ t('Идей в игре', 'Ideas in the game') }}</span>
+    <label>{{ t('от', 'min') }} <input data-filter="ideas_min" type="number" min="0" inputmode="numeric" placeholder="0"></label>
 </div>
 {% endmacro %}

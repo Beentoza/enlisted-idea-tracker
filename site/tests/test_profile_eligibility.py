@@ -88,6 +88,21 @@ class ProfileEligibilityTests(unittest.TestCase):
                     get_user_by_username(self.async_session, nickname)
                 ))
 
+    def test_same_nickname_and_external_id_resolve_separately_by_forum(self):
+        english_user = self.session.get(User, 6)
+        english_user.username = "newauthor"
+        english_user.user_id = 1
+        self.session.commit()
+
+        self.assertEqual(asyncio.run(search_users(self.async_session, "AUTHOR", forum="ru")), ["NewAuthor"])
+        self.assertEqual(asyncio.run(search_users(self.async_session, "AUTHOR", forum="en")), ["newauthor"])
+        self.assertEqual(asyncio.run(
+            get_user_by_username(self.async_session, "NEWAUTHOR", forum="ru")
+        ).id, 1)
+        self.assertEqual(asyncio.run(
+            get_user_by_username(self.async_session, "NEWAUTHOR", forum="en")
+        ).id, 6)
+
     def test_admin_can_still_manage_hidden_idea_authors(self):
         users, total = asyncio.run(get_users_page(self.async_session, 0, 20))
         self.assertEqual(total, 3)

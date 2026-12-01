@@ -1,16 +1,19 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="{{ site_lang | default('ru') }}" data-site-language="{{ site_lang | default('ru') }}">
+{% from "_locale.html" import t with context %}
 <head>
     <meta charset="UTF-8">
-    <title>Страница не найдена — Forum Stats</title>
+    <title>{{ t('Страница не найдена', 'Page not found') }} — Forum Stats</title>
     <link rel="stylesheet" href="{{ static_url("style.css") }}">
 </head>
 <body class="no-menu">
+    {% set switch_tab = "0" %}
+    {% include "_language_switch.html" %}
     <div class="profile">
-        <h1>Страница не найдена</h1>
-        <p>Такого адреса на сайте нет.</p>
+        <h1>{{ t('Страница не найдена', 'Page not found') }}</h1>
+        <p>{{ t('Такого адреса на сайте нет.', 'This address does not exist on the site.') }}</p>
 
-        <a class="back-link" href="/">← На главную</a>
+        <a class="back-link" href="{{ site_prefix | default('') }}/">{{ t('← На главную', '← Home') }}</a>
     </div>
 </body>
 </html>

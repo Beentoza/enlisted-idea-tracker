@@ -1,69 +1,76 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="{{ site_lang | default('ru') }}" data-site-language="{{ site_lang | default('ru') }}">
+{% from "_locale.html" import t, day, count with context %}
 <head>
     <meta charset="UTF-8">
-    <title>Поиск игрока — Forum Stats</title>
+    <title>{{ t('Поиск игрока', 'Player search') }} — Forum Stats</title>
     <link rel="stylesheet" href="{{ static_url("style.css") }}">
 </head>
 <body data-initial-tab="{{ initial_tab }}">
-    {% from "_player_filters.html" import filter_fields %}
+    {% set switch_tab = initial_tab | default("0") %}
+    {% include "_language_switch.html" %}
+    {% from "_player_filters.html" import filter_fields with context %}
     <div class="home-page">
         {% include "_sidebar.html" %}
 
         <div class="welcome-box{% if initial_tab != '0' %} hidden{% endif %} tab-target" data-tab-target="0">
-            <h1>О сайте</h1>
-            <p>Здесь собраны данные русской части форума Enlisted и новости игры.</p>
+            <h1>{{ t('О сайте', 'About') }}</h1>
+            <p>{{ t('Здесь собраны данные русской части форума Enlisted и новости игры.', 'This site brings together data from the English Enlisted forum and game news.') }}</p>
             {% if suggestions_checked_until %}
-            <p>Данные обработаны до <b>{{ suggestions_checked_until.strftime("%d.%m.%Y") }}</b>.</p>
+            <p>{{ t('Данные обработаны до', 'Data processed through') }} <b>{{ day(suggestions_checked_until) }}</b>.</p>
             {% else %}
-            <p>Дата обработки предложений пока недоступна.</p>
+            <p>{{ t('Дата обработки предложений пока недоступна.', 'The date through which suggestions have been processed is unavailable.') }}</p>
             {% endif %}
 
-            <h2 class="section-heading">Идеи игроков в обновлениях</h2>
-            <p>Выберите новость во вкладке «Идеи в обновлениях», чтобы увидеть, какие предложения
-                игроков совпадают с изменениями игры. В карточках есть авторы, идеи и ссылки на источники.</p>
+            <h2 class="section-heading">{{ t('Идеи игроков в обновлениях', 'Player ideas in updates') }}</h2>
+            <p>{{ t('Выберите новость во вкладке «Идеи в обновлениях», чтобы увидеть, какие предложения
+                игроков совпадают с изменениями игры. В карточках есть авторы, идеи и ссылки на источники.',
+                'Choose a news article in Ideas in updates to see which player suggestions match changes to the game. Each card shows the suggestion, its author and links to the sources.') }}</p>
 
-            <h2 class="section-heading">Профили игроков</h2>
-            <p>Во вкладке «Игроки» можно найти профиль, посмотреть активность и идеи игрока.
-                Доступны фильтры и сортировка, а кнопка 🎲 открывает случайный подходящий профиль.</p>
+            <h2 class="section-heading">{{ t('Профили игроков', 'Player profiles') }}</h2>
+            <p>{{ t('Во вкладке «Игроки» можно найти профиль, посмотреть активность и идеи игрока.
+                Доступны фильтры и сортировка, а кнопка 🎲 открывает случайный подходящий профиль.',
+                'Use the Players tab to find profiles and see player activity and ideas. Filter or sort the list, or use the dice button to open a random profile that fits the filters.') }}</p>
 
             <div class="llm-warning">
-                <p>Идеи, патчноуты и их совпадения обработаны с помощью ИИ. Возможны ошибки:
-                    проверяйте интересующие совпадения по ссылкам на исходные сообщения и новости.</p>
+                <p>{{ t('Идеи, патчноуты и их совпадения обработаны с помощью ИИ. Возможны ошибки:
+                    проверяйте интересующие совпадения по ссылкам на исходные сообщения и новости.',
+                    'AI analysis of ideas, patch notes and matches can contain errors. Use the links to check the original forum posts and news articles.') }}</p>
             </div>
-            <p>У части игроков сохранены аннотации — краткие выжимки сообщений и обсуждаемых тем.
-                Новые аннотации не создаются, существующие не обновляются.</p>
+            <p>{{ t('У части игроков сохранены аннотации — краткие выжимки сообщений и обсуждаемых тем.
+                Новые аннотации не создаются, существующие не обновляются.',
+                'Some profiles contain archived summaries of posts and topics.') }}</p>
         </div>
 
         {% if section_1_visible %}
         <div class="activity-row hidden tab-target" data-tab-target="1">
             <div class="activity-box">
-                <h2>Активность форума</h2>
+                <h2>{{ t('Активность форума', 'Forum activity') }}</h2>
                 <canvas id="forum-activity-chart"></canvas>
             </div>
 
             <div class="metric-buttons">
-                <button class="metric-btn active" data-metric="messages">Сообщения</button>
-                <button class="metric-btn" data-metric="likes">Лайки</button>
+                <button class="metric-btn active" data-metric="messages">{{ t('Сообщения', 'Posts') }}</button>
+                <button class="metric-btn" data-metric="likes">{{ t('Лайки', 'Likes') }}</button>
                 <button class="metric-btn" data-metric="views"
-                        data-hint="Сумма просмотров тем за этот период (считается дата самой темы, а не просмотра)">Просмотры</button>
+                        data-hint="{{ t('Сумма просмотров тем за этот период (считается дата самой темы, а не просмотра)', 'Total views for topics created in this period, grouped by the topic date.') }}">{{ t('Просмотры', 'Views') }}</button>
                 <button class="metric-btn" data-metric="inflow"
-                        data-hint="Кол-во пользователей, зарегистрировавшихся в этот месяц (скрытые пользователи не учитываются). Анализировались только те пользователи, которые были активны">Приток</button>
+                        data-hint="{{ t('Кол-во пользователей, зарегистрировавшихся в этот месяц (скрытые пользователи не учитываются). Анализировались только те пользователи, которые были активны', 'Active members who registered in this month. Hidden members are excluded.') }}">{{ t('Приток', 'New members') }}</button>
                 <button class="metric-btn" data-metric="outflow"
-                        data-hint="Кол-во пользователей, которые в последний раз заходили в этот месяц (скрытые пользователи не учитываются). Анализировались только те пользователи, которые были активны">Отток</button>
-                <button class="metric-btn" data-metric="avg_posts">Среднее кол-во сообщений под темой</button>
-                <button class="metric-btn" data-metric="topics">Темы</button>
-                <button class="metric-btn" data-metric="news">Новости</button>
+                        data-hint="{{ t('Кол-во пользователей, которые в последний раз заходили в этот месяц (скрытые пользователи не учитываются). Анализировались только те пользователи, которые были активны', 'Active members whose last visit was in this month. Hidden members are excluded.') }}">{{ t('Отток', 'Last visits') }}</button>
+                <button class="metric-btn" data-metric="avg_posts">{{ t('Среднее кол-во сообщений под темой', 'Average posts per topic') }}</button>
+                <button class="metric-btn" data-metric="topics">{{ t('Темы', 'Topics') }}</button>
+                <button class="metric-btn" data-metric="news">{{ t('Новости', 'News') }}</button>
                 {# one column: a separate one for this button made the row wider than the blocks below #}
                 <hr class="metric-divider">
-                <button class="metric-btn" data-metric="implemented">Идеи в игре</button>
+                <button class="metric-btn" data-metric="implemented">{{ t('Идеи в игре', 'Ideas in the game') }}</button>
                 {% include "_ai_note.html" %}
             </div>
         </div>
 
         {% set forum_max_index = (activity_labels|length - 1) if activity_labels else 0 %}
         <div class="forum-wide range-slider-box hidden tab-target" data-tab-target="1">
-            <h2>Диапазон дат</h2>
+            <h2>{{ t('Диапазон дат', 'Date range') }}</h2>
             <div class="range-slider">
                 <div class="range-track"></div>
                 <div class="range-fill" id="forum-range-fill"></div>
@@ -77,15 +84,17 @@
         </div>
 
         {# first render is the full range; the slider then reloads the cards from /api/leaders #}
-        {% set nominations = [("posts", "Больше всего сообщений"), ("topics", "Больше всего тем"),
-                              ("kind", "Самый вежливый"), ("influence", "Самый популярный")] %}
+        {% set nominations = [("posts", t("Больше всего сообщений", "Most posts")),
+                              ("topics", t("Больше всего тем", "Most topics")),
+                              ("kind", t("Самый вежливый", "Most courteous")),
+                              ("influence", t("Самый популярный", "Most popular"))] %}
         <div class="forum-wide leaders-box hidden tab-target" data-tab-target="1">
-            <h2>Лидеры за период</h2>
+            <h2>{{ t('Лидеры за период', 'Leaders for this period') }}</h2>
             <div class="leaders-grid">
                 {% for key, title in nominations %}
                 {% set leader = leaders.get(key) %}
                 <a class="leader-card{% if not leader %} empty{% endif %}" data-nomination="{{ key }}"
-                   {% if leader %}href="/player/{{ leader.username | urlencode }}"{% endif %}>
+                   {% if leader %}href="{{ site_prefix | default('') }}/player/{{ leader.username | urlencode }}"{% endif %}>
                     <img class="leader-avatar" src="{{ leader.avatar_url if leader else '' }}" alt="">
                     <span class="leader-name">{{ leader.username if leader else "—" }}</span>
                     <span class="leader-title">{{ title }}</span>
@@ -99,30 +108,30 @@
         {# players catalog, filled by static/players.js from /api/players when the tab is first opened #}
         <div class="players-box hidden tab-target" data-tab-target="2" id="players-box">
             <div class="players-head">
-                <h2 class="players-title">Игроки <span id="players-total" class="players-total"></span></h2>
+                <h2 class="players-title">{{ t('Игроки', 'Players') }} <span id="players-total" class="players-total"></span></h2>
                 {# filters.js adds the current filters to href, so the dice picks among the table's players #}
-                <a class="players-random" href="/players/random" data-random-player>🎲 Случайный игрок</a>
+                <a class="players-random" href="{{ site_prefix | default('') }}/players/random" data-random-player>🎲 {{ t('Случайный игрок', 'Random player') }}</a>
             </div>
 
             {# the same fields as in the menu's "⋯" and the same values: see templates/_player_filters.html #}
             <details id="players-filters" class="players-filters">
-                <summary>Фильтры<span id="players-filters-count"></span></summary>
+                <summary>{{ t('Фильтры', 'Filters') }}<span id="players-filters-count"></span></summary>
                 <div class="players-filter-row">
                     {{ filter_fields() }}
-                    <button class="players-reset" type="button" data-filters-reset>Сбросить</button>
+                    <button class="players-reset" type="button" data-filters-reset>{{ t('Сбросить', 'Reset') }}</button>
                 </div>
             </details>
 
             <table class="players-table">
                 <thead>
                     <tr>
-                        <th data-sort="name">Игрок</th>
-                        <th data-sort="posts">Сообщения</th>
-                        <th data-sort="topics">Темы</th>
-                        <th data-sort="likes">Лайки</th>
-                        <th data-sort="ideas">Идей в игре</th>
-                        <th data-sort="registered">Регистрация</th>
-                        <th data-sort="last_seen">Последний визит</th>
+                        <th data-sort="name">{{ t('Игрок', 'Player') }}</th>
+                        <th data-sort="posts">{{ t('Сообщения', 'Posts') }}</th>
+                        <th data-sort="topics">{{ t('Темы', 'Topics') }}</th>
+                        <th data-sort="likes">{{ t('Лайки', 'Likes') }}</th>
+                        <th data-sort="ideas">{{ t('Идей в игре', 'Ideas in the game') }}</th>
+                        <th data-sort="registered">{{ t('Регистрация', 'Joined') }}</th>
+                        <th data-sort="last_seen">{{ t('Последний визит', 'Last seen') }}</th>
                     </tr>
                 </thead>
                 <tbody id="players-rows"></tbody>
@@ -136,25 +145,25 @@
         <div class="architect-box{% if initial_tab != '3' %} hidden{% endif %} tab-target" data-tab-target="3" id="architect-box">
             {% include "_home_stories.html" %}
             <div class="updates-toolbar">
-            <h2 class="section-heading">Все обновления</h2>
+            <h2 class="section-heading">{{ t('Все обновления', 'All updates') }}</h2>
             <div class="patchnote-search-controls">
-                <select id="patchnote-search-mode" class="users-search-input" aria-label="Где искать">
-                    <option value="updates">По новостям</option>
-                    <option value="patchnotes">По патчноутам</option>
+                <select id="patchnote-search-mode" class="users-search-input" aria-label="{{ t('Где искать', 'Search in') }}">
+                    <option value="updates">{{ t('По новостям', 'News') }}</option>
+                    <option value="patchnotes">{{ t('По патчноутам', 'Patch notes') }}</option>
                 </select>
-                <select id="patchnote-search-kind" class="users-search-input" aria-label="Тип изменения" hidden>
-                    <option value="">Все типы</option>
-                    <option value="feature">Новое</option>
-                    <option value="balance">Баланс</option>
-                    <option value="bugfix">Исправления</option>
+                <select id="patchnote-search-kind" class="users-search-input" aria-label="{{ t('Тип изменения', 'Change type') }}" hidden>
+                    <option value="">{{ t('Все типы', 'All types') }}</option>
+                    <option value="feature">{{ t('Новое', 'New features') }}</option>
+                    <option value="balance">{{ t('Баланс', 'Balance') }}</option>
+                    <option value="bugfix">{{ t('Исправления', 'Fixes') }}</option>
                 </select>
             </div>
             <input
                 type="text"
                 id="patchnote-search"
                 class="users-search-input"
-                placeholder="Поиск по новостям"
-                aria-label="Поиск по новостям"
+                placeholder="{{ t('Поиск по новостям', 'Search news') }}"
+                aria-label="{{ t('Поиск по новостям', 'Search news') }}"
                 autocomplete="off"
                 maxlength="100"
             >
@@ -173,23 +182,26 @@
             <div class="achievements-grid">
                 <div class="achievement-card">
                     <span class="achievement-number">{{ a.players | thousands }}</span>
-                    <span class="achievement-label">{{ a.players | plural("пользователь", "пользователя", "пользователей") }} разобрано</span>
+                    <span class="achievement-label">{% if site_lang == "en" %}{{ count(a.players, 'player', 'players') }} analyzed{% else %}{{ a.players | plural("пользователь", "пользователя", "пользователей") }} разобрано{% endif %}</span>
                 </div>
                 <div class="achievement-card">
                     <span class="achievement-number">{{ a.posts | thousands }}</span>
-                    <span class="achievement-label">{{ a.posts | plural("сообщению", "сообщениям", "сообщениям") }} проставлен тэг</span>
+                    <span class="achievement-label">{% if site_lang == "en" %}{{ count(a.posts, 'post', 'posts') }} tagged{% else %}{{ a.posts | plural("сообщению", "сообщениям", "сообщениям") }} проставлен тэг{% endif %}</span>
                 </div>
                 {# what a thing was split into goes under its number: 332 патча → 8 666 патчноутов #}
                 <div class="achievement-card">
                     <span class="achievement-number">{{ a.suggestions | thousands }}</span>
-                    <span class="achievement-label">{{ a.suggestions | plural("предложение", "предложения", "предложений") }} разобрано
-                        на <b>{{ a.ideas | thousands }}</b> {{ a.ideas | plural("идею", "идеи", "идей") }}</span>
+                    <span class="achievement-label">{% if site_lang == "en" %}{{ count(a.suggestions, 'suggestion', 'suggestions') }} split into
+                        <b>{{ a.ideas | thousands }}</b> {{ count(a.ideas, 'idea', 'ideas') }}{% else %}
+                        {{ a.suggestions | plural("предложение", "предложения", "предложений") }} разобрано
+                        на <b>{{ a.ideas | thousands }}</b> {{ a.ideas | plural("идею", "идеи", "идей") }}{% endif %}</span>
                 </div>
                 <div class="achievement-card">
                     <span class="achievement-number">{{ a.updates | thousands }}</span>
                     {# "патчей" whatever the number, as the site text has it #}
-                    <span class="achievement-label">патчей разобрано
-                        на <b>{{ a.patchnotes | thousands }}</b> {{ a.patchnotes | plural("патчноут", "патчноута", "патчноутов") }}</span>
+                    <span class="achievement-label">{% if site_lang == "en" %}{{ count(a.updates, 'update', 'updates') }} split into
+                        <b>{{ a.patchnotes | thousands }}</b> {{ count(a.patchnotes, 'patch note', 'patch notes') }}{% else %}
+                        патчей разобрано на <b>{{ a.patchnotes | thousands }}</b> {{ a.patchnotes | plural("патчноут", "патчноута", "патчноутов") }}{% endif %}</span>
                 </div>
             </div>
 
@@ -197,13 +209,18 @@
             <div class="achievement-card achievement-result">
                 <span class="achievement-label">
                     <b>{{ a.patchnotes_done | thousands }}</b>
+                    {% if site_lang == "en" %}
+                    of {{ a.patchnotes | thousands }} patch notes {{ count(a.patchnotes_done, 'matches', 'match') }} player ideas (<b>{{ a.share }}%</b>)
+                    {% else %}
                     {{ a.patchnotes_done | plural("патчноут", "патчноута", "патчноутов") }} из {{ a.patchnotes | thousands }}
                     {{ a.patchnotes_done | plural("совпадает", "совпадают", "совпадают") }} по смыслу с идеями игроков, то есть <b>{{ a.share }}%</b>
+                    {% endif %}
                 </span>
             </div>
         </div>
         {% endif %}
 
+        {% if site_lang != "en" %}
         <div class="login-box hidden tab-target" data-tab-target="5">
             <form id="login-form">
                 <input type="text" id="login-username" placeholder="Логин" autocomplete="username">
@@ -310,8 +327,10 @@
                 </div>
             </div>
         </div>
+        {% endif %}
     </div>
 
+    <script src="{{ static_url("locale.js") }}"></script>
     <script src="{{ static_url("navigation.js") }}"></script>
     <script src="{{ static_url("search.js") }}"></script>
     {# before the inline script below: its ?tab=2 / ?tab=3 landing click needs the players.js / architect.js listeners #}
@@ -324,15 +343,15 @@
     <script>
         const forumActivityLabels = {{ activity_labels | tojson }};
         const forumMetrics = {
-            messages: { label: "Сообщений", values: {{ activity_values | tojson }} },
-            likes: { label: "Лайков", values: {{ likes_values | tojson }} },
-            views: { label: "Просмотров", values: {{ views_values | tojson }} },
-            inflow: { label: "Пришло", values: {{ inflow_values | tojson }} },
-            outflow: { label: "Ушло", values: {{ outflow_values | tojson }} },
-            avg_posts: { label: "Среднее кол-во сообщений под темой", values: {{ avg_posts_values | tojson }} },
-            topics: { label: "Тем", values: {{ topics_values | tojson }} },
-            news: { label: "Новостей", values: {{ news_values | tojson }} },
-            implemented: { label: "Идей в игре", values: {{ implemented_values | tojson }} },
+            messages: { label: siteText("Сообщений", "Posts"), values: {{ activity_values | tojson }} },
+            likes: { label: siteText("Лайков", "Likes"), values: {{ likes_values | tojson }} },
+            views: { label: siteText("Просмотров", "Views"), values: {{ views_values | tojson }} },
+            inflow: { label: siteText("Пришло", "Joined"), values: {{ inflow_values | tojson }} },
+            outflow: { label: siteText("Ушло", "Last visits"), values: {{ outflow_values | tojson }} },
+            avg_posts: { label: siteText("Среднее кол-во сообщений под темой", "Average posts per topic"), values: {{ avg_posts_values | tojson }} },
+            topics: { label: siteText("Тем", "Topics"), values: {{ topics_values | tojson }} },
+            news: { label: siteText("Новостей", "News"), values: {{ news_values | tojson }} },
+            implemented: { label: siteText("Идей в игре", "Ideas in the game"), values: {{ implemented_values | tojson }} },
         };
 
         let forumCurrentMetric = "messages";
@@ -494,7 +513,7 @@
                 date_to: forumActivityLabels[parseInt(forumRangeMax.value, 10)],
             });
             try {
-                const response = await fetch(`/api/leaders?${params}`);
+                const response = await fetch(siteUrl(`/api/leaders?${params}`));
                 if (!response.ok) {
                     return;
                 }
@@ -505,7 +524,7 @@
                 }
                 renderLeaders(data.leaders);
             } catch (error) {
-                console.error("Не удалось загрузить лидеров", error);
+                console.error(siteText("Не удалось загрузить лидеров", "Could not load forum leaders"), error);
             }
         }
 
@@ -516,7 +535,7 @@
                 card.querySelector(".leader-name").textContent = leader ? leader.username : "—";
                 card.querySelector(".leader-avatar").src = leader ? leader.avatar_url : "";
                 if (leader) {
-                    card.href = "/player/" + encodeURIComponent(leader.username);
+                    card.href = siteUrl("/player/" + encodeURIComponent(leader.username));
                 } else {
                     card.removeAttribute("href");
                 }

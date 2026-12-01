@@ -8,7 +8,7 @@
     const searchInput = document.getElementById("patchnote-search");
     const mode = document.getElementById("patchnote-search-mode");
     const kind = document.getElementById("patchnote-search-kind");
-    const types = {feature: "Новое", balance: "Баланс", bugfix: "Исправления"};
+    const types = {feature: siteText("Новое", "New features"), balance: siteText("Баланс", "Balance"), bugfix: siteText("Исправления", "Fixes")};
     const list = document.getElementById("patchnote-list");
     const totalLabel = document.getElementById("patchnote-total");
     const moreBtn = document.getElementById("patchnote-more");
@@ -19,8 +19,8 @@
     if (types[saved?.kind]) kind.value = saved.kind;
     function syncControls() {
         kind.hidden = mode.value !== "patchnotes";
-        searchInput.placeholder = mode.value === "patchnotes" ? "Текст патчноута, например MP 40" : "Поиск по новостям";
-        searchInput.setAttribute("aria-label", mode.value === "patchnotes" ? "Поиск по тексту патчноута" : "Поиск по новостям");
+        searchInput.placeholder = mode.value === "patchnotes" ? siteText("Текст патчноута, например MP 40", "Patch note text, e.g. MP 40") : siteText("Поиск по новостям", "Search news");
+        searchInput.setAttribute("aria-label", mode.value === "patchnotes" ? siteText("Поиск по тексту патчноута", "Search patch note text") : siteText("Поиск по новостям", "Search news"));
     }
     syncControls();
     function saveView(pages) {
@@ -38,7 +38,7 @@
     function newsCard(item) {
         const link = document.createElement("a");
         link.className = "update-row";
-        link.href = `/news/${item.news_id}?lang=${item.lang}`;
+        link.href = siteUrl(`/news/${item.news_id}?lang=${item.lang}`);
 
         const body = document.createElement("div");
         body.className = "update-row-body";
@@ -50,9 +50,9 @@
         date.textContent = formatDate(item.published_at);
         const count = document.createElement("span");
         count.className = "update-row-count";
-        count.textContent = `${item.with_ideas} из ${item.patchnotes}`;
-        count.title = "Патчноуты с идеями игроков / всего патчноутов";
-        count.setAttribute("aria-label", `${item.with_ideas} из ${item.patchnotes} патчноутов с идеями игроков`);
+        count.textContent = `${item.with_ideas} ${siteText("из", "of")} ${item.patchnotes}`;
+        count.title = siteText("Патчноуты с идеями игроков / всего патчноутов", "Patch notes matching player ideas / all patch notes");
+        count.setAttribute("aria-label", count.textContent + siteText(" патчноутов с идеями игроков", " patch notes match player ideas"));
         body.appendChild(title);
         body.appendChild(date);
         link.appendChild(body);
@@ -63,7 +63,7 @@
     function patchnoteCard(item) {
         const link = document.createElement("a");
         link.className = "update-row patchnote-search-result";
-        link.href = `/news/${item.news_id}?lang=${item.lang}#pn-${item.patchnote_id}`;
+        link.href = siteUrl(`/news/${item.news_id}?lang=${item.lang}#pn-${item.patchnote_id}`);
         const body = document.createElement("div");
         body.className = "update-row-body";
         const text = document.createElement("div");
@@ -85,7 +85,7 @@
         if (reset) moreBtn.classList.add("hidden");
 
         const params = new URLSearchParams({ page: page, page_size: pageSize });
-        params.set("lang", new URLSearchParams(window.location.search).get("lang") || "ru");
+        params.set("lang", siteLanguage);
         const query = searchInput.value.trim();
         if (query) params.set("query", query);
         const searchingPatchnotes = mode.value === "patchnotes";
@@ -93,15 +93,16 @@
 
         let data;
         try {
-            const response = await fetch(`${searchingPatchnotes ? "/api/patchnotes/search" : "/api/updates"}?${params}`);
+            const path = searchingPatchnotes ? "/api/patchnotes/search" : "/api/updates";
+            const response = await fetch(siteUrl(`${path}?${params}`));
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             data = await response.json();
             if (requestId !== latestRequest) return;
         } catch {
             if (requestId === latestRequest) {
-                totalLabel.textContent = "Не удалось загрузить результаты";
+                totalLabel.textContent = siteText("Не удалось загрузить результаты", "Could not load results");
                 retryReset = reset;
-                moreBtn.textContent = "Повторить";
+                moreBtn.textContent = siteText("Повторить", "Retry");
                 moreBtn.classList.remove("hidden");
             }
             return;
@@ -114,12 +115,13 @@
         data.items.forEach((item) => list.appendChild(searchingPatchnotes ? patchnoteCard(item) : newsCard(item)));
         currentPage = data.page;
         if (!restoring) saveView(currentPage);
-        totalLabel.textContent = data.total
-            ? `Найдено: ${data.total} ${pluralize(data.total, searchingPatchnotes ? ["патчноут", "патчноута", "патчноутов"] : ["новость", "новости", "новостей"])}`
-            : "Ничего не найдено";
+        const noun = searchingPatchnotes
+            ? sitePlural(data.total, ["патчноут", "патчноута", "патчноутов"], ["patch note", "patch notes"])
+            : sitePlural(data.total, ["новость", "новости", "новостей"], ["article", "articles"]);
+        totalLabel.textContent = data.total ? `${siteText("Найдено:", "Found:")} ${data.total} ${noun}` : siteText("Ничего не найдено", "No results");
 
         const left = data.total - currentPage * pageSize;
-        moreBtn.textContent = "Показать ещё";
+        moreBtn.textContent = siteText("Показать ещё", "Show more");
         moreBtn.classList.toggle("hidden", left <= 0);
     }
 
@@ -130,7 +132,7 @@
         currentPage = 0;
         list.innerHTML = "";
         moreBtn.classList.add("hidden");
-        totalLabel.textContent = "Поиск…";
+        totalLabel.textContent = siteText("Поиск…", "Searching…");
         saveView(1);
         clearTimeout(searchTimer);
         searchTimer = setTimeout(() => loadPage(true), immediate ? 0 : 300);
