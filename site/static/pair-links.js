@@ -1,12 +1,5 @@
 // Shared pairs never carry the sender's display filters to the recipient.
 const pairLinks = (() => {
-    const fullyImplemented = siteText("Выполнено полностью", "Fully implemented");
-    const labels = {
-        exact: fullyImplemented,
-        part: siteText("Частично выполнено", "Partially implemented"),
-        wide: fullyImplemented,
-    };
-
     function urlFor(source, patchnoteId, suggestionId = null) {
         const url = new URL(source, window.location.href);
         for (const key of ["min_score", "show", "patchnote_id", "suggestion_id"]) url.searchParams.delete(key);
@@ -52,5 +45,5 @@ const pairLinks = (() => {
         const url = urlFor(holder.dataset.pairLink, holder.dataset.patchnote, holder.dataset.suggestion);
         holder.appendChild(copyButton(url, siteText("Скопировать ссылку на пару предложение — патчноут", "Copy link to this suggestion and patch note match"), true));
     });
-    return {labels, urlFor, copyButton};
+    return {urlFor, copyButton};
 })();

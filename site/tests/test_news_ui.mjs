@@ -87,6 +87,7 @@ function matching(className) { return descendants(popover).filter(el => el.class
 
 await marks[0].emit('click'); await settle();
 assert.equal(matching('patchnote-author').length, 5);
+assert.equal(matching('match-kind').length, 0, 'implementation labels are absent for exact matches');
 assert.equal(matching('patchnote-first').length, 1);
 assert.equal(popover.style.top, '352px', 'card flips above a low quote');
 const more = matching('patchnote-authors-more')[0];
@@ -149,7 +150,10 @@ assert.equal(matching('patchnote-author').length, 1);
 assert.equal(matching('patchnote-author')[0].dataset.suggestion, 6);
 assert.equal(matching('patchnote-first').length, 0, 'shared pair does not claim first authorship');
 assert.equal(matching('match-kind').length, 0, 'a similar change has no implementation label');
-assert.deepEqual(matching('match-meta')[0].children.map(element => element.textContent), ['21.09.2022', 'score: 2']);
+const [dateScore, copyHolder] = matching('match-meta')[0].children;
+assert.equal(dateScore.textContent, '21.09.2022 · ');
+assert.equal(dateScore.children[0].textContent, 'score: 2');
+assert.equal(copyHolder.children[0], matching('pair-copy')[0]);
 assert.equal(fetchCount, beforeShared, 'selected pair needs no filtered authors request');
 assert.deepEqual(context.newsIdeaFilters, {min_score: 3, show: []});
 assert.equal(doc.cookie, undefined, 'opening shared pair never writes filters');

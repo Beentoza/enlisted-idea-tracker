@@ -35,12 +35,6 @@
             {# Russian plural endings: 1 день / 2 дня / 5 дней, из 1 идеи / из 8 идей #}
             {% macro days_word(n) %}{% if site_lang == "en" %}{{ count(n, 'day', 'days') }}{% elif n % 10 == 1 and n % 100 != 11 %}день{% elif n % 10 in [2, 3, 4] and n % 100 not in [12, 13, 14] %}дня{% else %}дней{% endif %}{% endmacro %}
             {% macro ideas_word(n) %}{% if site_lang == "en" %}{{ count(n, 'idea', 'ideas') }}{% elif n % 10 == 1 and n % 100 != 11 %}идеи{% else %}идей{% endif %}{% endmacro %}
-            {% set fully_implemented = t("Выполнено полностью", "Fully implemented") %}
-            {% set match_labels = {
-                "exact": fully_implemented,
-                "part": t("Частично выполнено", "Partially implemented"),
-                "wide": fully_implemented
-            } %}
 
             <div class="profile-tabs-row">
             <div class="profile-tabs" role="tablist" aria-label="{{ t('Разделы профиля', 'Profile sections') }}">
@@ -109,17 +103,11 @@
                                 {% for news in idea.news %}
                                     <div class="architect-news architect-news-{{ news.bucket }}">
                                         <div class="architect-news-meta match-meta">
-                                            <span>
+                                            <span class="match-meta-text">
                                                 {# our news page, scrolled to this line with its card open (see news.js) #}
                                                 <a href="{{ site_prefix | default('') }}/news/{{ news.news_id }}?lang={{ news.lang }}#pn-{{ news.patchnote_id }}">{{ news.title }}</a>
-                                                · {{ day(news.published_at) }}
+                                                · <span class="match-date-score">{{ day(news.published_at) }} · <span class="match-score" title="{{ t('Оценка релевантности пары Qwen; не вероятность', 'Qwen relevance score') }}">score: {{ ("%.2f" | format(news.ce_score)).rstrip("0").rstrip(".") if news.ce_score is not none else t("нет оценки", "unavailable") }}</span></span>
                                             </span>
-                                            <span class="match-score" title="{{ t('Оценка релевантности пары Qwen; не вероятность', 'Qwen relevance score') }}">score: {{ ("%.2f" | format(news.ce_score)).rstrip("0").rstrip(".") if news.ce_score is not none else t("нет оценки", "unavailable") }}</span>
-                                        </div>
-                                        <div class="match-details">
-                                            {% if news.bucket in match_labels %}
-                                                <span class="match-kind">{{ match_labels[news.bucket] }}</span>
-                                            {% endif %}
                                             <span class="pair-link-holder" data-pair-link="{{ site_prefix | default('') }}/news/{{ news.news_id }}?lang={{ news.lang }}" data-suggestion="{{ idea.suggestion_id }}" data-patchnote="{{ news.patchnote_id }}"></span>
                                         </div>
                                         <div class="architect-news-text">{{ news.patchnote }}</div>

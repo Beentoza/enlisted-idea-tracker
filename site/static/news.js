@@ -87,23 +87,22 @@
 
             line.appendChild(head);
             const meta = row("match-meta", "");
-            const date = row("match-update-date", popover.dataset.updateDate);
-            date.title = siteText("Дата обновления", "Update date");
-            meta.appendChild(date);
+            const dateScore = row("match-date-score", `${popover.dataset.updateDate} · `);
             const scoreValue = author.ce_score == null ? siteText("нет оценки", "unavailable") : String(Number(author.ce_score.toFixed(2)));
-            const score = row("match-score", `score: ${scoreValue}`);
+            const score = document.createElement("span");
+            score.className = "match-score";
+            score.textContent = `score: ${scoreValue}`;
             score.title = siteText("Оценка релевантности пары Qwen; не вероятность", "Qwen relevance score");
-            meta.appendChild(score);
-            line.appendChild(meta);
+            dateScore.appendChild(score);
+            meta.appendChild(dateScore);
 
-            const details = row("match-details", "");
-            const label = pairLinks.labels[author.bucket];
-            if (label) details.appendChild(row("match-kind", label));
-            details.appendChild(pairLinks.copyButton(
+            const copyHolder = row("pair-link-holder", "");
+            copyHolder.appendChild(pairLinks.copyButton(
                 pairLinks.urlFor(window.location.href, patchnoteId, author.suggestion_id),
                 siteText("Скопировать ссылку на пару предложение — патчноут", "Copy link to this suggestion and patch note match"), true,
             ));
-            line.appendChild(details);
+            meta.appendChild(copyHolder);
+            line.appendChild(meta);
             line.appendChild(row("patchnote-author-idea", author.suggestion));
             const vote = document.createElement("div");
             renderPairVote(vote, author.suggestion_id, patchnoteId, author.votes);

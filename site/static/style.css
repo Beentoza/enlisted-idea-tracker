@@ -2715,13 +2715,12 @@ button.patchnote-authors-more {
 }
 
 /* Relation uses a stripe; the existing quote background still counts authors. */
-.match-details { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: 6px 0; font-size: 12px; }
-.match-meta { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12px; }
-.match-meta > span:first-child { overflow-wrap: anywhere; }
-.match-score { color: #bbb; white-space: nowrap; }
-.match-kind { color: #d3d3d8; }
-.match-details .pair-copy { float: none; margin-left: auto; padding: 4px; }
-.pair-link-holder { margin-left: auto; }
+.match-meta { display: flex; align-items: baseline; gap: 8px; font-size: 12px; }
+.match-meta-text { min-width: 0; overflow-wrap: anywhere; }
+.match-date-score { display: inline-block; white-space: nowrap; }
+.match-score { color: #bbb; }
+.match-meta .pair-copy { float: none; margin: 0; padding: 2px; }
+.pair-link-holder { margin-left: auto; flex: none; }
 .copy-link-fallback { width: 100%; box-sizing: border-box; }
 .shared-pair-note, .shared-pair-notice { color: #b9c5db; font-size: 14px; line-height: 1.45; }
 .shared-pair-notice { padding: 12px; border: 1px solid #555; border-radius: 6px; }
