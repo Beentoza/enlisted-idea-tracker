@@ -409,11 +409,12 @@ _NIM_KEY = os.getenv("NVIDIA_API_KEY")
 
 
 def NIM_request(text: str, *, prompt: str, schema: type[BaseModel], timeout_sec: int,
-                max_output_tokens: int | None = None) -> str:
+                max_output_tokens: int | None = None, temperature: float = 0,
+                retry_incomplete: bool = True) -> str:
     model = constants.NIM_MODEL
     body = {
         "model": model,
-        "temperature": 0,
+        "temperature": temperature,
         "max_tokens": max_output_tokens,
         "messages": [{"role": "system", "content": prompt},
                      {"role": "user", "content": text}],
@@ -448,6 +449,8 @@ def NIM_request(text: str, *, prompt: str, schema: type[BaseModel], timeout_sec:
                 sys.exit(OR_UNAVAILABLE)
             if code == 400:
                 logger.error(f"{model} bad request {last_error}")
+                if not retry_incomplete:
+                    response.raise_for_status()
                 return ""
             pause = 60 if code == 429 else 20
             logger.warning(f"{model} API error, waiting {pause} sec {last_error}")
@@ -477,6 +480,9 @@ def NIM_request(text: str, *, prompt: str, schema: type[BaseModel], timeout_sec:
 
         if finish != "stop" or not content:
             last_error = f"finish {finish}, {len(content)} chars"
+            if not retry_incomplete:
+                logger.warning(f"{model} incomplete answer ({last_error})")
+                return ""
             logger.warning(f"{model} empty answer ({last_error}), waiting 20 sec")
             time.sleep(20)
             continue

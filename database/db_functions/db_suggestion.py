@@ -505,12 +505,12 @@ async def get_last_data_checked_suggestion(session, lang="ru"):
         data = (await session.execute(stmt)).scalar()
     return data
 
-async def get_ru_to_en_suggestions(session, limit):
+async def get_ru_to_en_suggestions(session, limit, last_seen_id):
     subq = (select(SuggestionTranslation)
             .where(Suggestion.id==SuggestionTranslation.suggestion_id).exists())
     stmt = (select(Suggestion.id, Suggestion.suggestion)
             .join(Topic, Topic.id == Suggestion.topic_id)
-            .where(~subq, Topic.forum=='ru')
+            .where(~subq, Topic.forum=='ru', Suggestion.id > last_seen_id)
             .order_by(Suggestion.id)
             .limit(limit))
     result = await session.execute(stmt)

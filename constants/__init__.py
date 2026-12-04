@@ -149,3 +149,6 @@ SYNC_MAX_OVERFLOW,
 ASYNC_POOL_SIZE,
 SYNC_POOL_SIZE
 )
+from constants.translation import (
+AI_TRANSLATION_BATCH
+)
