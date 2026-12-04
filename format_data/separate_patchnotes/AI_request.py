@@ -45,6 +45,7 @@ class Cut(BaseModel):
 
 
 SYSTEM_INSTRUCTION = (Path(__file__).resolve().parent / "patch_prompt_ru.txt").read_text(encoding="utf-8")
+SYSTEM_INSTRUCTION_EN = (Path(__file__).resolve().parent / "patch_prompt_en.txt").read_text(encoding="utf-8")
 
 
 def separate(payload: list, lang="ru") -> str:
@@ -59,13 +60,7 @@ def separate(payload: list, lang="ru") -> str:
     """
     if lang not in ("ru", "en"):
         raise ValueError(f"Unsupported language: {lang}")
-    instruction = SYSTEM_INSTRUCTION
-    if lang == "en":
-        instruction += ("\n\nFor this English article, write change, text, reason, desc and evidence in English. "
-                        "Keep anchor and scope verbatim in the original English. "
-                        "Do not translate names or source quotations into Russian. "
-                        "These language requirements override Russian-language wording and examples above. "
-                        "Keep JSON keys and enum values unchanged.")
+    instruction = SYSTEM_INSTRUCTION_EN if lang == "en" else SYSTEM_INSTRUCTION
     return AI_requests.LLM_request(
         payload,
         prompt=instruction,

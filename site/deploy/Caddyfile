@@ -25,13 +25,28 @@
 		-Server
 	}
 
-	# search engines are welcome (until 2026-10-15 this said "Disallow: /" plus an X-Robots-Tag noindex).
-	# An empty Disallow means "everything is allowed". Cloudflare puts its own AI-bot rules in front
-	# of this file, so it only has to cover regular search bots. Served here so a crawler never wakes uvicorn
+	# Cloudflare prepends its managed crawler policy. Serve origin rules without waking uvicorn.
 	handle /robots.txt {
-		header Content-Type "text/plain"
+		header Content-Type "text/plain; charset=utf-8"
 		respond "User-agent: *
-Disallow:" 200
+Content-Signal: search=yes,ai-input=yes,ai-train=no,use=reference
+Disallow: /admin/
+Disallow: /auth/
+
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+Disallow: /admin/
+Disallow: /auth/
+Allow: /
+
+User-agent: GPTBot
+User-agent: ClaudeBot
+Disallow: /
+" 200
 	}
 
 	# static files are served by Caddy, so the single uvicorn worker never wakes up for them

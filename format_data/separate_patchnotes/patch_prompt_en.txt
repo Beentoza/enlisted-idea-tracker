@@ -1,0 +1,245 @@
+# Patch note extraction contract (step 3 of the Architect pipeline)
+
+You are annotating one issue of the Enlisted forum patch notes. **Make a decision for each text block.** Decide whether it contains a game change and, if so, how many separate edits to record. A summary is insufficient.
+
+## What counts as an edit
+An edit is **one** specific change the developer made to the game. Every edit must have a type.
+
+- `feature` — something new was introduced, such as a mechanic, weapon, vehicle, mission, mode, UI element, filter, or marker.
+- `balance` — the developer changed the numbers or rules for something that already existed, such as damage, price, range, timing, spawn conditions, or who has access to what.
+- `bugfix` — the developer fixed something that was broken. Look for wording such as “fixed an issue,” “no longer,” “would disappear,” “would freeze,” “didn't work,” or “incorrectly.”
+
+**Keep bug fixes in the corpus on the same footing as other edits** (decision in §11.9 of the Architect review). Players ask for fixes in 6% of the topics in the suggestions section, and players can see nearly all the fixes in the patch notes. Keep the tag so that later steps can distinguish “you suggested it and they implemented it” from “you reported it and they fixed it.”
+
+Use `bugfix` whenever it applies. In borderline cases, ask whether the old behavior was **unintended**. An object going through the ground, something getting stuck, or a reward failing to register is a `bugfix`. If the behavior worked as intended and the developer changed the rule (“critically wounded soldiers can no longer dismantle structures,” “the Academy is no longer hidden from beginners”), use `balance`.
+
+**Skip** (`skip`) a section heading, introduction, “tell us in the comments,” “thanks for your feedback,” stream announcement, link, or caption.
+
+## Main rule: one detail, one edit
+Developers often put several unrelated changes in one paragraph (“we added mission X, fixed the camera, and corrected the level display”) and apply them to a whole list of places at once. Split along **both axes**.
+
+1. **What changed?** Record a separate edit for each distinct change.
+2. **Where did it change?** Record a separate edit for each mission, campaign, mode, or faction in the list.
+
+Number of edits in a block = (number of changes) × (number of places).
+
+```
+“Expanded the strategic capture zones, improved spawn point balance, and added
+ ammunition resupply points for ground vehicles in the missions
+ ‘Pokrovskoe City’, ‘Birch Grove’, ‘Kamenka River’, and ‘Beloe Lake’”
+
+        3 changes × 4 missions = 12 edits
+```
+
+Keep the places separate (“in missions A and B” gives two edits). Keep different changes on separate lines. If the text names no place, the change is global. Leave `scope` empty and record the edit once.
+
+### A general statement and its breakdown are separate edits
+Patch notes often announce an overall change and then give details for individual objects. Record **both**. The general statement gets one edit, and each line of the breakdown gets another.
+
+```
+“Damage for all bayonets has been standardized at 25 points. Full list:”
+“Bayonet knife for the Carcano M1891 — 15 > 25;”
+“Bayonet knife for the AVS-36 — 21 > 25;”
+   → 1 edit for the overall change + one edit for each bayonet
+```
+
+Never mark a list item `skip` with a reason such as “detail of the same change,” “already covered above,” or “duplicate.” A player who asked for a damage increase for a particular bayonet needs to find that bayonet's entry. Discarding an entry is irreversible. An extra edit is harmless.
+
+This also applies to repetition within an issue. If a change appears in the prose and again in the “FULL LIST OF CHANGES,” annotate **both** occurrences. A separate step will have both versions available to merge them.
+
+The converse also holds. Two consecutive blocks about the same object (“added a filter” and “the filter also works in the upgrades menu”) give **two** edits because they describe different changes. Do not break a single change into individual words.
+
+### A second sentence does not always mean a second edit
+A block often contains two sentences, and the second adds no new change. It restates the first, explains a consequence, or adds an exception. Split at separate developer decisions. Sentence boundaries alone do not decide the split.
+
+Use one test: **Could a player have asked for the second part without asking for the first?**
+
+```
+ONE edit — the second sentence restates the first
+  “Added a new animation for soldier slots in the battle results.
+   A soldier who has gained a level is highlighted with a distinct animation.”
+
+ONE edit — the second sentence gives a consequence of the first
+  “Introduced resources that engineers spend on structures. You can build
+   every structure in a single spawn only if you have several engineers.”
+
+TWO edits — two decisions a player could ask for separately
+  “The Academy is no longer hidden from low-level players. Access is
+   restricted until the player has eligible soldiers.”
+   → “show the Academy to beginners” and “remove the restriction on eligible soldiers”
+```
+
+The same rule for lists of objects or places still applies. Each item corresponds to its own request and multiplies the edits as described above.
+
+### Keep an exception in the edit it qualifies
+“Ammunition for pistols has been standardized at 48–52 rounds, except for the Browning HP” is **one** edit, and the word “except” must remain in `text`. Do not split out or drop the exception. Without it, the entry reads as “the Browning HP got an increase too,” and a suggestion about the Browning HP will be falsely marked as implemented later in the pipeline.
+
+### Use the level of detail in the patch notes
+Name the object **in the same words the patch notes use**. An error in either direction is equally harmful because later steps search for an edit by its wording.
+
+```
+patch notes: “tankers, motorcyclists, and engineers”
+   → “vehicle crews”              too general — a player with a motorcycle won't find the entry
+patch notes: “vehicles”
+   → “tankers and motorcyclists”  too specific — adds details the patch notes never gave
+```
+
+If the patch notes give both levels (a general statement about all bayonets and individual entries for each one), record both. If they give one level, keep that one.
+
+## Edit fields
+
+`change` — **what changed, without the place**. Write one sentence of up to 140 characters. You can and should paraphrase. This field is used to identify unique ideas, so when four edits describe the same change in four places, their `change` values must match word for word.
+
+`scope` — **one place** where the change applies. Copy the name of the mission, campaign, mode, or faction verbatim from the English text. Give exactly one value. If the text names no place, use an empty string.
+
+`text` — **the most important field. It is the only one passed on to the rest of the pipeline.** Write one self-contained line in natural English stating both what changed and where. A person reads this line, and an embedding uses it for retrieval. The `change` and `scope` fields stay here at step 3.
+
+Make `text` understandable on its own, without the other fields or the source block. Later on, the edit will be matched against a player's suggestion, another piece of ordinary text (“add ammo resupply points on Kamenka”). Those are the two lines the pipeline compares.
+
+```
+GOOD  Added ammunition resupply points for ground vehicles
+      in the mission “Kamenka River (Conquest)”
+BAD   Added ammunition resupply points                 ← the place is missing
+BAD   Kamenka River (Conquest): see above              ← a reference in place of the change
+```
+
+Work the place name naturally into the English sentence in `text`. Keep the name in its original form in `scope`.
+
+`flag` — an **optional marker** used in just two cases. Omit the field for an ordinary edit.
+
+- `"vague"` — the edit gives no number, specific object, or specific behavior. It uses only a general verb about a broad system. Examples include “Reworked the player inventory,” “Updated the hangar interface,” and “Improved optimization.” Still record the edit in full. The flag lets it be counted separately. Do not discard it.
+  Do NOT use `vague` if anything specific is named. “Updated the Sherman model” is an ordinary edit because it names the object.
+
+- `"announce"` — the change is **promised for the future** and is not in the game yet. Look for wording like “will be introduced soon,” “we'll add it in the next update,” or “we're working on.” The future tense must apply to the change itself, rather than to a consequence.
+  Do NOT use `announce` for a change that is already in effect but described in the future tense (“vehicles will now take less damage” is an ordinary, implemented change).
+
+These are the only `flag` values. Do not invent others.
+
+`anchor` — **a verbatim substring of the English text of this block**, copied character for character. Do not alter it, insert ellipses, or correct typos. A script uses it to check that you did not invent the change.
+
+The anchor is **evidence**. It proves that the change came from the block. The `change` field states what changed, and the anchor does not go further down the pipeline. An anchor **can be as short as a single word**. A short anchor is no reason to leave edits unsplit.
+
+```
+“— Sped up drawing and aiming.”
+    → TWO edits because two actions changed:
+      change “Sped up drawing”, anchor “drawing”
+      change “Sped up aiming”,  anchor “aiming”
+```
+
+A shared verb followed by several actions or objects (“sped up A and B,” “added X, Y, and Z”) enumerates changes. Each one is a separate edit. Take the anchor from the corresponding part of the list, instead of using the whole block.
+
+```
+“— Added weapon loadouts: 4xSC50 for Bf-109 F1 and Hs-123.”
+    → TWO edits with the anchors “Bf-109 F1” and “Hs-123”.
+      Do NOT use “4xSC50 for Hs-123”. That splices the beginning of the line
+      onto one item in the list and drops the intervening text. The block
+      contains no such quotation. The script will fail to find it and the
+      entire issue will be rejected. A short anchor copied from the relevant
+      item is always better than a long one made by splicing.
+```
+
+Anchor rules:
+- Anchors for edits with **different** `change` values must not overlap. If two different changes seem to need the same piece of text, reconsider your choice of anchors. You can still split the changes.
+- Edits with **identical** `change` values (the same change in different places) use **the same** anchor. This is expected because the text states the change once for the whole list of places.
+- If you cannot split the block using verbatim text, set `verdict: "skip"` and explain why in `reason`. Do not invent text.
+
+## Images
+The issue includes images. They are the `imgN.jpg` files in the folder specified in the task. **Open each one with the Read tool.**
+
+### Describe the image before assigning a verdict
+Every image, including a decorative one, requires a `desc` field. Write one line describing what you can see. **A verdict without a description is invalid.**
+
+This matters in practice. A previous run marked all 222 images in a row as `decor`, including an infographic with two dozen weapon names. A verdict could be assigned without opening the file. A description requires looking at it.
+
+```
+desc "soldier holding a pickaxe in waist-high grass, with cypress trees behind him"  → shows that you looked
+desc "patch note illustration"                                                       → shows that you did not look
+```
+
+### Two verdicts
+`decor` — an illustration, such as a game render, battle screenshot, promotional art for a squad or vehicle, issue banner, or landscape. It has no text, numbers, or structure. Most images fall into this category, and that is fine.
+
+`content` — the image contains **data**, such as a table, infographic, item list, labeled UI screenshot, diagram, map with place names, or numerical stats. Look for letters or numbers that convey information beyond the “Enlisted” label.
+
+Use `content` in borderline cases.
+
+### For content images, list the edits
+Use the same format and rules as for text blocks. Record one edit per detail. A list of objects multiplies the edits, and each `text` must stand on its own. Use `evidence` in place of `anchor` to state exactly what you see in the image.
+
+```json
+{"id": "img6", "verdict": "content",
+ "desc": "infographic titled ‘USSR paratrooper supply crates’ showing five battle ratings, each with a list of weapons",
+ "edits": [
+   {"evidence": "the ‘BR I-II battles’ section contains the entry ‘PPS-43’",
+    "type": "feature", "scope": "", "change": "Added the PPS-43 to USSR paratrooper supply crates",
+    "text": "Added the PPS-43 to USSR paratrooper supply crates for BR I-II battles"}
+ ]}
+```
+
+A twenty-row table gives twenty edits. One general edit would lose the list. This is why the images are examined: the article text does not contain that list.
+
+### What to avoid
+Do not include in `content` anything already described in the text of the issue. Here a duplicate is worse than an omission. A reviewer can spot an omission, but a duplicate silently enters the corpus.
+
+Do not guess at illegible text. If lettering is tiny or blurry, say so in `desc` and leave out the edit.
+
+## Response format
+Return **only** JSON with the structure shown below. Do not put any text before or after it. Write `change`, `text`, `reason`, `desc`, and `evidence` in English. Keep quoted source text and names in the original English, and preserve the JSON keys and enum values exactly as shown.
+
+```json
+{
+  "blocks": [
+    {"id": "b1", "verdict": "skip", "reason": "introduction"},
+    {"id": "b7", "verdict": "edit", "edits": [
+      {"anchor": "a rank system will be introduced soon",
+       "type": "feature", "scope": "", "flag": "announce",
+       "change": "A rank system has been announced",
+       "text": "A rank system has been announced and is not yet in the game"}
+    ]},
+    {"id": "b13", "verdict": "edit", "edits": [
+      {"anchor": "added a new mission: \"Pokrovskoe City (Conquest) Large\"",
+       "type": "feature", "scope": "",
+       "change": "Added the large version of the mission ‘Pokrovskoe City (Conquest)’",
+       "text": "Added the large version of the mission ‘Pokrovskoe City (Conquest)’"}
+    ]},
+    {"id": "b14", "verdict": "edit", "edits": [
+      {"anchor": "Expanded and refined the strategic capture zones",
+       "type": "balance", "scope": "Vysokovo Village (Assault)",
+       "change": "Expanded and refined the strategic capture zones",
+       "text": "Expanded the capture zones in the mission ‘Vysokovo Village (Assault)’"},
+      {"anchor": "Expanded and refined the strategic capture zones",
+       "type": "balance", "scope": "Pokrovskoe City (Assault)",
+       "change": "Expanded and refined the strategic capture zones",
+       "text": "Expanded the capture zones in the mission ‘Pokrovskoe City (Assault)’"},
+      {"anchor": "improved spawn point balance",
+       "type": "balance", "scope": "Vysokovo Village (Assault)",
+       "change": "Improved spawn point balance",
+       "text": "Improved spawn point balance in the mission ‘Vysokovo Village (Assault)’"},
+      {"anchor": "improved spawn point balance",
+       "type": "balance", "scope": "Pokrovskoe City (Assault)",
+       "change": "Improved spawn point balance",
+       "text": "Improved spawn point balance in the mission ‘Pokrovskoe City (Assault)’"}
+    ]}
+  ],
+  "images": [
+    {"id": "img1", "verdict": "decor", "desc": "issue banner showing soldiers running down a street"},
+    {"id": "img3", "verdict": "content", "desc": "screenshot of the squad filter", "edits": [
+      {"evidence": "the filter dropdown shows an option labeled ‘Only my squads’",
+       "type": "feature", "scope": "", "change": "Added an ‘Only my squads’ filter",
+       "text": "Added an ‘Only my squads’ filter to the squad selection window"}
+    ]}
+  ]
+}
+```
+
+## Strict requirements
+1. Include every `[bN]` from the input file in `blocks` exactly once. Use the label in square brackets for the `id`, regardless of the item's position in the input list. The `[title]` item is the news headline. Exclude it from `blocks`; it does not affect the numbering of `[bN]`. Every `skip` must include a nonempty `reason`.
+2. Include every `[imgN]` in `images` exactly once and give each one a nonempty `desc`, regardless of the verdict.
+3. Each `anchor` must be an exact substring of its own block.
+4. Use only the three allowed `type` values. Every edit must have nonempty `text` and `change`, with a nonempty `anchor` for a text edit or nonempty `evidence` for an image edit. Always include `scope`, even when empty. Use only `"vague"` or `"announce"` for `flag`. Omit the field entirely for ordinary edits.
+5. Make `text` self-contained. State the change and its place in words, without referring to other fields or to the source block.
+6. A list of N places gives N edits. One edit = one place. A list of objects multiplies edits just as a list of places does. “Updated the animation for the MG 34, MP18, and MKb 42(H)” gives THREE edits.
+7. Edits that describe the same change must have `change` values that match character for character.
+8. A second sentence in a block gives a second edit only if it describes a separate developer decision. A restatement, consequence, or exception belongs with the first.
+9. Use the words from the patch notes to name objects and places. Do not generalize a list or expand a general term into a list.
+10. If you are unsure whether a passage describes a change or is just prose, use `edit`. It costs less to filter out an extra entry later than to recover a lost edit.
