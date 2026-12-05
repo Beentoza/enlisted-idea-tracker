@@ -5,6 +5,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ARRAY
 
 from database.base import Base
+from database.packed_embedding import PackedEmbedding
 
 
 class Suggestion(Base):
@@ -21,6 +22,8 @@ class Suggestion(Base):
     cut_late = Column(Boolean, nullable=False, server_default=text("false"))
     embedding = Column(ARRAY(REAL), nullable=True)
     qwen_embedding = Column(ARRAY(REAL), nullable=True)
+    embedding_i8 = Column(PackedEmbedding(), nullable=True)
+    qwen_embedding_i8 = Column(PackedEmbedding(), nullable=True)
 
     judge_created_at = Column(DateTime(timezone=True), nullable=True)
     judge_model = Column(Text, nullable=True)

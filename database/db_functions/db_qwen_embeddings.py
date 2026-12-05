@@ -24,8 +24,9 @@ async def set_embeddings(session, model, rows):
 
 
 async def get_vectors(session, model, ids):
+    vector = Suggestion.qwen_embedding_i8 if model is Suggestion else model.qwen_embedding
     return (await session.execute(
-        select(model.id, model.qwen_embedding).where(model.id.in_(ids))
+        select(model.id, vector.label("qwen_embedding")).where(model.id.in_(ids))
     )).all()
 
 async def get_ru_to_en_unembedded(session, limit):

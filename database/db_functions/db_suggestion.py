@@ -417,7 +417,8 @@ async def get_bugged_judges(session, timer):
 
 async def get_suggestions_data(session, limit):
     result = await session.execute(
-        select(Suggestion.id, Suggestion.suggestion, Suggestion.embedding, Suggestion.last_checked_at)
+        select(Suggestion.id, Suggestion.suggestion, Suggestion.embedding_i8.label("embedding"),
+               Suggestion.last_checked_at)
         .where(Suggestion.embedding.is_not(None),
                Suggestion.last_checked_at < select(
                 func.max(Update.published_at))
@@ -436,7 +437,8 @@ async def update_suggestions_check_time(session, ids):
 
 async def get_suggestions_for_matching(session, until=None, lang="ru"):
     stmt = (
-        select(Suggestion.id, Suggestion.suggestion, Suggestion.embedding, Topic.created_at)
+        select(Suggestion.id, Suggestion.suggestion, Suggestion.embedding_i8.label("embedding"),
+               Topic.created_at)
         .join(Topic, Topic.id==Suggestion.topic_id)
         .where(Suggestion.embedding.is_not(None), Topic.forum == lang)
         .order_by(Suggestion.id)
@@ -448,8 +450,8 @@ async def get_suggestions_for_matching(session, until=None, lang="ru"):
 
 async def get_late_suggestions_for_matching(session, lang="ru"):
     stmt = (
-        select(Suggestion.id, Suggestion.suggestion, Suggestion.embedding,
-               Suggestion.qwen_embedding, Topic.created_at)
+        select(Suggestion.id, Suggestion.suggestion, Suggestion.embedding_i8.label("embedding"),
+               Suggestion.qwen_embedding_i8.label("qwen_embedding"), Topic.created_at)
         .join(Topic, Topic.id == Suggestion.topic_id)
         .where(Topic.forum == lang, Suggestion.cut_late.is_(True), Suggestion.embedding.is_not(None),
                Suggestion.qwen_embedding.is_not(None))
