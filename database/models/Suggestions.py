@@ -1,5 +1,5 @@
 from sqlalchemy import (
-    Column, Integer, BigInteger, SmallInteger, Text, REAL, DateTime, Boolean,
+    Column, Integer, BigInteger, SmallInteger, Text, DateTime, Boolean,
     ForeignKey, UniqueConstraint, Index, text, Date
 )
 from sqlalchemy.dialects.postgresql import ARRAY
@@ -20,10 +20,8 @@ class Suggestion(Base):
     patchnote_ids = Column(ARRAY(Integer), nullable=True)
     anchor = Column(Text, nullable=True)
     cut_late = Column(Boolean, nullable=False, server_default=text("false"))
-    embedding = Column(ARRAY(REAL), nullable=True)
-    qwen_embedding = Column(ARRAY(REAL), nullable=True)
-    embedding_i8 = Column(PackedEmbedding(), nullable=True)
-    qwen_embedding_i8 = Column(PackedEmbedding(), nullable=True)
+    embedding = Column("embedding_i8", PackedEmbedding(), nullable=True)
+    qwen_embedding = Column("qwen_embedding_i8", PackedEmbedding(), nullable=True)
 
     judge_created_at = Column(DateTime(timezone=True), nullable=True)
     judge_model = Column(Text, nullable=True)
