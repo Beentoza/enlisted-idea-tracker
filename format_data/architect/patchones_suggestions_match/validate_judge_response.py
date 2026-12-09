@@ -5,7 +5,7 @@ from helpers.logger import internal_logger as logger
 _VERDICTS = {"done", "near", "same", "no"}
 _ID_RE = re.compile(r"\d+")
 
-#
+
 def format_answer(items: list, candidate_ids) -> list[tuple[int, str, str, str]] | None:
     """Turns raw model items into (patchnote_id, relation, scope, judge_expl) tuples.
 
