@@ -6,7 +6,7 @@ from datetime import date, datetime
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Sequence
 
-from sqlalchemy import Date, Float, Row, and_, cast, delete, distinct, func, literal, null, or_, select, tuple_, union_all, update
+from sqlalchemy import Date, Float, Row, Select, and_, cast, delete, distinct, func, literal, null, or_, select, tuple_, union_all, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -456,7 +456,7 @@ def _news_pair_conditions(filters: IdeaFilters | None):
     return (or_(*buckets), candidate)
 
 
-def _patchnote_authors(filters: IdeaFilters | None = None, forum="ru"):
+def _patchnote_authors(filters: IdeaFilters | None, forum: str, patchnote_ids: Select):
     """
     (patchnote_id, authors) for every patch note line with implemented ideas: how many players
     asked for it, i.e. distinct topic authors, site-hidden users left out. Lines without ideas are absent.
@@ -466,6 +466,7 @@ def _patchnote_authors(filters: IdeaFilters | None = None, forum="ru"):
         .join(Suggestion, Suggestion.id == SuggestionPatchnote.suggestion_id)
         .join(Topic, Topic.id == Suggestion.topic_id)
         .join(User, User.id == Topic.author_id)
+        .where(SuggestionPatchnote.patchnote_id.in_(patchnote_ids))
         .where(*_news_pair_conditions(filters), Topic.forum == forum, User.forum == forum, PUBLIC_IDEA_AUTHOR)
         .group_by(SuggestionPatchnote.patchnote_id)
         .subquery()
@@ -501,7 +502,19 @@ async def get_updates_page(
     Each row also has how many patch note lines the update has and how many of them match players' ideas,
     the same rule that colours the lines on the news page (_patchnote_authors).
     """
-    authors = _patchnote_authors(forum=lang)
+    eligible = select(Update.id).where(
+        Update.lang == lang,
+        select(1).where(PatchNote.update_id == Update.id).exists(),
+    )
+    if query:
+        eligible = eligible.where(_icu_lower(Update.title).contains(query.lower(), autoescape=True))
+    total = (await session.execute(select(func.count()).select_from(eligible.subquery()))).scalar_one()
+    if offset >= total:
+        return [], total
+
+    page = eligible.order_by(Update.published_at.desc(), Update.news_id.desc()).offset(offset).limit(limit).cte()
+    page_patchnotes = select(PatchNote.id).join(page, page.c.id == PatchNote.update_id)
+    authors = _patchnote_authors(None, lang, page_patchnotes)
     counts = (
         select(
             PatchNote.update_id,
@@ -509,6 +522,7 @@ async def get_updates_page(
             # count(column) skips NULLs: lines without ideas didn't join a row
             func.count(authors.c.patchnote_id).label("with_ideas"),
         )
+        .join(page, page.c.id == PatchNote.update_id)
         .outerjoin(authors, authors.c.patchnote_id == PatchNote.id)
         .group_by(PatchNote.update_id)
         .subquery()
@@ -521,13 +535,8 @@ async def get_updates_page(
         cast(Update.published_at, Date).label("published_at"),
         counts.c.patchnotes,
         counts.c.with_ideas,
-    ).join(counts, counts.c.update_id == Update.id).where(Update.lang == lang)
-    if query:
-        stmt = stmt.where(_icu_lower(Update.title).contains(query.lower(), autoescape=True))
-    total = (await session.execute(select(func.count()).select_from(stmt.subquery()))).scalar_one()
-
-    page_stmt = stmt.order_by(Update.published_at.desc(), Update.news_id.desc()).offset(offset).limit(limit)
-    result = await session.execute(page_stmt)
+    ).join(counts, counts.c.update_id == Update.id).order_by(Update.published_at.desc(), Update.news_id.desc())
+    result = await session.execute(stmt)
     return result.all(), total
 
 
@@ -535,9 +544,8 @@ async def get_home_stories(session: AsyncSession, forum="ru") -> dict:
     """Latest update plus at most two strict matches, without a visibility cache."""
     updates = select(Update.id, Update.news_id, Update.title, Update.published_at).where(
         Update.lang == forum,
-        select(1).where(PatchNote.update_id == Update.id).exists(),
-    ).order_by(Update.published_at.desc(), Update.news_id.desc())
-    latest = (await session.execute(updates.limit(1))).first()
+    ).order_by(Update.published_at.desc(), Update.news_id.desc()).limit(1)
+    latest = (await session.execute(updates.where(select(1).where(PatchNote.update_id == Update.id).exists()))).first()
     if latest is None:
         return {"latest": None, "source": None, "stories": []}
 
@@ -565,10 +573,10 @@ async def get_home_stories(session: AsyncSession, forum="ru") -> dict:
                SuggestionPatchnote.scope == "вровень", SuggestionCandidate.ce_score >= 3,
                func.trim(PatchNote.proof) != "")
     )
-    eligible = pairs.with_only_columns(PatchNote.update_id).subquery()
-    source = (await session.execute(updates.where(
-        select(1).where(eligible.c.update_id == Update.id).exists()
-    ).limit(1))).first()
+    # Keep the lookup correlated so Postgres can stop at the first qualifying
+    # patch note for each update instead of aggregating matches across the forum.
+    eligible = pairs.with_only_columns(1).where(PatchNote.update_id == Update.id).correlate(Update).offset(0)
+    source = (await session.execute(updates.where(eligible.exists()))).first()
     if source is None:
         return {"latest": latest, "source": None, "stories": []}
     # Restrict the window to one update; choose different patch notes, one author each.
@@ -593,7 +601,7 @@ async def get_news_patchnotes(
     session: AsyncSession, update_id: int, filters: IdeaFilters | None = None, forum="ru"
 ) -> Sequence[Row[tuple]]:
     """Patch note lines of a news item, each with how many players asked for it (0 if nobody)"""
-    authors = _patchnote_authors(filters, forum)
+    authors = _patchnote_authors(filters, forum, select(PatchNote.id).where(PatchNote.update_id == update_id))
     stmt = (
         select(
             PatchNote.id,
@@ -1000,13 +1008,31 @@ async def get_player_totals(session: AsyncSession, user_id: int, forum="ru") -> 
 def _players(*, include_hidden: bool = False, forum="ru"):
     """
     One row per player with a profile, hidden ones left out, and the totals the catalog shows.
-    Posts, topics and likes come from all available months in user_month_stats.
+    Counting across all dates keeps activity totals consistent with the player profiles.
     Ideas repeat the "Идеи" card on the profile so the two numbers agree: inside one news an idea
     keeps only its lowest-numbered line (build_architect_topics drops near-duplicates that way),
     then distinct (news, line) pairs are counted (summarize_architect_topics).
     """
     eligible = select(User.id).where(User.forum == forum, _has_suggestions(forum)).cte("eligible_players")
-    stats = _forum_month_stats(forum, select(eligible.c.id)).c
+    if forum == "ru":
+        stats = user_month_stats.c
+    else:
+        # All-time catalog totals can use the covering posts index without reading
+        # timestamps or moderation fields used by the monthly leader queries.
+        eligible_ids = select(eligible.c.id)
+        posts = (
+            select(Post.author_id.label("user_id"), func.count().label("posts"),
+                   literal(0).label("topics"), func.sum(Post.like_count).label("likes"))
+            .where(Post.forum == forum, Post.author_id.is_not(None), Post.author_id.in_(eligible_ids))
+            .group_by(Post.author_id)
+        )
+        topics = (
+            select(Topic.author_id.label("user_id"), literal(0).label("posts"),
+                   func.count().label("topics"), literal(0).label("likes"))
+            .where(Topic.forum == forum, Topic.author_id.in_(eligible_ids))
+            .group_by(Topic.author_id)
+        )
+        stats = union_all(posts, topics).subquery().c
     activity = (
         select(
             stats.user_id,

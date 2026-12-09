@@ -1,0 +1,39 @@
+{% from "_locale.html" import t, count with context %}
+<div class="achievements-grid">
+    <div class="achievement-card">
+        <span class="achievement-number">{{ a.players | thousands }}</span>
+        <span class="achievement-label">{% if site_lang == "en" %}{{ count(a.players, 'player', 'players') }} analyzed{% else %}{{ a.players | plural("пользователь", "пользователя", "пользователей") }} разобрано{% endif %}</span>
+    </div>
+    <div class="achievement-card">
+        <span class="achievement-number">{{ a.posts | thousands }}</span>
+        <span class="achievement-label">{% if site_lang == "en" %}{{ count(a.posts, 'post', 'posts') }} tagged{% else %}{{ a.posts | plural("сообщению", "сообщениям", "сообщениям") }} проставлен тэг{% endif %}</span>
+    </div>
+    {# what a thing was split into goes under its number: 332 патча → 8 666 патчноутов #}
+    <div class="achievement-card">
+        <span class="achievement-number">{{ a.suggestions | thousands }}</span>
+        <span class="achievement-label">{% if site_lang == "en" %}{{ count(a.suggestions, 'suggestion', 'suggestions') }} split into
+            <b>{{ a.ideas | thousands }}</b> {{ count(a.ideas, 'idea', 'ideas') }}{% else %}
+            {{ a.suggestions | plural("предложение", "предложения", "предложений") }} разобрано
+            на <b>{{ a.ideas | thousands }}</b> {{ a.ideas | plural("идею", "идеи", "идей") }}{% endif %}</span>
+    </div>
+    <div class="achievement-card">
+        <span class="achievement-number">{{ a.updates | thousands }}</span>
+        {# "патчей" whatever the number, as the site text has it #}
+        <span class="achievement-label">{% if site_lang == "en" %}{{ count(a.updates, 'update', 'updates') }} split into
+            <b>{{ a.patchnotes | thousands }}</b> {{ count(a.patchnotes, 'patch note', 'patch notes') }}{% else %}
+            патчей разобрано на <b>{{ a.patchnotes | thousands }}</b> {{ a.patchnotes | plural("патчноут", "патчноута", "патчноутов") }}{% endif %}</span>
+    </div>
+</div>
+
+{# the one number that is a result, not a size: a frame across the whole width #}
+<div class="achievement-card achievement-result">
+    <span class="achievement-label">
+        <b>{{ a.patchnotes_done | thousands }}</b>
+        {% if site_lang == "en" %}
+        of {{ a.patchnotes | thousands }} patch notes {{ count(a.patchnotes_done, 'matches', 'match') }} player ideas (<b>{{ a.share }}%</b>)
+        {% else %}
+        {{ a.patchnotes_done | plural("патчноут", "патчноута", "патчноутов") }} из {{ a.patchnotes | thousands }}
+        {{ a.patchnotes_done | plural("совпадает", "совпадают", "совпадают") }} по смыслу с идеями игроков, то есть <b>{{ a.share }}%</b>
+        {% endif %}
+    </span>
+</div>

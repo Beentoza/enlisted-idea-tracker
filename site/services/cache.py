@@ -56,5 +56,5 @@ leaders_cache = AsyncLRUCache(maxsize=2000)
 # heavy part of a profile page; bounded because a profile carries quotes and the worker has MemoryMax=420M
 player_cache = AsyncLRUCache(maxsize=300)
 
-# One compact snapshot of catalog counters; visibility is always read live from User.
-catalog_cache = AsyncLRUCache(maxsize=1)
+# One compact snapshot of catalog counters per forum; visibility is read live from User.
+catalog_cache = AsyncLRUCache(maxsize=2)

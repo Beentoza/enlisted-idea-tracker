@@ -1,6 +1,6 @@
 from sqlalchemy import (
     Column, Integer, BigInteger, SmallInteger, Text, DateTime,
-    ForeignKey, Index, UniqueConstraint, ForeignKeyConstraint,
+    ForeignKey, Index, UniqueConstraint, ForeignKeyConstraint, text,
 )
 
 from database.base import Base
@@ -52,4 +52,10 @@ class Post(Base):
 
         Index("ix_posts_topic_post_number", "topic_id", "post_number"),
         Index("ix_posts_author_created", "author_user_id", "created_at"),
+        Index(
+            "ix_posts_en_author_catalog",
+            "author_id",
+            postgresql_include=["created_at", "like_count"],
+            postgresql_where=text("forum = 'en' AND author_id IS NOT NULL"),
+        ),
     )

@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, Text, CheckConstraint, Boolean, SmallInteger, DateTime, UniqueConstraint
+from sqlalchemy import Column, Integer, Text, CheckConstraint, Boolean, SmallInteger, DateTime, Index, UniqueConstraint
 from sqlalchemy import text as sa_text
 from sqlalchemy.dialects.postgresql import JSONB
 
@@ -31,6 +31,7 @@ class Update(Base):
     took_at = Column(DateTime(timezone=True), nullable=True)
     __table_args__ = (
         UniqueConstraint("lang", "news_id", name="uq_updates_lang_news_id"),
+        Index("ix_updates_lang_latest", "lang", published_at.desc(), news_id.desc()),
         CheckConstraint("lang IN ('ru', 'en')", name="ck_updates_lang"),
         CheckConstraint("site_tag <> ''", name="ck_updates_site_tag_not_empty"),
         CheckConstraint("our_tag <> ''", name="ck_updates_our_tag_not_empty"),

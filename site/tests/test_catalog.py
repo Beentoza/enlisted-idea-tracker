@@ -108,6 +108,29 @@ class CatalogTests(unittest.TestCase):
             2: dict(posts=0, topics=0, likes=0, ideas=0),
         })
 
+    def test_english_snapshot_counts_all_posts_and_topics_for_eligible_players(self):
+        self.session.get(User, 1).forum = "en"
+        self.session.get(User, 2).forum = "en"
+        self.session.commit()
+        with self.engine.begin() as conn:
+            for sql in (
+                "CREATE TABLE posts (author_id INTEGER, forum TEXT, like_count INTEGER)",
+                "CREATE TABLE topics (id INTEGER PRIMARY KEY, author_id INTEGER, forum TEXT)",
+                "CREATE TABLE suggestions (id INTEGER PRIMARY KEY, topic_id INTEGER)",
+                "CREATE TABLE suggestion_patchnote (suggestion_id INTEGER, patchnote_id INTEGER, relation TEXT, scope TEXT)",
+                "CREATE TABLE patch_notes (id INTEGER PRIMARY KEY, update_id INTEGER, num INTEGER)",
+                "CREATE TABLE updates (id INTEGER PRIMARY KEY, lang TEXT)",
+                "INSERT INTO posts VALUES (1, 'en', 2), (1, 'en', 5), (1, 'ru', 99), (2, 'en', 10), (NULL, 'en', 9)",
+                "INSERT INTO topics VALUES (1, 1, 'en'), (2, 1, 'en'), (3, 2, 'en')",
+                "INSERT INTO suggestions VALUES (1, 1)",
+                "INSERT INTO updates VALUES (10, 'en')",
+                "INSERT INTO patch_notes VALUES (1, 10, 1)",
+                "INSERT INTO suggestion_patchnote VALUES (1, 1, 'done', 'вровень')",
+            ):
+                conn.exec_driver_sql(sql)
+        totals = asyncio.run(_load_catalog_totals(self.adapter, "en"))
+        self.assertEqual(totals, {1: dict(posts=2, topics=2, likes=7, ideas=1)})
+
 
 if __name__ == "__main__":
     unittest.main()

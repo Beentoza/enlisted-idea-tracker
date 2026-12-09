@@ -14,7 +14,7 @@ from logging_config import logger
 
 VISITOR_COOKIE = "visitor_id"
 VISITOR_COOKIE_MAX_AGE = 60 * 60 * 24 * 365  # a year: long enough to recognise a returning visitor
-NOT_TRACKED_PREFIXES = ("/admin", "/auth")
+NOT_TRACKED_PREFIXES = ("/admin", "/auth", "/api/", "/en/api/")
 # a client without cookies gets a new visitor_id on every request, so one script walking the site
 # looks like thousands of visitors (2026-10-13: a check over every news/profile page gave 3260 in a day,
 # Python-urllib and HeadlessChrome weren't listed). "python" covers urllib, requests, aiohttp.

@@ -1,0 +1,6 @@
+{% from "_locale.html" import t, day with context %}
+{% if suggestions_checked_until %}
+<p>{{ t('Данные обработаны до', 'Data processed through') }} <b>{{ day(suggestions_checked_until) }}</b>.</p>
+{% else %}
+<p>{{ t('Дата обработки предложений пока недоступна.', 'The date through which suggestions have been processed is unavailable.') }}</p>
+{% endif %}

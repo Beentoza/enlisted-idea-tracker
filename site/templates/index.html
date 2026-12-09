@@ -16,11 +16,7 @@
         <div class="welcome-box{% if initial_tab != '0' %} hidden{% endif %} tab-target" data-tab-target="0">
             <h1>{{ t('О сайте', 'About') }}</h1>
             <p>{{ t('Здесь собраны данные русской части форума Enlisted и новости игры.', 'This site brings together data from the English Enlisted forum and game news.') }}</p>
-            {% if suggestions_checked_until %}
-            <p>{{ t('Данные обработаны до', 'Data processed through') }} <b>{{ day(suggestions_checked_until) }}</b>.</p>
-            {% else %}
-            <p>{{ t('Дата обработки предложений пока недоступна.', 'The date through which suggestions have been processed is unavailable.') }}</p>
-            {% endif %}
+            <div data-home-panel="processed-date" data-panel-tab="0"></div>
 
             <h2 class="section-heading">{{ t('Идеи игроков в обновлениях', 'Player ideas in updates') }}</h2>
             <p>{{ t('Выберите новость во вкладке «Идеи в обновлениях», чтобы увидеть, какие предложения
@@ -46,7 +42,9 @@
         <div class="activity-row hidden tab-target" data-tab-target="1">
             <div class="activity-box">
                 <h2>{{ t('Активность форума', 'Forum activity') }}</h2>
-                <canvas id="forum-activity-chart"></canvas>
+                <p id="forum-chart-status" role="status"></p>
+                <button id="forum-chart-retry" type="button" class="theme-toggle-btn" hidden>{{ t('Повторить', 'Retry') }}</button>
+                <canvas id="forum-activity-chart" hidden></canvas>
             </div>
 
             <div class="metric-buttons">
@@ -68,22 +66,20 @@
             </div>
         </div>
 
-        {% set forum_max_index = (activity_labels|length - 1) if activity_labels else 0 %}
         <div class="forum-wide range-slider-box hidden tab-target" data-tab-target="1">
             <h2>{{ t('Диапазон дат', 'Date range') }}</h2>
             <div class="range-slider">
                 <div class="range-track"></div>
                 <div class="range-fill" id="forum-range-fill"></div>
-                <input type="range" id="forum-range-min" class="range-input" min="0" max="{{ forum_max_index }}" value="0">
-                <input type="range" id="forum-range-max" class="range-input" min="0" max="{{ forum_max_index }}" value="{{ forum_max_index }}">
+                <input type="range" id="forum-range-min" class="range-input" min="0" max="0" value="0" disabled>
+                <input type="range" id="forum-range-max" class="range-input" min="0" max="0" value="0" disabled>
             </div>
             <div class="range-labels">
-                <span id="forum-range-label-min">{{ activity_labels[0] if activity_labels else "" }}</span>
-                <span id="forum-range-label-max">{{ activity_labels[-1] if activity_labels else "" }}</span>
+                <span id="forum-range-label-min"></span>
+                <span id="forum-range-label-max"></span>
             </div>
         </div>
 
-        {# first render is the full range; the slider then reloads the cards from /api/leaders #}
         {% set nominations = [("posts", t("Больше всего сообщений", "Most posts")),
                               ("topics", t("Больше всего тем", "Most topics")),
                               ("kind", t("Самый вежливый", "Most courteous")),
@@ -92,11 +88,9 @@
             <h2>{{ t('Лидеры за период', 'Leaders for this period') }}</h2>
             <div class="leaders-grid">
                 {% for key, title in nominations %}
-                {% set leader = leaders.get(key) %}
-                <a class="leader-card{% if not leader %} empty{% endif %}" data-nomination="{{ key }}"
-                   {% if leader %}href="{{ site_prefix | default('') }}/player/{{ leader.username | urlencode }}"{% endif %}>
-                    <img class="leader-avatar" src="{{ leader.avatar_url if leader else '' }}" alt="">
-                    <span class="leader-name">{{ leader.username if leader else "—" }}</span>
+                <a class="leader-card empty" data-nomination="{{ key }}">
+                    <img class="leader-avatar" alt="">
+                    <span class="leader-name">—</span>
                     <span class="leader-title">{{ title }}</span>
                 </a>
                 {% endfor %}
@@ -106,7 +100,7 @@
 
         {% if section_2_visible %}
         {# players catalog, filled by static/players.js from /api/players when the tab is first opened #}
-        <div class="players-box hidden tab-target" data-tab-target="2" id="players-box">
+        <div class="players-box{% if initial_tab != '2' %} hidden{% endif %} tab-target" data-tab-target="2" id="players-box">
             <div class="players-head">
                 <h2 class="players-title">{{ t('Игроки', 'Players') }} <span id="players-total" class="players-total"></span></h2>
                 {# filters.js adds the current filters to href, so the dice picks among the table's players #}
@@ -143,7 +137,7 @@
         {% if section_3_visible %}
         {# News list and individual patchnote search, loaded when the tab opens. #}
         <div class="architect-box{% if initial_tab != '3' %} hidden{% endif %} tab-target" data-tab-target="3" id="architect-box">
-            {% include "_home_stories.html" %}
+            <div data-home-panel="stories" data-panel-tab="3"></div>
             <div class="updates-toolbar">
             <h2 class="section-heading">{{ t('Все обновления', 'All updates') }}</h2>
             <div class="patchnote-search-controls">
@@ -174,50 +168,9 @@
         </div>
         {% endif %}
 
-        {% if achievements %}
-        {# what the whole project went through, counted by get_achievement_counts once per process (services/cache.py).
-           Counts from the processed forum data. #}
-        {% set a = achievements %}
-        <div class="achievements-box hidden tab-target" data-tab-target="4">
-            <div class="achievements-grid">
-                <div class="achievement-card">
-                    <span class="achievement-number">{{ a.players | thousands }}</span>
-                    <span class="achievement-label">{% if site_lang == "en" %}{{ count(a.players, 'player', 'players') }} analyzed{% else %}{{ a.players | plural("пользователь", "пользователя", "пользователей") }} разобрано{% endif %}</span>
-                </div>
-                <div class="achievement-card">
-                    <span class="achievement-number">{{ a.posts | thousands }}</span>
-                    <span class="achievement-label">{% if site_lang == "en" %}{{ count(a.posts, 'post', 'posts') }} tagged{% else %}{{ a.posts | plural("сообщению", "сообщениям", "сообщениям") }} проставлен тэг{% endif %}</span>
-                </div>
-                {# what a thing was split into goes under its number: 332 патча → 8 666 патчноутов #}
-                <div class="achievement-card">
-                    <span class="achievement-number">{{ a.suggestions | thousands }}</span>
-                    <span class="achievement-label">{% if site_lang == "en" %}{{ count(a.suggestions, 'suggestion', 'suggestions') }} split into
-                        <b>{{ a.ideas | thousands }}</b> {{ count(a.ideas, 'idea', 'ideas') }}{% else %}
-                        {{ a.suggestions | plural("предложение", "предложения", "предложений") }} разобрано
-                        на <b>{{ a.ideas | thousands }}</b> {{ a.ideas | plural("идею", "идеи", "идей") }}{% endif %}</span>
-                </div>
-                <div class="achievement-card">
-                    <span class="achievement-number">{{ a.updates | thousands }}</span>
-                    {# "патчей" whatever the number, as the site text has it #}
-                    <span class="achievement-label">{% if site_lang == "en" %}{{ count(a.updates, 'update', 'updates') }} split into
-                        <b>{{ a.patchnotes | thousands }}</b> {{ count(a.patchnotes, 'patch note', 'patch notes') }}{% else %}
-                        патчей разобрано на <b>{{ a.patchnotes | thousands }}</b> {{ a.patchnotes | plural("патчноут", "патчноута", "патчноутов") }}{% endif %}</span>
-                </div>
-            </div>
-
-            {# the one number that is a result, not a size: a frame across the whole width #}
-            <div class="achievement-card achievement-result">
-                <span class="achievement-label">
-                    <b>{{ a.patchnotes_done | thousands }}</b>
-                    {% if site_lang == "en" %}
-                    of {{ a.patchnotes | thousands }} patch notes {{ count(a.patchnotes_done, 'matches', 'match') }} player ideas (<b>{{ a.share }}%</b>)
-                    {% else %}
-                    {{ a.patchnotes_done | plural("патчноут", "патчноута", "патчноутов") }} из {{ a.patchnotes | thousands }}
-                    {{ a.patchnotes_done | plural("совпадает", "совпадают", "совпадают") }} по смыслу с идеями игроков, то есть <b>{{ a.share }}%</b>
-                    {% endif %}
-                </span>
-            </div>
-        </div>
+        {% if section_4_visible %}
+        <div class="achievements-box hidden tab-target" data-tab-target="4"
+             data-home-panel="summary" data-panel-tab="4"></div>
         {% endif %}
 
         {% if site_lang != "en" %}
@@ -341,17 +294,17 @@
     <script src="{{ static_url("players.js") }}"></script>
     <script src="{{ static_url("chart.umd.js") }}"></script>
     <script>
-        const forumActivityLabels = {{ activity_labels | tojson }};
+        let forumActivityLabels = [];
         const forumMetrics = {
-            messages: { label: siteText("Сообщений", "Posts"), values: {{ activity_values | tojson }} },
-            likes: { label: siteText("Лайков", "Likes"), values: {{ likes_values | tojson }} },
-            views: { label: siteText("Просмотров", "Views"), values: {{ views_values | tojson }} },
-            inflow: { label: siteText("Пришло", "Joined"), values: {{ inflow_values | tojson }} },
-            outflow: { label: siteText("Ушло", "Last visits"), values: {{ outflow_values | tojson }} },
-            avg_posts: { label: siteText("Среднее кол-во сообщений под темой", "Average posts per topic"), values: {{ avg_posts_values | tojson }} },
-            topics: { label: siteText("Тем", "Topics"), values: {{ topics_values | tojson }} },
-            news: { label: siteText("Новостей", "News"), values: {{ news_values | tojson }} },
-            implemented: { label: siteText("Идей в игре", "Ideas in the game"), values: {{ implemented_values | tojson }} },
+            messages: { label: siteText("Сообщений", "Posts"), key: "activity_values", values: [] },
+            likes: { label: siteText("Лайков", "Likes"), key: "likes_values", values: [] },
+            views: { label: siteText("Просмотров", "Views"), key: "views_values", values: [] },
+            inflow: { label: siteText("Пришло", "Joined"), key: "inflow_values", values: [] },
+            outflow: { label: siteText("Ушло", "Last visits"), key: "outflow_values", values: [] },
+            avg_posts: { label: siteText("Среднее кол-во сообщений под темой", "Average posts per topic"), key: "avg_posts_values", values: [] },
+            topics: { label: siteText("Тем", "Topics"), key: "topics_values", values: [] },
+            news: { label: siteText("Новостей", "News"), key: "news_values", values: [] },
+            implemented: { label: siteText("Идей в игре", "Ideas in the game"), key: "implemented_values", values: [] },
         };
 
         let forumCurrentMetric = "messages";
@@ -420,9 +373,47 @@
             updateForumRangeSlider();
         }
 
+        const forumChartStatus = document.getElementById("forum-chart-status");
+        const forumChartRetry = document.getElementById("forum-chart-retry");
+        let forumChartsLoading = false;
+
+        async function openForumCharts() {
+            if (forumActivityChart || forumChartsLoading) return;
+            forumChartsLoading = true;
+            forumChartStatus.hidden = false;
+            forumChartStatus.textContent = siteText("Загрузка статистики…", "Loading statistics…");
+            forumChartRetry.hidden = true;
+            try {
+                const response = await fetch(siteUrl("/api/forum-charts"));
+                if (!response.ok) throw new Error("HTTP " + response.status);
+                const data = await response.json();
+                forumActivityLabels = data.activity_labels;
+                for (const metric of Object.values(forumMetrics)) {
+                    metric.values = data[metric.key];
+                }
+                forumActivityValues = forumMetrics[forumCurrentMetric].values;
+                const maxIndex = Math.max(0, forumActivityLabels.length - 1);
+                forumRangeMin.max = forumRangeMax.max = maxIndex;
+                forumRangeMax.value = maxIndex;
+                forumRangeMin.disabled = forumRangeMax.disabled = !maxIndex;
+                forumChartStatus.hidden = true;
+                document.getElementById("forum-activity-chart").hidden = false;
+                updateForumRangeSlider();
+                renderForumActivityChart();
+                loadLeaders();
+            } catch (error) {
+                forumChartStatus.textContent = siteText("Статистика недоступна.", "Statistics could not be loaded.");
+                forumChartRetry.hidden = false;
+                console.error(error);
+            } finally {
+                forumChartsLoading = false;
+            }
+        }
+
         const forumTabBtn = document.querySelector('.tab-btn[data-tab="1"]');
         if (forumTabBtn) {
-            forumTabBtn.addEventListener("click", renderForumActivityChart);
+            forumTabBtn.addEventListener("click", openForumCharts);
+            forumChartRetry.addEventListener("click", openForumCharts);
         }
 
         const forumRangeMin = document.getElementById("forum-range-min");
@@ -508,10 +499,11 @@
 
         async function loadLeaders() {
             const requestId = ++leadersRequestId;
-            const params = new URLSearchParams({
-                date_from: forumActivityLabels[parseInt(forumRangeMin.value, 10)],
-                date_to: forumActivityLabels[parseInt(forumRangeMax.value, 10)],
-            });
+            const params = new URLSearchParams();
+            if (forumRangeMin.value !== "0" || forumRangeMax.value !== forumRangeMax.max) {
+                params.set("date_from", forumActivityLabels[Number(forumRangeMin.value)]);
+                params.set("date_to", forumActivityLabels[Number(forumRangeMax.value)]);
+            }
             try {
                 const response = await fetch(siteUrl(`/api/leaders?${params}`));
                 if (!response.ok) {
@@ -533,13 +525,47 @@
                 const leader = leaders[card.dataset.nomination];
                 card.classList.toggle("empty", !leader);
                 card.querySelector(".leader-name").textContent = leader ? leader.username : "—";
-                card.querySelector(".leader-avatar").src = leader ? leader.avatar_url : "";
+                const avatar = card.querySelector(".leader-avatar");
                 if (leader) {
+                    avatar.src = leader.avatar_url;
                     card.href = siteUrl("/player/" + encodeURIComponent(leader.username));
                 } else {
+                    avatar.removeAttribute("src");
                     card.removeAttribute("href");
                 }
             });
+        }
+
+        for (const panel of document.querySelectorAll("[data-home-panel]")) {
+            const tab = document.querySelector('.tab-btn[data-tab="' + panel.dataset.panelTab + '"]');
+            let pending = false;
+            let loaded = false;
+            async function loadPanel() {
+                if (pending || loaded) return;
+                pending = true;
+                const status = document.createElement("p");
+                status.setAttribute("role", "status");
+                status.textContent = siteText("Загрузка…", "Loading…");
+                panel.replaceChildren(status);
+                try {
+                    const response = await fetch(siteUrl("/api/home-panel/" + panel.dataset.homePanel));
+                    if (!response.ok) throw new Error("HTTP " + response.status);
+                    panel.innerHTML = await response.text();
+                    loaded = true;
+                } catch (error) {
+                    status.textContent = siteText("Не удалось загрузить данные.", "Could not load data.");
+                    const retry = document.createElement("button");
+                    retry.type = "button";
+                    retry.className = "theme-toggle-btn";
+                    retry.textContent = siteText("Повторить", "Retry");
+                    retry.addEventListener("click", loadPanel);
+                    panel.append(retry);
+                    console.error(error);
+                } finally {
+                    pending = false;
+                }
+            }
+            tab.addEventListener("click", loadPanel);
         }
 
         const landingTab = document.body.dataset.initialTab;

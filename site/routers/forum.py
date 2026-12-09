@@ -1,8 +1,9 @@
 from datetime import date
+from typing import Literal
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, Request
-from fastapi.responses import RedirectResponse
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import Row
 
 from db.dependencies import get_uow
@@ -143,42 +144,53 @@ async def _load_achievements(uow: UnitOfWork, forum="ru") -> dict:
     return _achievements(await get_achievement_counts(uow.session, forum))
 
 
+@router.get("/api/forum-charts")
+async def forum_charts(request: Request, uow: UnitOfWork = Depends(get_uow)):
+    settings = await get_site_settings(uow.session)
+    if not settings.section_1_visible:
+        raise HTTPException(status_code=404)
+    forum = get_site_language(request)
+    return await forum_cache.get_or_load((forum, "charts"), lambda: _load_forum_charts(uow, forum))
+
+
+@router.get("/api/home-panel/{panel}", response_class=HTMLResponse)
+async def home_panel(
+    request: Request,
+    panel: Literal["processed-date", "stories", "summary"],
+    uow: UnitOfWork = Depends(get_uow),
+):
+    forum = get_site_language(request)
+    if panel == "processed-date":
+        value = await get_latest_processed_suggestion_date(uow.session, forum)
+        return templates.TemplateResponse(request, "_processed_date.html", {"suggestions_checked_until": value})
+
+    settings = await get_site_settings(uow.session)
+    if panel == "stories" and settings.section_3_visible:
+        value = await get_home_stories(uow.session, forum)
+        return templates.TemplateResponse(request, "_home_stories.html", {"home_stories": value})
+    if panel == "summary" and settings.section_4_visible:
+        value = await forum_cache.get_or_load((forum, "achievements"), lambda: _load_achievements(uow, forum))
+        return templates.TemplateResponse(request, "_achievements.html", {"a": value})
+    raise HTTPException(status_code=404)
+
+
 @router.get("/")
 async def index(request: Request, uow: UnitOfWork = Depends(get_uow)):
-    """Render the homepage with forum-wide monthly stats charts"""
+    """Render the homepage shell. Each tab loads its data when opened."""
     forum = get_site_language(request)
     if forum == "ru" and request.query_params.get("lang") == "en" and request.query_params.get("tab") in (None, "3"):
         query = urlencode([(key, value) for key, value in request.query_params.multi_items() if key != "lang"])
         return RedirectResponse(f"/en/?{query}" if query else "/en/")
 
-    suggestions_checked_until = await get_latest_processed_suggestion_date(uow.session, forum)
-
-    charts = await forum_cache.get_or_load((forum, "charts"), lambda: _load_forum_charts(uow, forum))
-    # never cached: one row by primary key, and an admin toggle has to show up on the next request
     settings = await get_site_settings(uow.session)
-    home_stories = await get_home_stories(uow.session, forum) if settings.section_3_visible else None
     requested_tab = request.query_params.get("tab")
     visible_tabs = {"0", "5"} | {str(i) for i in range(1, 5) if getattr(settings, f"section_{i}_visible")}
     initial_tab = requested_tab if requested_tab in visible_tabs else ("3" if settings.section_3_visible else "0")
-    # the dashboard tab is off: don't pay for its counts
-    achievements = (
-        await forum_cache.get_or_load((forum, "achievements"), lambda: _load_achievements(uow, forum))
-        if settings.section_4_visible
-        else None
-    )
-    # the slider starts at the full range, so the first render shows all-time leaders
-    leaders = await _cached_leader_cards(uow, None, None, forum)
-
     return templates.TemplateResponse(
         request,
         "index.html",
         {
-            **charts,
-            "home_stories": home_stories,
             "initial_tab": initial_tab,
-            "suggestions_checked_until": suggestions_checked_until,
-            "leaders": leaders,
-            "achievements": achievements,
             "section_1_visible": settings.section_1_visible,
             "section_2_visible": settings.section_2_visible,
             "section_3_visible": settings.section_3_visible,
