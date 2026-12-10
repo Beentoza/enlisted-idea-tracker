@@ -551,7 +551,7 @@ async def get_home_stories(session: AsyncSession, forum="ru") -> dict:
 
     pairs = (
         select(
-            PatchNote.update_id, PatchNote.id.label("patchnote_id"), PatchNote.proof,
+            PatchNote.update_id, PatchNote.id.label("patchnote_id"), PatchNote.patchnote,
             PatchNote.num, Suggestion.suggestion, User.username,
             Topic.topic_id, Topic.forum, Topic.title.label("topic_title"),
             Topic.created_at, SuggestionCandidate.ce_score,

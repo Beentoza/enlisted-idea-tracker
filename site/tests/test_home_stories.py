@@ -28,6 +28,7 @@ class HomeStoriesTests(unittest.TestCase):
         self.assertEqual(len(result['stories']), 1)
         # Forum-hidden author is eligible; site-hidden higher score is excluded.
         self.assertEqual(result['stories'][0].username, 'Player7')
+        self.assertEqual(result['stories'][0].patchnote, 'patch')
         self.session.connection().exec_driver_sql('UPDATE users SET site_hidden=1 WHERE id=7')
         self.assertEqual(self.load()['stories'][0].username, 'Player1')
         self.session.connection().exec_driver_sql('UPDATE users SET site_hidden=1 WHERE id=1')

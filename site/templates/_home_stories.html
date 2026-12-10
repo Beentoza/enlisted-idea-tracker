@@ -14,7 +14,7 @@
     <article class="home-story">
         <div class="home-story-patch">
             <h2>{{ t('В обновлении', 'In the update') }}</h2>
-            <blockquote>{{ story.proof }}</blockquote>
+            <blockquote>{{ story.patchnote }}</blockquote>
             <a href="https://enlisted.net/{{ site_lang | default('ru') }}/news/show/{{ home_stories.source.news_id }}-x-{{ site_lang | default('ru') }}/" target="_blank" rel="noopener">{{ t('Источник: новость игры ↗', 'Source — game news ↗') }}</a>
         </div>
         <div class="home-story-idea">
