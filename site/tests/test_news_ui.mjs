@@ -34,7 +34,6 @@ class Element {
 }
 
 const popover = new Element(); popover.className = 'pn-popover hidden';
-popover.dataset.updateDate = '21.09.2022';
 const marks = [new Element(), new Element()];
 marks[0].dataset.ids = '1'; marks[1].dataset.ids = '2';
 const authorRow = new Element(); authorRow.dataset.ids = '1,2'; authorRow.counter = new Element();
@@ -55,7 +54,7 @@ Object.assign(win, {innerHeight: 600, scrollX: 0, scrollY: 100,
     location: {href: 'http://localhost:8000/news/10?lang=ru', hash: ''}});
 let failNextPage = true, copied, fetchCount = 0, observedResize;
 const people = Array.from({length: 8}, (_, i) => ({username: `Player${i}`, has_profile: true,
-    bucket: 'exact', topic_likes: 0, topic_created_at: '2020-01-01', topic_title: 'Topic',
+    bucket: 'exact', topic_likes: 0, topic_created_at: `2020-01-0${i + 1}`, topic_title: 'Topic',
     topic_url: 'https://example.org/topic', ce_score: 3, suggestion: 'Idea', suggestion_id: i}));
 const context = {
     document: doc, window: win, URL, URLSearchParams,
@@ -87,6 +86,8 @@ function matching(className) { return descendants(popover).filter(el => el.class
 
 await marks[0].emit('click'); await settle();
 assert.equal(matching('patchnote-author').length, 5);
+assert.deepEqual(matching('match-date-score').map(row => row.textContent),
+    people.slice(0, 5).map(author => `${author.topic_created_at} · `));
 assert.equal(matching('match-kind').length, 0, 'implementation labels are absent for exact matches');
 assert.equal(matching('patchnote-first').length, 1);
 assert.equal(popover.style.top, '352px', 'card flips above a low quote');
@@ -151,7 +152,7 @@ assert.equal(matching('patchnote-author')[0].dataset.suggestion, 6);
 assert.equal(matching('patchnote-first').length, 0, 'shared pair does not claim first authorship');
 assert.equal(matching('match-kind').length, 0, 'a similar change has no implementation label');
 const [dateScore, copyHolder] = matching('match-meta')[0].children;
-assert.equal(dateScore.textContent, '21.09.2022 · ');
+assert.equal(dateScore.textContent, `${people[6].topic_created_at} · `);
 assert.equal(dateScore.children[0].textContent, 'score: 2');
 assert.equal(copyHolder.children[0], matching('pair-copy')[0]);
 assert.equal(fetchCount, beforeShared, 'selected pair needs no filtered authors request');

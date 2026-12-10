@@ -83,11 +83,12 @@
             head.appendChild(document.createTextNode(": "));
             head.appendChild(makeLink(author.topic_url, author.topic_title, true));
             const likes = `${author.topic_likes} ${sitePlural(author.topic_likes, ["лайк", "лайка", "лайков"], ["like", "likes"])}`;
-            head.appendChild(document.createTextNode(` · ${formatDate(author.topic_created_at)} (${likes})`));
+            const topicDate = formatDate(author.topic_created_at);
+            head.appendChild(document.createTextNode(` · ${topicDate} (${likes})`));
 
             line.appendChild(head);
             const meta = row("match-meta", "");
-            const dateScore = row("match-date-score", `${popover.dataset.updateDate} · `);
+            const dateScore = row("match-date-score", `${topicDate} · `);
             const scoreValue = author.ce_score == null ? siteText("нет оценки", "unavailable") : String(Number(author.ce_score.toFixed(2)));
             const score = document.createElement("span");
             score.className = "match-score";
