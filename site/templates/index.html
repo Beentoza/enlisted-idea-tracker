@@ -53,9 +53,9 @@
                 <button class="metric-btn" data-metric="views"
                         data-hint="{{ t('Сумма просмотров тем за этот период (считается дата самой темы, а не просмотра)', 'Total views for topics created in this period, grouped by the topic date.') }}">{{ t('Просмотры', 'Views') }}</button>
                 <button class="metric-btn" data-metric="inflow"
-                        data-hint="{{ t('Кол-во пользователей, зарегистрировавшихся в этот месяц (скрытые пользователи не учитываются). Анализировались только те пользователи, которые были активны', 'Active members who registered in this month. Hidden members are excluded.') }}">{{ t('Приток', 'New members') }}</button>
+                        data-hint="{{ t('Активные пользователи, дата регистрации которых приходится на этот месяц', 'Active members whose recorded registration date falls in this month.') }}">{{ t('Приток', 'New members') }}</button>
                 <button class="metric-btn" data-metric="outflow"
-                        data-hint="{{ t('Кол-во пользователей, которые в последний раз заходили в этот месяц (скрытые пользователи не учитываются). Анализировались только те пользователи, которые были активны', 'Active members whose last visit was in this month. Hidden members are excluded.') }}">{{ t('Отток', 'Last visits') }}</button>
+                        data-hint="{{ t('Активные пользователи, дата последнего визита которых приходится на этот месяц', 'Active members whose recorded last visit falls in this month.') }}">{{ t('Отток', 'Last visits') }}</button>
                 <button class="metric-btn" data-metric="avg_posts">{{ t('Среднее кол-во сообщений под темой', 'Average posts per topic') }}</button>
                 <button class="metric-btn" data-metric="topics">{{ t('Темы', 'Topics') }}</button>
                 <button class="metric-btn" data-metric="news">{{ t('Новости', 'News') }}</button>

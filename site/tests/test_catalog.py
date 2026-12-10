@@ -70,16 +70,17 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(self.page("name", True)[0], ["Gamma", "Beta", "Alpha"])
         self.assertEqual(self.page("name", False)[0], ["Alpha", "Beta", "Gamma"])
 
-    def test_hiding_and_unhiding_are_live_with_a_warm_cache(self):
+    def test_site_visibility_is_live_and_forum_privacy_does_not_affect_catalog(self):
         self.page()
         self.session.get(User, 2).site_hidden = True
         self.session.get(User, 3).hidden = True
         self.session.commit()
-        self.assertEqual(self.page(), (["Alpha"], 1))
-        self.assertEqual(asyncio.run(pick_random_player(self.adapter, self.filters)), "Alpha")
+        self.assertEqual(self.page(), (["Alpha", "Gamma"], 2))
+        gamma_only = PlayerFilters(None, None, None, 3)
+        self.assertEqual(asyncio.run(pick_random_player(self.adapter, gamma_only)), "Gamma")
         self.session.get(User, 2).site_hidden = False
         self.session.commit()
-        self.assertEqual(self.page(), (["Beta", "Alpha"], 2))
+        self.assertEqual(self.page(), (["Beta", "Alpha", "Gamma"], 3))
         self.loader.assert_awaited_once()
 
     def test_snapshot_aggregates_months_and_deduplicates_patch_lines(self):

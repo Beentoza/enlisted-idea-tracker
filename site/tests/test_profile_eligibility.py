@@ -75,13 +75,15 @@ class ProfileEligibilityTests(unittest.TestCase):
         self.session.close()
         self.engine.dispose()
 
-    def test_search_admits_idea_author_and_preserves_privacy(self):
-        self.assertEqual(asyncio.run(search_users(self.async_session, "")), ["NewAuthor"])
+    def test_search_admits_idea_authors_regardless_of_forum_privacy(self):
+        self.assertEqual(asyncio.run(search_users(self.async_session, "")), ["ForumHidden", "NewAuthor"])
 
     def test_profile_uses_ideas_instead_of_wrapped_status(self):
         user = asyncio.run(get_user_by_username(self.async_session, "newauthor"))
         self.assertEqual(user.id, 1)
-        for nickname in ("OldWrapped", "EnglishTopic", "ForumHidden", "SiteHidden",
+        forum_hidden_user = asyncio.run(get_user_by_username(self.async_session, "forumhidden"))
+        self.assertEqual(forum_hidden_user.id, 4)
+        for nickname in ("OldWrapped", "EnglishTopic", "SiteHidden",
                          "EnglishUser", "NoTopics", "UnmatchedIdeas"):
             with self.subTest(nickname=nickname):
                 self.assertIsNone(asyncio.run(

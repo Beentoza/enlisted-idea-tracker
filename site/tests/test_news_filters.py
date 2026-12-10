@@ -82,11 +82,13 @@ class NewsFiltersTests(unittest.TestCase):
         self.assert_authors(IdeaFilters([], 2.5), [1, 5, 7])
         self.assert_authors(IdeaFilters(["part", "wide", "near"], 5), [7])
 
-    def test_forum_hidden_keeps_attribution_but_has_no_profile(self):
+    def test_forum_hidden_author_has_profile_links(self):
         rows = asyncio.run(get_patchnote_idea_rows(self.adapter, 1, IdeaFilters([], 2.5)))
         by_author = {row.author_id: row for row in rows}
-        self.assertFalse(by_author[7].has_profile)
+        self.assertTrue(by_author[7].has_profile)
         self.assertTrue(by_author[1].has_profile)
+        sidebar = asyncio.run(get_news_idea_authors(self.adapter, 10, IdeaFilters([], 2.5)))
+        self.assertTrue({row.username: row.has_profile for row in sidebar}["Player7"])
         self.assertNotIn(8, by_author)
         self.assertEqual(by_author[5].ce_score, 2.5)
         self.assertEqual(by_author[5].relation, "done")

@@ -36,10 +36,8 @@ MONTH_UTC = func.date_trunc("month", Post.created_at.op("AT TIME ZONE")("UTC"))
 TOPIC_MONTH_UTC = func.date_trunc("month", Topic.created_at.op("AT TIME ZONE")("UTC"))
 NEWS_CATEGORY_IDS = {"ru": 11, "en": 7}
 
-# Forum privacy blocks profiles; site moderation also blocks public attribution.
-# NULL means the forum privacy flag has not been collected; only True hides.
-PUBLIC_IDEA_AUTHOR = User.site_hidden.is_(False)
-PUBLIC_USER = and_(User.site_hidden.is_(False), User.hidden.is_not(True))
+# Site moderation controls visibility of profiles and public attribution.
+PUBLIC_USER = User.site_hidden.is_(False)
 
 
 def _has_suggestions(forum):
@@ -92,9 +90,8 @@ async def search_users(session: AsyncSession, query: str, limit: int = 10, forum
 async def get_user_by_username(session: AsyncSession, username: str, forum="ru") -> User | None:
     """Case-insensitive like search_users(), see its docstring.
 
-    Applies the same filters as search_users(): only authors with matched ideas have a profile,
-    and forum-hidden or site-hidden users 404 like a nonexistent account instead of leaking
-    that it exists but was hidden.
+    Applies the same filters as search_users(): public profiles require matched ideas
+    and are subject to site moderation.
     """
     stmt = select(User).where(
         func.lower(User.username) == username.lower(),
@@ -467,7 +464,7 @@ def _patchnote_authors(filters: IdeaFilters | None, forum: str, patchnote_ids: S
         .join(Topic, Topic.id == Suggestion.topic_id)
         .join(User, User.id == Topic.author_id)
         .where(SuggestionPatchnote.patchnote_id.in_(patchnote_ids))
-        .where(*_news_pair_conditions(filters), Topic.forum == forum, User.forum == forum, PUBLIC_IDEA_AUTHOR)
+        .where(*_news_pair_conditions(filters), Topic.forum == forum, User.forum == forum, PUBLIC_USER)
         .group_by(SuggestionPatchnote.patchnote_id)
         .subquery()
     )
@@ -569,7 +566,7 @@ async def get_home_stories(session: AsyncSession, forum="ru") -> dict:
             SuggestionCandidate.suggestion_id == Suggestion.id,
             SuggestionCandidate.patchnote_id == PatchNote.id,
         ))
-        .where(Topic.forum == forum, User.forum == forum, PUBLIC_IDEA_AUTHOR, SuggestionPatchnote.relation == "done",
+        .where(Topic.forum == forum, User.forum == forum, PUBLIC_USER, SuggestionPatchnote.relation == "done",
                SuggestionPatchnote.scope == "вровень", SuggestionCandidate.ce_score >= 3,
                func.trim(PatchNote.proof) != "")
     )
@@ -634,14 +631,14 @@ async def get_news_idea_authors(
             SuggestionPatchnote.patchnote_id,
             User.username,
             User.avatar_template,
-            and_(_has_suggestions(forum), PUBLIC_USER).label("has_profile"),
+            _has_suggestions(forum).label("has_profile"),
         )
         .join(PatchNote, PatchNote.id == SuggestionPatchnote.patchnote_id)
         .join(Suggestion, Suggestion.id == SuggestionPatchnote.suggestion_id)
         .join(Topic, Topic.id == Suggestion.topic_id)
         .join(User, User.id == Topic.author_id)
         .where(PatchNote.update_id == update_id, Topic.forum == forum, User.forum == forum,
-               *_news_pair_conditions(filters), PUBLIC_IDEA_AUTHOR)
+               *_news_pair_conditions(filters), PUBLIC_USER)
         .distinct()
     )
     result = await session.execute(stmt)
@@ -660,7 +657,7 @@ async def get_patchnote_idea_rows(
         select(
             User.id.label("author_id"),
             User.username,
-            and_(_has_suggestions(forum), PUBLIC_USER).label("has_profile"),
+            _has_suggestions(forum).label("has_profile"),
             Topic.topic_id,
             Topic.id.label("topic_pk"),
             Topic.forum,
@@ -687,7 +684,7 @@ async def get_patchnote_idea_rows(
             SuggestionCandidate.patchnote_id == SuggestionPatchnote.patchnote_id,
         ))
         .where(SuggestionPatchnote.patchnote_id == patchnote_id, Topic.forum == forum, User.forum == forum,
-               *conditions, PUBLIC_IDEA_AUTHOR)
+               *conditions, PUBLIC_USER)
     )
     if check_update_language:
         stmt = stmt.join(PatchNote, PatchNote.id == SuggestionPatchnote.patchnote_id).join(
