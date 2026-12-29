@@ -1,8 +1,6 @@
 name: Deploy Forum Statistic
 
 on:
-  push:
-    branches: [master]
   workflow_dispatch:
 
 permissions:
@@ -23,17 +21,25 @@ jobs:
 
       - name: Prepare SSH
         env:
-          NL_KEY: ${{ secrets.NL_DEPLOY_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
         run: |
-          test -n "$NL_KEY"
+          [[ "$DEPLOY_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]]
+          [[ "$DEPLOY_USER" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]]
+          test -n "$DEPLOY_KEY"
+          test -n "$DEPLOY_KNOWN_HOSTS"
+          umask 077
           install -d -m 700 ~/.ssh
-          printf '%s\n' "$NL_KEY" > ~/.ssh/forum_nl
-          chmod 600 ~/.ssh/forum_nl
-          cp .github/deploy_known_hosts ~/.ssh/known_hosts
-          cat > ~/.ssh/config <<'SSH_CONFIG'
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/forum_nl
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh-keygen -F forum-nl -f ~/.ssh/known_hosts >/dev/null
+          cat > ~/.ssh/config <<SSH_CONFIG
           Host forum-nl
-            HostName deploy.example.invalid
-            User root
+            HostName $DEPLOY_HOST
+            User $DEPLOY_USER
+            HostKeyAlias forum-nl
             IdentityFile ~/.ssh/forum_nl
           Host *
             BatchMode yes
@@ -74,4 +80,4 @@ jobs:
 
       - name: Remove temporary SSH keys
         if: always()
-        run: rm -f ~/.ssh/forum_nl
+        run: rm -f ~/.ssh/forum_nl ~/.ssh/config ~/.ssh/known_hosts

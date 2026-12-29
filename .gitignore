@@ -12,6 +12,7 @@ _baseline_author_month_*.csv
 _archive
 .env.*
 !.env.example
+.github/deploy_known_hosts
 
 .deploy.lock
 
